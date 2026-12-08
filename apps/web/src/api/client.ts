@@ -4,7 +4,18 @@
  * the in-memory implementation in before the first render.
  */
 import type {
+  AdvisoryReview,
   ApiError,
+  BulkMachineRow,
+  FeedStatus,
+  InstalledBase,
+  IoPoint,
+  LoopCheck,
+  LoopCheckInput,
+  LoopPointInput,
+  LoopPointResult,
+  MachineCompliance,
+  PublicMachineR1,
   AuditEvent,
   AuditVerification,
   BlockDetail,
@@ -25,7 +36,6 @@ import type {
   Machine,
   MachineDocument,
   MachineInput,
-  PublicMachine,
   SaveEntryResponse,
   SearchHit,
   TagList,
@@ -119,8 +129,10 @@ export interface Api {
   uploadDocument(machineId: string, doc: DocumentUpload, onProgress?: Progress): Promise<MachineDocument>;
   documentFileUrl(documentId: string): string;
 
-  publicMachine(publicSlug: string): Promise<PublicMachine | null>;
+  /** R1 shape; an older API may leave out compliance, hasSbom, version and sha256. */
+  publicMachine(publicSlug: string): Promise<PublicMachineR1 | null>;
   publicDocumentUrl(publicSlug: string, documentId: string): string;
+  publicSbomUrl(publicSlug: string): string;
 
   // R0: users (admin) and own settings
   listUsers(): Promise<UserWithStatus[]>;
@@ -145,6 +157,37 @@ export interface Api {
   verifyAudit(): Promise<AuditVerification>;
   /** URL of the full data export (zip). */
   exportUrl(): string;
+
+  // R1: lifecycle watch
+  lifecycle(): Promise<InstalledBase>;
+  machineLifecycle(machineId: string): Promise<InstalledBase>;
+  reviewAdvisory(machineId: string, advisoryId: string, review: Pick<AdvisoryReview, 'state' | 'note'>): Promise<AdvisoryReview>;
+  sbomUrl(machineId: string): string;
+  feedStatus(): Promise<FeedStatus>;
+  /** bundle: the JSON file as is; signature: base64 text of the .sig file. */
+  uploadFeed(bundle: Blob, bundleName: string, signature: string, onProgress?: Progress): Promise<FeedStatus>;
+
+  // R1: I/O list and loop check
+  ioList(versionId: string): Promise<IoPoint[]>;
+  ioCsvUrl(versionId: string): string;
+  listLoopChecks(machineId: string): Promise<LoopCheck[]>;
+  createLoopCheck(machineId: string, input: LoopCheckInput): Promise<LoopCheck>;
+  getLoopCheck(checkId: string): Promise<LoopCheck>;
+  /** Never triggers the login redirect: the point queue keeps the result and retries. */
+  saveLoopPoint(checkId: string, key: string, input: LoopPointInput): Promise<LoopCheck>;
+  uploadLoopPhoto(checkId: string, key: string, file: Blob, fileName: string, onProgress?: Progress): Promise<{ id: string }>;
+  loopPhotoUrl(photoId: string): string;
+  /** All recordings of one point, oldest first (re-recording keeps the old result). */
+  loopPointHistory(checkId: string, key: string): Promise<LoopPointResult[]>;
+  completeLoopCheck(checkId: string): Promise<LoopCheck>;
+  loopProtocolCsvUrl(checkId: string): string;
+
+  // R1: compliance, bulk machines, label sheet
+  getCompliance(machineId: string): Promise<MachineCompliance>;
+  putCompliance(machineId: string, c: MachineCompliance): Promise<MachineCompliance>;
+  compliancePackUrl(machineId: string): string;
+  bulkCreateMachines(rows: BulkMachineRow[], template?: string): Promise<Machine[]>;
+  labelsUrl(machineIds: string[]): string;
 }
 
 // ---------------------------------------------------------------- 401 handling
@@ -284,13 +327,14 @@ export const httpApi: Api = {
 
   publicMachine: async (slug) => {
     try {
-      return await request<PublicMachine>('GET', `/public/m/${enc(slug)}`, undefined, { auth401: false });
+      return await request<PublicMachineR1>('GET', `/public/m/${enc(slug)}`, undefined, { auth401: false });
     } catch (e) {
       if (isApiError(e, 404)) return null;
       throw e;
     }
   },
   publicDocumentUrl: (slug, id) => `${BASE}/public/m/${enc(slug)}/documents/${enc(id)}/file`,
+  publicSbomUrl: (slug) => `${BASE}/public/m/${enc(slug)}/sbom`,
 
   listUsers: () => request('GET', '/users'),
   createUser: (input) => request('POST', '/users', input),
@@ -314,6 +358,40 @@ export const httpApi: Api = {
   listAudit: (opts = {}) => request('GET', `/audit${queryString(opts)}`),
   verifyAudit: () => request('GET', '/audit/verify'),
   exportUrl: () => `${BASE}/export`,
+
+  lifecycle: () => request('GET', '/lifecycle'),
+  machineLifecycle: (mid) => request('GET', `/machines/${enc(mid)}/lifecycle`),
+  reviewAdvisory: (mid, aid, review) => request('PUT', `/machines/${enc(mid)}/advisories/${enc(aid)}/review`, review),
+  sbomUrl: (mid) => `${BASE}/machines/${enc(mid)}/sbom`,
+  feedStatus: () => request('GET', '/lifecycle/feed'),
+  uploadFeed: (bundle, bundleName, signature, onProgress) => {
+    const form = new FormData();
+    form.append('bundle', bundle, bundleName);
+    form.append('signature', signature.trim());
+    return upload('/lifecycle/feed', form, onProgress);
+  },
+
+  ioList: (vid) => request('GET', `${v(vid)}/io`),
+  ioCsvUrl: (vid) => `${BASE}${v(vid)}/io.csv`,
+  listLoopChecks: (mid) => request('GET', `/machines/${enc(mid)}/loop-checks`),
+  createLoopCheck: (mid, input) => request('POST', `/machines/${enc(mid)}/loop-checks`, input),
+  getLoopCheck: (id) => request('GET', `/loop-checks/${enc(id)}`),
+  saveLoopPoint: (id, key, input) => request('PUT', `/loop-checks/${enc(id)}/points/${enc(key)}`, input, { auth401: false }),
+  uploadLoopPhoto: (id, key, file, fileName, onProgress) => {
+    const form = new FormData();
+    form.append('file', file, fileName);
+    return upload(`/loop-checks/${enc(id)}/points/${enc(key)}/photos`, form, onProgress);
+  },
+  loopPhotoUrl: (pid) => `${BASE}/loop-checks/photos/${enc(pid)}`,
+  loopPointHistory: (id, key) => request('GET', `/loop-checks/${enc(id)}/points/${enc(key)}/history`),
+  completeLoopCheck: (id) => request('POST', `/loop-checks/${enc(id)}/complete`),
+  loopProtocolCsvUrl: (id) => `${BASE}/loop-checks/${enc(id)}/protocol.csv`,
+
+  getCompliance: (mid) => request('GET', `/machines/${enc(mid)}/compliance`),
+  putCompliance: (mid, c) => request('PUT', `/machines/${enc(mid)}/compliance`, c),
+  compliancePackUrl: (mid) => `${BASE}/machines/${enc(mid)}/compliance-pack`,
+  bulkCreateMachines: (rows, template) => request('POST', '/machines/bulk', template ? { rows, template } : { rows }),
+  labelsUrl: (ids) => `${BASE}/labels?machineIds=${ids.map(enc).join(',')}`,
 };
 
 /** `?a=1&b=x` from the defined, non-empty values of an object ('' when none). */

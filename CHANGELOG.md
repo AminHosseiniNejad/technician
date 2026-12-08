@@ -2,6 +2,31 @@
 
 Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 
+## v0.3.0 — R1
+
+- Lifecycle watch (F12): built-in catalogue for S7-300 and ET 200M (discontinued; dates from a third party
+  citing Siemens, marked unconfirmed), S7-400 (unknown, to check) and S7-1500 / ET 200SP (active); the most
+  specific order number wins. Installed base over every machine's latest version, with status counts.
+- Signed feed bundles (Ed25519, keys from `TECHNICIAN_FEED_KEYS`) with catalogue records and CSAF 2.0
+  advisories; refused on a bad signature or a version that is not newer. `npm run feed:keygen`, `npm run feed:sign`.
+- Offline CSAF matching (affected / possibly-affected / review, numeric firmware comparison, fix version from
+  remediations, highest CVSS) and per-machine advisory reviews (audit-logged). CycloneDX 1.5 hardware SBOM.
+- I/O list per program version (channels from the hardware configuration, tags joined by address, analog and
+  fail-safe heuristics, cross-reference use counts, tags without a module) as JSON and Excel-friendly CSV.
+- Loop checks: point selection without safety I/O, ok / nok / n/a with two names, history of re-recorded
+  points, photos, a completion protocol (zip with CSV, printable HTML and SHA-256 manifest) stored as an
+  internal document with a logbook inspection entry, read-only afterwards, recheck of nok/open points.
+- Compliance page per serial (F13): nameplate and declaration-of-conformity data, public page with public
+  documents and their SHA-256, optional public SBOM, per-serial compliance pack, bulk serials from a template
+  (documents shared by hash), A4 label sheets with framed QR codes.
+- Database migration 3. Demo seed: compliance data and a loop check in progress.
+- Web app: Livscykel page (installed base, status tiles, advisories with review, print report,
+  Livscykeldata admin page), lifecycle columns and SBOM download in Hårdvara, I/O-lista tab with CSV and
+  a tablet loop-check run view (retry queue for flaky Wi-Fi), Efterlevnad tab, bulk machine creation,
+  label sheets, and the extended public page.
+- Demo data: a second machine still on S7-300, so the lifecycle watch has obsolete hardware to show.
+- Fixture fix: the TIA fixture's F-DI module no longer overlaps the DI 32 card (moved to byte 10).
+
 ## v0.2.0 — R0
 
 - Machine logbook (F7): entries of type fault, fix, change, inspection, handover and note, with downtime,

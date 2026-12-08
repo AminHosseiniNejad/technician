@@ -1,0 +1,115 @@
+{
+  "document": {
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "title": "DEMO ONLY - SSA-000000: Fictional Vulnerabilities in Demo Controllers (not a real advisory)",
+    "publisher": {
+      "category": "other",
+      "name": "Technician test fixture (fictional)",
+      "namespace": "https://example.invalid"
+    },
+    "notes": [
+      {
+        "category": "summary",
+        "title": "Summary",
+        "text": "FAKE advisory for automated tests and demos of the Technician lifecycle watch. Nothing in it describes a real product weakness."
+      }
+    ],
+    "references": [
+      { "category": "self", "summary": "Fictional demo advisory", "url": "https://example.invalid/advisories/ssa-000000-demo.json" }
+    ],
+    "tracking": {
+      "id": "SSA-000000-DEMO",
+      "status": "final",
+      "version": "1",
+      "initial_release_date": "2026-11-01T00:00:00Z",
+      "current_release_date": "2026-11-01T00:00:00Z",
+      "revision_history": [{ "number": "1", "date": "2026-11-01T00:00:00Z", "summary": "Fictional publication for tests" }]
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "category": "vendor",
+        "name": "Siemens",
+        "branches": [
+          {
+            "category": "product_name",
+            "name": "SIMATIC S7-1500 CPU 1515-2 PN",
+            "branches": [
+              {
+                "category": "product_version_range",
+                "name": "vers:intdot/<3.1",
+                "product": {
+                  "name": "SIMATIC S7-1500 CPU 1515-2 PN",
+                  "product_id": "DEMO-1",
+                  "product_identification_helper": { "model_numbers": ["6ES7515-2AM0*"] }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "V3.1",
+                "product": {
+                  "name": "SIMATIC S7-1500 CPU 1515-2 PN V3.1",
+                  "product_id": "DEMO-1-FIXED",
+                  "product_identification_helper": { "model_numbers": ["6ES7515-2AM0*"] }
+                }
+              }
+            ]
+          },
+          {
+            "category": "product_name",
+            "name": "SIMATIC ET 200SP IM 155-6 PN ST (with web server enabled)",
+            "product": {
+              "name": "SIMATIC ET 200SP IM 155-6 PN ST (with web server enabled)",
+              "product_id": "DEMO-2",
+              "product_identification_helper": { "model_numbers": ["6ES7155-6AU01-0BN0"] }
+            }
+          },
+          {
+            "category": "product_name",
+            "name": "SIMATIC S7-1500 DI 32x24VDC HF",
+            "branches": [
+              {
+                "category": "product_version_range",
+                "name": "vers:intdot/<2.0",
+                "product": {
+                  "name": "SIMATIC S7-1500 DI 32x24VDC HF",
+                  "product_id": "DEMO-4",
+                  "product_identification_helper": { "model_numbers": ["6ES7521-1BL00-0AB0"] }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "full_product_names": [
+      { "name": "SIMATIC S7-1500 CPU family (incl. related ET200 CPUs) < V3.1", "product_id": "DEMO-3" }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-0000-00001",
+      "title": "Fictional demo weakness in the web server",
+      "notes": [{ "category": "description", "text": "Fictional. For tests only." }],
+      "product_status": { "known_affected": ["DEMO-1", "DEMO-2", "DEMO-3", "DEMO-4"], "fixed": ["DEMO-1-FIXED"] },
+      "remediations": [
+        { "category": "vendor_fix", "details": "Update to V3.1 or later version", "product_ids": ["DEMO-1", "DEMO-3"], "url": "https://example.invalid/download" },
+        { "category": "mitigation", "details": "Disable the web server if it is not needed", "product_ids": ["DEMO-2"] }
+      ],
+      "scores": [
+        { "products": ["DEMO-1", "DEMO-3"], "cvss_v3": { "version": "3.1", "baseScore": 7.5, "baseSeverity": "HIGH", "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H" } }
+      ]
+    },
+    {
+      "cve": "CVE-0000-00002",
+      "title": "Fictional demo weakness in the diagnostics buffer",
+      "product_status": { "known_affected": ["DEMO-1"] },
+      "remediations": [{ "category": "vendor_fix", "details": "Update to V3.1 or later version", "product_ids": ["DEMO-1"] }],
+      "scores": [
+        { "products": ["DEMO-1"], "cvss_v3": { "version": "3.1", "baseScore": 5.3, "baseSeverity": "MEDIUM", "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N" } }
+      ]
+    }
+  ]
+}

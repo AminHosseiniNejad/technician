@@ -48,8 +48,8 @@ describe('parseAml', () => {
     expect(byName('DI 32x24VDC HF_1').addresses).toEqual([{ area: 'I', start: 0, length: 4 }]);
     expect(byName('AI 4xI 2-/4-wire ST_1').addresses).toEqual([{ area: 'I', start: 64, length: 8 }]);
     expect(byName('F-DI 8x24VDC HF_1').addresses).toEqual([
-      { area: 'I', start: 1, length: 6 },
-      { area: 'Q', start: 1, length: 4 },
+      { area: 'I', start: 10, length: 6 },
+      { area: 'Q', start: 10, length: 4 },
     ]);
   });
 

@@ -29,6 +29,16 @@ export const qk = {
   revisions: (id: string) => ['logbook', 'revisions', id] as const,
   linkCounts: (vid: string) => ['logbook', 'links', vid] as const,
   audit: ['audit'] as const,
+  /** Prefix of every lifecycle query (installed base, per machine, feed). */
+  lifecycle: ['lifecycle'] as const,
+  lifecycleAll: ['lifecycle', 'all'] as const,
+  lifecycleMachine: (mid: string) => ['lifecycle', 'machine', mid] as const,
+  feed: ['lifecycle', 'feed'] as const,
+  io: (vid: string) => ['io', vid] as const,
+  loopChecks: (mid: string) => ['loopChecks', mid] as const,
+  loopCheck: (id: string) => ['loopCheck', id] as const,
+  loopPointHistory: (id: string, key: string) => ['loopCheck', id, 'history', key] as const,
+  compliance: (mid: string) => ['compliance', mid] as const,
 };
 
 export const useMachines = (q: string) => useQuery({ queryKey: qk.machines(q), queryFn: () => api.listMachines(q || undefined) });
@@ -58,3 +68,14 @@ export const useRevisions = (id: string, enabled = true) =>
   useQuery({ queryKey: qk.revisions(id), queryFn: () => api.entryRevisions(id), enabled: enabled && !!id });
 export const useLinkCounts = (vid: string) =>
   useQuery({ queryKey: qk.linkCounts(vid), queryFn: () => api.logbookLinkCounts(vid), enabled: !!vid, staleTime: 60_000 });
+
+export const useLifecycle = () => useQuery({ queryKey: qk.lifecycleAll, queryFn: () => api.lifecycle() });
+export const useMachineLifecycle = (mid: string) =>
+  useQuery({ queryKey: qk.lifecycleMachine(mid), queryFn: () => api.machineLifecycle(mid), enabled: !!mid });
+export const useFeedStatus = () => useQuery({ queryKey: qk.feed, queryFn: () => api.feedStatus() });
+export const useIoList = (vid: string) => useQuery({ queryKey: qk.io(vid), queryFn: () => api.ioList(vid), enabled: !!vid });
+export const useLoopChecks = (mid: string) => useQuery({ queryKey: qk.loopChecks(mid), queryFn: () => api.listLoopChecks(mid), enabled: !!mid });
+export const useLoopCheck = (id: string) => useQuery({ queryKey: qk.loopCheck(id), queryFn: () => api.getLoopCheck(id), enabled: !!id });
+export const useCompliance = (mid: string) => useQuery({ queryKey: qk.compliance(mid), queryFn: () => api.getCompliance(mid), enabled: !!mid });
+export const useLoopPointHistory = (id: string, key: string) =>
+  useQuery({ queryKey: qk.loopPointHistory(id, key), queryFn: () => api.loopPointHistory(id, key), enabled: !!id && !!key });

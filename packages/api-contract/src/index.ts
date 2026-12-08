@@ -325,3 +325,5 @@ export interface Health {
 
 export type { AccessKind, Operand };
 export type * from './r0.js';
+export type * from './r1.js';
+export * from './r2.js';

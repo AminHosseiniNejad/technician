@@ -49,6 +49,9 @@ export function AppShell() {
             <NavLink to="/shift" className="topnav-link">
               {t('nav.shift')}
             </NavLink>
+            <NavLink to="/lifecycle" className="topnav-link">
+              {t('nav.lifecycle')}
+            </NavLink>
           </nav>
           <div className="topbar-right">
             <LanguageSwitch />
@@ -74,6 +77,9 @@ export function AppShell() {
                     </Link>
                     <Link to="/admin/audit" className="menu-item">
                       {t('nav.audit')}
+                    </Link>
+                    <Link to="/admin/lifecycle" className="menu-item">
+                      {t('nav.lifecycleData')}
                     </Link>
                     <Link to="/admin/export" className="menu-item">
                       {t('nav.export')}

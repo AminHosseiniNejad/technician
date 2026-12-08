@@ -29,6 +29,8 @@ export interface Config {
   /** Built web app to serve (apps/web/dist); empty = API only. */
   webDist?: string;
   maxUploadMb: number;
+  /** Ed25519 public keys (raw 32 bytes, base64) that may sign lifecycle feed bundles. */
+  feedKeys: string[];
   version: string;
 }
 
@@ -46,6 +48,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionHours: Number(env.SESSION_HOURS ?? 12),
     webDist: env.WEB_DIST ? path.resolve(env.WEB_DIST) : undefined,
     maxUploadMb: Number(env.MAX_UPLOAD_MB ?? 200),
+    feedKeys: parseFeedKeys(env.TECHNICIAN_FEED_KEYS),
     version: env.TECHNICIAN_VERSION ?? repoVersion(),
   };
+}
+
+/** TECHNICIAN_FEED_KEYS: comma-separated base64 raw 32-byte Ed25519 public keys. A malformed key stops the start. */
+export function parseFeedKeys(raw: string | undefined): string[] {
+  const keys = (raw ?? '').split(',').map((k) => k.trim()).filter(Boolean);
+  for (const k of keys) {
+    if (Buffer.from(k, 'base64').length !== 32) throw new Error(`TECHNICIAN_FEED_KEYS: "${k}" is not a base64 32-byte Ed25519 public key`);
+  }
+  return keys;
 }

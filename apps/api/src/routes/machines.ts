@@ -10,7 +10,7 @@ import type { AppDeps } from '../app.js';
 
 const FIELDS = ['name', 'site', 'line', 'serial', 'description'] as const;
 
-function clean(body: Partial<MachineInput> | undefined, requireName: boolean): Partial<MachineInput> {
+export function cleanMachine(body: Partial<MachineInput> | undefined, requireName: boolean): Partial<MachineInput> {
   const out: Partial<MachineInput> = {};
   for (const f of FIELDS) {
     const v = body?.[f];
@@ -26,7 +26,7 @@ function clean(body: Partial<MachineInput> | undefined, requireName: boolean): P
 }
 
 /** 12 base32 characters: unguessable enough not to be enumerable, short enough for a QR. */
-const newSlug = () => randomBytes(8).toString('base64url').replace(/[-_]/g, '').slice(0, 12).toLowerCase();
+export const newSlug = () => randomBytes(8).toString('base64url').replace(/[-_]/g, '').slice(0, 12).toLowerCase();
 
 export const machineRoutes =
   ({ db, config }: AppDeps): FastifyPluginAsync =>
@@ -35,7 +35,7 @@ export const machineRoutes =
 
     app.post<{ Body: MachineInput }>('/api/machines', async (req, reply) => {
       const user = requireAdmin(req);
-      const m = clean(req.body, true);
+      const m = cleanMachine(req.body, true);
       const id = randomUUID();
       await db.transaction(async (tx) => {
         await tx.query('INSERT INTO machines (id, public_slug, name, site, line, serial, description) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
@@ -57,7 +57,7 @@ export const machineRoutes =
     app.patch<{ Params: { id: string }; Body: Partial<MachineInput> }>('/api/machines/:id', async (req) => {
       const user = requireAdmin(req);
       const before = await getMachine(db, req.params.id);
-      const m = clean(req.body, false);
+      const m = cleanMachine(req.body, false);
       const sets: string[] = [];
       const params: unknown[] = [];
       for (const f of FIELDS) {

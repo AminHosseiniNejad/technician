@@ -14,7 +14,11 @@ import { saveEntry } from './logbook.js';
 import { ensureFirstAdmin } from './firstAdmin.js';
 import type { InputFile } from '@technician/parser';
 import type { ProgramModel } from '@technician/program-model';
-import type { EntryInput } from '@technician/api-contract';
+import type { EntryInput, MachineCompliance } from '@technician/api-contract';
+import { VersionCache } from './versionCache.js';
+import { createLoopCheck, recordPoint } from './loopCheck.js';
+import { ioListFor } from './io.js';
+import { audit } from './audit.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures');
 
@@ -70,6 +74,53 @@ async function seedLogbook(machineId: string) {
   }
 }
 
+/** Demo nameplate / declaration-of-conformity data (fictional builder). Only when the machine has none yet. */
+async function seedCompliance(machineId: string) {
+  const { rows } = await db.query<{ empty: boolean }>("SELECT compliance = '{}'::jsonb AS empty FROM machines WHERE id = $1", [machineId]);
+  if (!rows[0]?.empty) return console.log('compliance data: unchanged');
+  const c: MachineCompliance = {
+    manufacturer: 'Demo Maskinbyggare AB',
+    manufacturerAddress: 'Industrivägen 1, 123 45 Exempelstad, Sverige',
+    model: 'CL-1 Conveyor line',
+    yearOfConstruction: 2026,
+    contactEmail: 'service@example.com',
+    contactPhone: '+46 00 000 00 00',
+    ceMarked: true,
+    doc: {
+      directives: ['2006/42/EC Machinery Directive', '2014/30/EU EMC Directive'],
+      standards: ['EN ISO 12100:2010', 'EN ISO 13849-1:2023', 'EN 60204-1:2018'],
+      place: 'Exempelstad',
+      date: '2026-11-15',
+      signatoryRole: 'Managing director',
+    },
+    publicSbom: false,
+  };
+  await db.query('UPDATE machines SET compliance = $1::jsonb WHERE id = $2', [JSON.stringify(c), machineId]);
+  await audit(db, { displayName: 'seed' }, 'compliance.update', 'machine', machineId, 'Seeded demo compliance data');
+  console.log('compliance data: seeded');
+}
+
+/** One demo loop check in progress on the latest version, with a few results. */
+async function seedLoopCheck(machineId: string) {
+  const title = 'Demo: loop check after migration';
+  const exists = await db.query('SELECT 1 FROM loop_checks WHERE machine_id = $1 AND title = $2', [machineId, title]);
+  if (exists.rows.length) return console.log('loop check: unchanged');
+  const v = await db.query<{ id: string }>('SELECT id FROM program_versions WHERE machine_id = $1 ORDER BY seq DESC LIMIT 1', [machineId]);
+  const admin = await db.query<{ id: string; display_name: string }>("SELECT id, display_name FROM users WHERE role = 'admin' AND NOT disabled ORDER BY created_at LIMIT 1");
+  if (!v.rows[0] || !admin.rows[0]) return console.log('loop check: skipped (no version or no admin)');
+  const actor = { id: admin.rows[0].id, displayName: admin.rows[0].display_name };
+  const versions = new VersionCache(db);
+  const id = await createLoopCheck(db, versions, actor, machineId, { versionId: v.rows[0].id, title });
+  const points = ioListFor(await versions.get(v.rows[0].id)).filter((p) => !p.safety && p.symbol);
+  const plan: ['ok' | 'nok' | 'na', string | undefined][] = [['ok', undefined], ['ok', undefined], ['nok', 'Wire 12 swapped with 13 in the terminal box'], ['ok', undefined], ['na', 'Spare, not wired']];
+  for (const [i, [result, note]] of plan.entries()) {
+    const p = points[i];
+    if (!p) break;
+    await recordPoint(db, versions, actor, id, p.key, { result, note, checkedByName: 'Tekniker A', witnessName: 'Tekniker B' });
+  }
+  console.log(`loop check: seeded (${id})`);
+}
+
 const config = loadConfig();
 const db = await openDb({ databaseUrl: config.databaseUrl, dataDir: config.dataDir });
 // The demo entries need an author: create the admin now if the API has never started.
@@ -103,5 +154,32 @@ for (const [tool, label] of [['classic', 'Before migration (S7-300)'], ['tia', '
   }
 }
 await seedLogbook(machineId);
+
+// A second machine still on S7-300, so the lifecycle watch has obsolete hardware to show.
+const legacy = await db.query<{ id: string }>("SELECT id FROM machines WHERE name = 'Demo: Packing line 2'");
+let legacyId = legacy.rows[0]?.id;
+if (!legacyId) {
+  legacyId = randomUUID();
+  await db.query('INSERT INTO machines (id, public_slug, name, site, line, serial, description) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
+    legacyId,
+    randomBytes(8).toString('hex').slice(0, 12),
+    'Demo: Packing line 2',
+    'Demo plant',
+    'Line 2',
+    'DEMO-0002',
+    'Synthetic demo machine not yet migrated (S7-300).',
+  ]);
+}
+const classicDir = path.join(root, 'classic');
+for (const project of fs.existsSync(classicDir) ? fs.readdirSync(classicDir) : []) {
+  try {
+    const id = await storeVersion(db, legacyId, readFolder(path.join(classicDir, project)), `As found (S7-300): ${project}`, null);
+    console.log(`stored classic/${project} on Packing line 2 as version ${id}`);
+  } catch (e) {
+    console.log(`skipped classic/${project} on Packing line 2: ${(e as Error).message}`);
+  }
+}
+await seedCompliance(machineId);
+await seedLoopCheck(machineId);
 console.log(`Demo machine id: ${machineId}`);
 await db.close();

@@ -129,4 +129,73 @@ CREATE TABLE audit_events (
 )
 `,
   },
+  {
+    // R1: lifecycle feed bundles and advisory reviews, machine compliance data, loop checks.
+    version: 3,
+    sql: `
+ALTER TABLE machines ADD COLUMN compliance JSONB NOT NULL DEFAULT '{}'::jsonb;
+CREATE TABLE lifecycle_feeds (
+  version TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  uploaded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  key_id TEXT NOT NULL,
+  bundle_text TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  records INT NOT NULL,
+  advisories INT NOT NULL
+);
+CREATE TABLE advisory_reviews (
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  advisory_id TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('not-applicable', 'mitigated', 'accepted', 'fixed')),
+  note TEXT NOT NULL DEFAULT '',
+  by_name TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (machine_id, advisory_id)
+);
+CREATE TABLE loop_checks (
+  id UUID PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  version_id UUID NOT NULL REFERENCES program_versions(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('in-progress', 'completed')),
+  point_keys JSONB NOT NULL,
+  recheck_of UUID,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_by_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed_at TIMESTAMPTZ,
+  protocol_document_id UUID,
+  logbook_entry_id UUID
+);
+CREATE INDEX loop_checks_machine ON loop_checks (machine_id, created_at DESC);
+CREATE TABLE loop_check_results (
+  seq BIGSERIAL PRIMARY KEY,
+  loop_check_id UUID NOT NULL REFERENCES loop_checks(id) ON DELETE CASCADE,
+  point_key TEXT NOT NULL,
+  result TEXT NOT NULL CHECK (result IN ('ok', 'nok', 'na')),
+  note TEXT,
+  checked_by_name TEXT NOT NULL,
+  witness_name TEXT NOT NULL,
+  symbol TEXT,
+  address TEXT NOT NULL,
+  recorded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX loop_check_results_check ON loop_check_results (loop_check_id, point_key, seq);
+CREATE TABLE loop_check_photos (
+  id UUID PRIMARY KEY,
+  loop_check_id UUID NOT NULL REFERENCES loop_checks(id) ON DELETE CASCADE,
+  point_key TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  content_type TEXT NOT NULL,
+  bytes BIGINT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX loop_check_photos_check ON loop_check_photos (loop_check_id, point_key)
+`,
+  },
 ];

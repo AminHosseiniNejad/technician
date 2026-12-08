@@ -74,7 +74,12 @@ function placeholderPhoto(caption: string, hue: number): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-export function createR0(d: Deps): { api: R0Api; audit: (userName: string, action: string, objectType: string, objectId: string | undefined, summary: string, at?: string) => void } {
+export function createR0(d: Deps): {
+  api: R0Api;
+  audit: (userName: string, action: string, objectType: string, objectId: string | undefined, summary: string, at?: string) => void;
+  /** Save an entry as a given author (used by the R1 mock for loop-check protocol entries). */
+  saveEntryAs: (id: string, input: EntryInput, user: Pick<User, 'displayName'>, at?: string) => SaveEntryResponse;
+} {
   const entries = new Map<string, StoredEntry>();
   const photoBlobs = new Map<string, Blob>();
   const photoUrls = new Map<string, string>();
@@ -610,5 +615,5 @@ export function createR0(d: Deps): { api: R0Api; audit: (userName: string, actio
     },
   };
 
-  return { api, audit };
+  return { api, audit, saveEntryAs: save };
 }

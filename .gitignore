@@ -6,3 +6,6 @@ dist/
 .env.*
 !.env.example
 coverage/
+# Signing keys for lifecycle feed bundles never go into the repo.
+*.pem
+*.key

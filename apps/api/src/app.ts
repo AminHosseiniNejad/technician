@@ -20,6 +20,10 @@ import { userRoutes } from './routes/users.js';
 import { logbookRoutes } from './routes/logbook.js';
 import { auditRoutes } from './routes/audit.js';
 import { exportRoutes } from './routes/export.js';
+import { lifecycleRoutes } from './routes/lifecycle.js';
+import { ioRoutes } from './routes/io.js';
+import { loopCheckRoutes } from './routes/loopChecks.js';
+import { complianceRoutes } from './routes/compliance.js';
 import { ChangedSince } from './changedSince.js';
 
 export interface AppDeps {
@@ -83,6 +87,10 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
   await app.register(logbookRoutes(deps));
   await app.register(auditRoutes(deps));
   await app.register(exportRoutes(deps));
+  await app.register(lifecycleRoutes(deps));
+  await app.register(ioRoutes(deps));
+  await app.register(loopCheckRoutes(deps));
+  await app.register(complianceRoutes(deps));
 
   // Built web app with SPA fallback (deep links like /machines/:id/... and /m/:slug).
   if (config.webDist && fs.existsSync(path.join(config.webDist, 'index.html'))) {

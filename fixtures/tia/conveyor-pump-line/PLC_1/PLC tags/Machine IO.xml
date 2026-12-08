@@ -132,7 +132,7 @@
           <ExternalAccessible>true</ExternalAccessible>
           <ExternalVisible>true</ExternalVisible>
           <ExternalWritable>true</ExternalWritable>
-          <LogicalAddress>%I1.0</LogicalAddress>
+          <LogicalAddress>%I10.0</LogicalAddress>
           <Name>EStop_OK</Name>
         </AttributeList>
         <ObjectList>
@@ -264,7 +264,7 @@
           <ExternalAccessible>true</ExternalAccessible>
           <ExternalVisible>true</ExternalVisible>
           <ExternalWritable>true</ExternalWritable>
-          <LogicalAddress>%Q1.0</LogicalAddress>
+          <LogicalAddress>%Q10.0</LogicalAddress>
           <Name>Safe_Enable</Name>
         </AttributeList>
         <ObjectList>

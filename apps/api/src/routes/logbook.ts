@@ -4,15 +4,11 @@ import type { EntryInput, EntryPhoto, LogbookLinkCounts, SaveEntryResponse } fro
 import { requireUser } from '../auth.js';
 import { audit } from '../audit.js';
 import { linkBlockId } from '../changedSince.js';
-import { badRequest, HttpError, notFound } from '../errors.js';
-import { sniffImage, stripJpegMetadata } from '../jpeg.js';
+import { HttpError, notFound } from '../errors.js';
+import { receivePhoto } from '../photoUpload.js';
 import { getEntry, listEntries, listRevisions, saveEntry, toPhoto, type PhotoRow } from '../logbook.js';
 import { getMachine, isUuid } from '../repo.js';
-import { readMultipart } from '../upload.js';
 import type { AppDeps } from '../app.js';
-
-const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
-const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 type ListQuery = { type?: string; status?: string; q?: string; linked?: string; limit?: string; before?: string };
 
@@ -66,31 +62,14 @@ export const logbookRoutes =
     app.post<{ Params: { id: string } }>('/api/logbook/entries/:id/photos', async (req, reply): Promise<EntryPhoto> => {
       const user = requireUser(req);
       const entry = await getEntry(db, changed, req.params.id);
-      const { files: uploaded } = await readMultipart(req);
-      const file = uploaded.find((f) => f.fieldname === 'file') ?? uploaded[0];
-      if (!file || uploaded.length !== 1) throw badRequest('Exactly one file expected');
-      if (file.data.length > MAX_PHOTO_BYTES) throw new HttpError(413, 'too-large', 'Photos are limited to 15 MB');
-      // The type comes from the bytes, not from what the browser claims.
-      const type = sniffImage(file.data);
-      if (!type) throw new HttpError(415, 'unsupported-type', 'Only JPEG, PNG or WebP images');
-      let data: Uint8Array = file.data;
-      if (type === 'image/jpeg') {
-        try {
-          data = stripJpegMetadata(file.data);
-        } catch {
-          throw new HttpError(415, 'unsupported-type', 'The JPEG file is damaged');
-        }
-      }
-      const sha256 = await files.put(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
-      const base = file.filename.replace(/^.*[\\/]/, '').replace(/\.[^.]*$/, '').slice(0, 150) || 'photo';
-      const fileName = `${base}.${EXT[type]}`;
+      const { sha256, fileName, contentType: type, bytes } = await receivePhoto(req, files);
       const id = randomUUID();
       const row = await db.transaction(async (tx) => {
         const { rows } = await tx.query<PhotoRow>(
           `INSERT INTO logbook_photos (id, entry_id, sha256, file_name, content_type, bytes, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-          [id, entry.id, sha256, fileName, type, data.length, user.id],
+          [id, entry.id, sha256, fileName, type, bytes, user.id],
         );
-        await audit(tx, user, 'logbook.photo', 'logbook-entry', entry.id, `Added photo ${fileName} to "${entry.title}"`, { photoId: id, sha256, bytes: data.length });
+        await audit(tx, user, 'logbook.photo', 'logbook-entry', entry.id, `Added photo ${fileName} to "${entry.title}"`, { photoId: id, sha256, bytes });
         return rows[0]!;
       });
       return reply.status(201).send(toPhoto(row));

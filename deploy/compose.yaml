@@ -32,6 +32,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       TECHNICIAN_VERSION: ${TECHNICIAN_VERSION:-0.1.0}
+      TECHNICIAN_FEED_KEYS: ${TECHNICIAN_FEED_KEYS:-}
     volumes:
       - files:/data
     ports:

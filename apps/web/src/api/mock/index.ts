@@ -2,11 +2,12 @@
  * In-memory implementation of the Api interface (VITE_MOCK=1). Doubles as the clickable demo.
  * State lives in memory and resets on reload; only the demo login survives in sessionStorage.
  */
-import type { Machine, MachineDocument, ProgramModel, PublicMachine, User, UserWithStatus, VersionDetail, VersionSummary } from '@technician/api-contract';
+import type { Machine, MachineDocument, MachineInput, ProgramModel, PublicMachineR1, User, UserWithStatus, VersionDetail, VersionSummary } from '@technician/api-contract';
 import { ApiRequestError, notifyUnauthorized, type Api } from '../client';
 import { buildProgram } from './program';
 import * as an from './analysis';
 import { createR0 } from './r0';
+import { createR1, HARDWARE_S7300 } from './r1';
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const SESSION_KEY = 'technician.mock.user';
@@ -111,6 +112,14 @@ function addDoc(machineId: string, d: Omit<MachineDocument, 'id' | 'machineId' |
 
 addVersion('m1', buildProgram(1), 'Överlämning efter migrering', '2026-10-01T13:20:00Z', hashOf('v1'));
 addVersion('m1', buildProgram(2), 'Efter idrifttagning', '2026-11-12T09:45:00Z', hashOf('v2'));
+// m2 still runs an S7-300 with an ET 200M (the demo program, with the old hardware): lifecycle watch shows it.
+addVersion(
+  'm2',
+  { ...buildProgram(1), hardware: HARDWARE_S7300, plc: { name: 'PLC_300', cpuOrderNumber: '6ES7315-2AH14-0AB0', firmware: 'V3.3' } },
+  'Före migrering (S7-300)',
+  '2026-10-14T09:30:00Z',
+  hashOf('m2-v1'),
+);
 addDoc('m1', { title: 'Bruksanvisning transportband', category: 'manual', visibility: 'public', fileName: 'bruksanvisning.pdf', contentType: 'application/pdf', bytes: 2_400_000, createdAt: '2026-10-01T13:30:00Z' });
 addDoc('m1', { title: 'Försäkran om överensstämmelse', category: 'doc', visibility: 'public', fileName: 'forsakran.pdf', contentType: 'application/pdf', bytes: 180_000, createdAt: '2026-10-01T13:31:00Z' });
 addDoc('m1', { title: 'Elschema', category: 'circuit-diagram', visibility: 'internal', fileName: 'elschema.pdf', contentType: 'application/pdf', bytes: 5_900_000, createdAt: '2026-10-01T13:32:00Z' });
@@ -207,8 +216,39 @@ const r0 = createR0({
   hashOf,
 });
 
+function newMachine(input: MachineInput): Machine {
+  const m: Machine = {
+    ...input,
+    id: `m${machines.length + 1}`,
+    publicSlug: Math.random().toString(36).slice(2, 8),
+    createdAt: new Date().toISOString(),
+    documentCount: 0,
+  };
+  machines.push(m);
+  return machineOut(m);
+}
+
+const r1 = createR1({
+  machines,
+  needUser,
+  needAdmin,
+  delay,
+  notFound,
+  latestVersionId: (machineId) =>
+    [...versions.values()].filter((v) => v.summary.machineId === machineId).sort((a, b) => b.summary.seq - a.summary.seq)[0]?.summary.id,
+  versionMachine: (versionId) => versions.get(versionId)?.summary.machineId,
+  model: (versionId) => versions.get(versionId)?.model,
+  addDoc,
+  latestDocsOf,
+  createMachine: newMachine,
+  saveEntryAs: r0.saveEntryAs,
+  audit: r0.audit,
+  fakeQr,
+});
+
 export const mockApi: Api = {
   ...r0.api,
+  ...r1.api,
   async login(req) {
     await delay();
     const u = USERS[req.username.trim().toLowerCase()];
@@ -244,15 +284,7 @@ export const mockApi: Api = {
     await delay();
     needAdmin();
     if (!input.name?.trim()) throw new ApiRequestError(400, 'bad-request', 'name is required');
-    const m: Machine = {
-      ...input,
-      id: `m${machines.length + 1}`,
-      publicSlug: Math.random().toString(36).slice(2, 8),
-      createdAt: new Date().toISOString(),
-      documentCount: 0,
-    };
-    machines.push(m);
-    return machineOut(m);
+    return newMachine(input);
   },
   qrSvgUrl(id) {
     const m = machines.find((x) => x.id === id);
@@ -374,14 +406,18 @@ export const mockApi: Api = {
     await delay();
     const m = machines.find((x) => x.publicSlug === slug);
     if (!m) return null;
-    const out: PublicMachine = {
+    const { publicSbom: _hidden, ...compliance } = r1.publicCompliance(m.id) ?? {};
+    void _hidden;
+    const out: PublicMachineR1 = {
       name: m.name,
       site: m.site,
       line: m.line,
       serial: m.serial,
+      compliance,
+      hasSbom: r1.hasSbom(m.id),
       documents: latestDocsOf(m.id)
         .filter((d) => d.visibility === 'public')
-        .map(({ id, title, category, fileName, contentType, bytes, createdAt }) => ({ id, title, category, fileName, contentType, bytes, createdAt })),
+        .map(({ id, title, category, fileName, contentType, bytes, createdAt, version, sha256 }) => ({ id, title, category, fileName, contentType, bytes, createdAt, version, sha256 })),
     };
     return out;
   },

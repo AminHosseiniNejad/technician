@@ -8,6 +8,7 @@ import { formatDate, toolName } from '../util/format';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 import { useDebounced } from '../util/useDebounced';
 import { NewMachineForm } from './NewMachineForm';
+import { BulkMachinesDialog, LabelSheetDialog } from './BulkDialogs';
 
 export function MachineList() {
   const { t } = useI18n();
@@ -16,17 +17,30 @@ export function MachineList() {
   const machines = useMachines(dq);
   const admin = useIsAdmin();
   const [creating, setCreating] = useState(false);
+  const [dialog, setDialog] = useState<'bulk' | 'labels' | null>(null);
 
   return (
     <div className="page">
       <div className="page-head">
         <h1>{t('machines.title')}</h1>
-        {admin && !creating && (
-          <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
-            {t('machines.new')}
+        <div className="row">
+          <button type="button" className="btn" onClick={() => setDialog('labels')}>
+            <Icon name="print" /> {t('labels.title')}
           </button>
-        )}
+          {admin && (
+            <button type="button" className="btn" onClick={() => setDialog('bulk')}>
+              <Icon name="plus" /> {t('bulk.title')}
+            </button>
+          )}
+          {admin && !creating && (
+            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
+              {t('machines.new')}
+            </button>
+          )}
+        </div>
       </div>
+      {dialog === 'bulk' && <BulkMachinesDialog onClose={() => setDialog(null)} />}
+      {dialog === 'labels' && <LabelSheetDialog onClose={() => setDialog(null)} />}
       {creating && <NewMachineForm onDone={() => setCreating(false)} />}
       <div className="search-field">
         <Icon name="search" />

@@ -1,6 +1,6 @@
 {
   "name": "@technician/api",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,9 @@
     "start": "tsx src/main.ts",
     "build": "echo \"api runs from source with tsx\"",
     "seed": "tsx src/seed.ts",
-    "reset-password": "tsx src/resetPassword.ts"
+    "reset-password": "tsx src/resetPassword.ts",
+    "feed:sign": "tsx src/feedSign.ts sign",
+    "feed:keygen": "tsx src/feedSign.ts keygen"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",

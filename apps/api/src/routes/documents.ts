@@ -9,7 +9,7 @@ import { readMultipart } from '../upload.js';
 import type { AppDeps } from '../app.js';
 import type { FileStore } from '../fileStore.js';
 
-export const CATEGORIES = ['manual', 'circuit-diagram', 'doc', 'handover-report', 'other'];
+export const CATEGORIES = ['manual', 'circuit-diagram', 'doc', 'handover-report', 'loop-check', 'other'];
 const VISIBILITY: DocumentVisibility[] = ['public', 'internal'];
 
 /** Types a browser may render inline. Everything else (HTML, SVG, Office...) downloads, so uploads cannot run script. */

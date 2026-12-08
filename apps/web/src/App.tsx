@@ -22,6 +22,14 @@ import { UsersPage } from './admin/UsersPage';
 import { AuditPage } from './admin/AuditPage';
 import { ExportPage } from './admin/ExportPage';
 import { SettingsPage } from './settings/SettingsPage';
+import { LifecyclePage } from './lifecycle/LifecyclePage';
+import { AdvisoryPage } from './lifecycle/AdvisoryPage';
+import { LifecycleReport } from './lifecycle/LifecycleReport';
+import { FeedAdminPage } from './lifecycle/FeedAdminPage';
+import { IoTab } from './io/IoTab';
+import { LoopCheckStart } from './io/LoopCheckStart';
+import { LoopCheckRun } from './io/LoopCheckRun';
+import { ComplianceTab } from './compliance/ComplianceTab';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -80,6 +88,14 @@ export function App() {
               }
             />
             <Route
+              path="/lifecycle/report"
+              element={
+                <RequireAuth>
+                  <LifecycleReport />
+                </RequireAuth>
+              }
+            />
+            <Route
               element={
                 <RequireAuth>
                   <AppShell />
@@ -98,7 +114,14 @@ export function App() {
                 <Route path="versions/:versionId/logbook/:entryId?" element={<LogbookTab />} />
                 <Route path="versions/:versionId/documents" element={<DocumentsTab />} />
                 <Route path="versions/:versionId/hardware" element={<HardwareTab />} />
+                <Route path="versions/:versionId/io" element={<IoTab />} />
+                <Route path="versions/:versionId/io/loop/new" element={<LoopCheckStart />} />
+                <Route path="versions/:versionId/io/loop/:checkId" element={<LoopCheckRun />} />
+                <Route path="compliance" element={<ComplianceTab />} />
+                <Route path="versions/:versionId/compliance" element={<ComplianceTab />} />
               </Route>
+              <Route path="lifecycle" element={<LifecyclePage />} />
+              <Route path="lifecycle/advisories/:advisoryId" element={<AdvisoryPage />} />
               <Route path="shift" element={<ShiftPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route
@@ -114,6 +137,14 @@ export function App() {
                 element={
                   <RequireAdmin>
                     <AuditPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="admin/lifecycle"
+                element={
+                  <RequireAdmin>
+                    <FeedAdminPage />
                   </RequireAdmin>
                 }
               />

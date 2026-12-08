@@ -11,6 +11,7 @@ import { UploadDocument } from './UploadDocument';
 export const CATEGORIES = ['manual', 'circuit-diagram', 'doc', 'handover-report', 'other'] as const;
 
 export function categoryLabel(t: (k: MessageKey) => string, c: string): string {
+  if (c === 'loop-check') return t('docs.cat.loop-check');
   return (CATEGORIES as readonly string[]).includes(c) ? t(`docs.cat.${c as (typeof CATEGORIES)[number]}`) : c;
 }
 
