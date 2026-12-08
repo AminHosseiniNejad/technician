@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import type { Access, Network, Operand } from '@technician/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
@@ -11,12 +12,19 @@ export function NetworkView({
   targetLine,
   targetPart,
   onOperand,
+  onLog,
+  logCount = 0,
+  logHref,
 }: {
   network: Network;
   isTarget: boolean;
   targetLine?: number;
   targetPart?: string;
   onOperand: (raw: string) => void;
+  /** "Lägg till i loggboken" for this network. */
+  onLog?: () => void;
+  logCount?: number;
+  logHref?: string;
 }) {
   const t = useT();
   const id = `n${network.index}`;
@@ -35,6 +43,18 @@ export function NetworkView({
             </span>
           )}
           <LangBadge lang={network.language} />
+          {logCount > 0 && logHref && (
+            <Link className="badge badge-log" to={logHref} title={t('log.count', { n: logCount })}>
+              <Icon name="book" /> <span aria-hidden="true">{logCount}</span>
+              <span className="visually-hidden">{t('log.count', { n: logCount })}</span>
+            </Link>
+          )}
+          {onLog && (
+            <button type="button" className="btn-icon" onClick={onLog} aria-label={t('log.addToLogFor', { label: t('code.network', { n: network.index }) })} title={t('log.addToLog')}>
+              <Icon name="book" />
+              <Icon name="plus" />
+            </button>
+          )}
           <a href={`#${id}`} className="btn-icon" aria-label={t('code.copyLink')} title={t('code.copyLink')}>
             <Icon name="link" />
           </a>

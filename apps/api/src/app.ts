@@ -16,12 +16,19 @@ import { versionRoutes } from './routes/versions.js';
 import { codeRoutes } from './routes/code.js';
 import { documentRoutes } from './routes/documents.js';
 import { publicRoutes } from './routes/public.js';
+import { userRoutes } from './routes/users.js';
+import { logbookRoutes } from './routes/logbook.js';
+import { auditRoutes } from './routes/audit.js';
+import { exportRoutes } from './routes/export.js';
+import { ChangedSince } from './changedSince.js';
 
 export interface AppDeps {
   config: Config;
   db: Db;
   files: FileStore;
   versions: VersionCache;
+  /** Logbook "changed since" block diffs, cached per version pair. */
+  changed: ChangedSince;
 }
 
 /** Routes reachable without a login. Everything else under /api needs a session. */
@@ -29,7 +36,8 @@ const OPEN_ROUTES = [/^\/api\/health$/, /^\/api\/auth\/login$/, /^\/api\/public\
 
 export async function buildApp(config: Config, db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? true, bodyLimit: 1024 * 1024, trustProxy: true });
-  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files')), versions: new VersionCache(db) };
+  const versions = new VersionCache(db);
+  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files')), versions, changed: new ChangedSince(versions) };
 
   await app.register(cookie);
   await app.register(multipart, {
@@ -71,6 +79,10 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
   await app.register(codeRoutes(deps));
   await app.register(documentRoutes(deps));
   await app.register(publicRoutes(deps));
+  await app.register(userRoutes(deps));
+  await app.register(logbookRoutes(deps));
+  await app.register(auditRoutes(deps));
+  await app.register(exportRoutes(deps));
 
   // Built web app with SPA fallback (deep links like /machines/:id/... and /m/:slug).
   if (config.webDist && fs.existsSync(path.join(config.webDist, 'index.html'))) {

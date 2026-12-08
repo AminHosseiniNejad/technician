@@ -28,7 +28,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return timingSafeEqual(key, expected);
 }
 
-const tokenHash = (t: string) => createHash('sha256').update(t).digest('hex');
+export const tokenHash = (t: string) => createHash('sha256').update(t).digest('hex');
 
 interface UserRow {
   id: string;
@@ -37,8 +37,9 @@ interface UserRow {
   role: Role;
   locale: 'sv' | 'en';
   password_hash: string;
+  disabled: boolean;
 }
-const toUser = (r: UserRow): User => ({ id: r.id, username: r.username, displayName: r.display_name, role: r.role, locale: r.locale });
+export const toUser = (r: Pick<UserRow, 'id' | 'username' | 'display_name' | 'role' | 'locale'>): User => ({ id: r.id, username: r.username, displayName: r.display_name, role: r.role, locale: r.locale });
 
 export async function createUser(db: Db, u: { username: string; displayName: string; role: Role; password: string; locale?: 'sv' | 'en' }): Promise<User> {
   const id = randomUUID();
@@ -61,7 +62,7 @@ export async function login(db: Db, username: string, password: string, sessionH
   const row = rows[0];
   dummyHash ??= await hashPassword('dummy-password');
   const ok = await verifyPassword(password, row?.password_hash ?? dummyHash);
-  if (!row || !ok) return undefined;
+  if (!row || !ok || row.disabled) return undefined;
   const token = randomBytes(32).toString('base64url');
   await db.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(hours => $3))", [
     tokenHash(token),
@@ -77,7 +78,7 @@ export async function logout(db: Db, token: string): Promise<void> {
 
 export async function userForToken(db: Db, token: string): Promise<User | undefined> {
   const { rows } = await db.query<UserRow>(
-    'SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()',
+    'SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now() AND NOT u.disabled',
     [tokenHash(token)],
   );
   return rows[0] && toUser(rows[0]);

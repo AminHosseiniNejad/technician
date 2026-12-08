@@ -2,7 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import type { MachineInput } from '@technician/api-contract';
 import { requireAdmin } from '../auth.js';
-import { badRequest } from '../errors.js';
+import { audit } from '../audit.js';
+import { badRequest, HttpError } from '../errors.js';
 import { getMachine, listMachines } from '../repo.js';
 import { qrLabelSvg } from '../qr.js';
 import type { AppDeps } from '../app.js';
@@ -33,26 +34,29 @@ export const machineRoutes =
     app.get<{ Querystring: { q?: string } }>('/api/machines', async (req) => listMachines(db, req.query.q?.trim() || undefined));
 
     app.post<{ Body: MachineInput }>('/api/machines', async (req, reply) => {
-      requireAdmin(req);
+      const user = requireAdmin(req);
       const m = clean(req.body, true);
       const id = randomUUID();
-      await db.query('INSERT INTO machines (id, public_slug, name, site, line, serial, description) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
-        id,
-        newSlug(),
-        m.name,
-        m.site || null,
-        m.line || null,
-        m.serial || null,
-        m.description || null,
-      ]);
+      await db.transaction(async (tx) => {
+        await tx.query('INSERT INTO machines (id, public_slug, name, site, line, serial, description) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
+          id,
+          newSlug(),
+          m.name,
+          m.site || null,
+          m.line || null,
+          m.serial || null,
+          m.description || null,
+        ]);
+        await audit(tx, user, 'machine.create', 'machine', id, `Created machine "${m.name}"`, { ...m });
+      });
       return reply.status(201).send(await getMachine(db, id));
     });
 
     app.get<{ Params: { id: string } }>('/api/machines/:id', async (req) => getMachine(db, req.params.id));
 
     app.patch<{ Params: { id: string }; Body: Partial<MachineInput> }>('/api/machines/:id', async (req) => {
-      requireAdmin(req);
-      await getMachine(db, req.params.id);
+      const user = requireAdmin(req);
+      const before = await getMachine(db, req.params.id);
       const m = clean(req.body, false);
       const sets: string[] = [];
       const params: unknown[] = [];
@@ -63,15 +67,24 @@ export const machineRoutes =
       }
       if (sets.length) {
         params.push(req.params.id);
-        await db.query(`UPDATE machines SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
+        await db.transaction(async (tx) => {
+          await tx.query(`UPDATE machines SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
+          await audit(tx, user, 'machine.update', 'machine', before.id, `Updated machine "${before.name}": ${Object.keys(m).join(', ')}`, { changes: m });
+        });
       }
       return getMachine(db, req.params.id);
     });
 
     app.delete<{ Params: { id: string } }>('/api/machines/:id', async (req, reply) => {
-      requireAdmin(req);
-      await getMachine(db, req.params.id);
-      await db.query('DELETE FROM machines WHERE id = $1', [req.params.id]);
+      const user = requireAdmin(req);
+      const m = await getMachine(db, req.params.id);
+      // Logbook entries are never deleted, so neither is a machine that has some.
+      const { rows } = await db.query('SELECT 1 FROM logbook_entries WHERE machine_id = $1 LIMIT 1', [m.id]);
+      if (rows.length) throw new HttpError(409, 'conflict', 'This machine has logbook entries and cannot be deleted');
+      await db.transaction(async (tx) => {
+        await tx.query('DELETE FROM machines WHERE id = $1', [m.id]);
+        await audit(tx, user, 'machine.delete', 'machine', m.id, `Deleted machine "${m.name}"`, { name: m.name, serial: m.serial ?? null });
+      });
       return reply.status(204).send();
     });
 

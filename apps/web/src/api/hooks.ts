@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api } from './client';
+import { api, type LogbookQuery } from './client';
 
 /** Query keys and hooks, one per GET route. */
 export const qk = {
@@ -20,6 +20,15 @@ export const qk = {
   blockDiff: (vid: string, other: string, bid: string) => ['blockDiff', vid, other, bid] as const,
   documents: (mid: string) => ['documents', mid] as const,
   publicMachine: (slug: string) => ['public', slug] as const,
+  users: ['users'] as const,
+  /** Prefix of every logbook query: invalidate this after a save or sync. */
+  logbook: ['logbook'] as const,
+  logbookList: (mid: string, q: LogbookQuery) => ['logbook', 'list', mid, q] as const,
+  logbookOpen: ['logbook', 'open'] as const,
+  entry: (id: string) => ['logbook', 'entry', id] as const,
+  revisions: (id: string) => ['logbook', 'revisions', id] as const,
+  linkCounts: (vid: string) => ['logbook', 'links', vid] as const,
+  audit: ['audit'] as const,
 };
 
 export const useMachines = (q: string) => useQuery({ queryKey: qk.machines(q), queryFn: () => api.listMachines(q || undefined) });
@@ -39,3 +48,13 @@ export const useDiff = (vid: string, other: string) =>
 export const useBlockDiff = (vid: string, other: string, bid: string | undefined) =>
   useQuery({ queryKey: qk.blockDiff(vid, other, bid ?? ''), queryFn: () => api.blockDiff(vid, other, bid!), enabled: !!bid && !!other });
 export const useDocuments = (mid: string) => useQuery({ queryKey: qk.documents(mid), queryFn: () => api.listDocuments(mid) });
+
+export const useUsers = (enabled = true) => useQuery({ queryKey: qk.users, queryFn: () => api.listUsers(), enabled });
+export const useLogbook = (mid: string, q: LogbookQuery, enabled = true) =>
+  useQuery({ queryKey: qk.logbookList(mid, q), queryFn: () => api.listLogbook(mid, q), enabled: enabled && !!mid });
+export const useOpenEntries = () => useQuery({ queryKey: qk.logbookOpen, queryFn: () => api.listOpenEntries() });
+export const useEntry = (id: string) => useQuery({ queryKey: qk.entry(id), queryFn: () => api.getEntry(id), enabled: !!id });
+export const useRevisions = (id: string, enabled = true) =>
+  useQuery({ queryKey: qk.revisions(id), queryFn: () => api.entryRevisions(id), enabled: enabled && !!id });
+export const useLinkCounts = (vid: string) =>
+  useQuery({ queryKey: qk.linkCounts(vid), queryFn: () => api.logbookLinkCounts(vid), enabled: !!vid, staleTime: 60_000 });

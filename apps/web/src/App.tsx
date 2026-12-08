@@ -15,6 +15,13 @@ import { VersionsTab } from './versions/VersionsTab';
 import { DocumentsTab } from './documents/DocumentsTab';
 import { HardwareTab } from './hardware/HardwareTab';
 import { PublicMachinePage } from './public/PublicMachinePage';
+import { LogbookTab } from './logbook/LogbookTab';
+import { ShiftPage } from './logbook/ShiftPage';
+import { RequireAdmin } from './admin/RequireAdmin';
+import { UsersPage } from './admin/UsersPage';
+import { AuditPage } from './admin/AuditPage';
+import { ExportPage } from './admin/ExportPage';
+import { SettingsPage } from './settings/SettingsPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -83,13 +90,41 @@ export function App() {
               <Route path="machines/:machineId" element={<MachinePage />}>
                 <Route index element={<MachineIndexRedirect />} />
                 <Route path="history" element={<VersionsTab />} />
+                <Route path="logbook/:entryId?" element={<LogbookTab />} />
                 <Route path="documents" element={<DocumentsTab />} />
                 <Route path="versions/:versionId" element={<VersionIndex />} />
                 <Route path="versions/:versionId/blocks/:blockId?" element={<CodeTab />} />
                 <Route path="versions/:versionId/history" element={<VersionsTab />} />
+                <Route path="versions/:versionId/logbook/:entryId?" element={<LogbookTab />} />
                 <Route path="versions/:versionId/documents" element={<DocumentsTab />} />
                 <Route path="versions/:versionId/hardware" element={<HardwareTab />} />
               </Route>
+              <Route path="shift" element={<ShiftPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route
+                path="admin/users"
+                element={
+                  <RequireAdmin>
+                    <UsersPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="admin/audit"
+                element={
+                  <RequireAdmin>
+                    <AuditPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="admin/export"
+                element={
+                  <RequireAdmin>
+                    <ExportPage />
+                  </RequireAdmin>
+                }
+              />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>

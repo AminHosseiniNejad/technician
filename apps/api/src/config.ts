@@ -1,4 +1,16 @@
+import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Version of this checkout, from the repo's root package.json (each release tag sets it). */
+function repoVersion(): string {
+  try {
+    const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../package.json');
+    return (JSON.parse(fs.readFileSync(file, 'utf8')) as { version?: string }).version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
 
 export interface Config {
   port: number;
@@ -34,6 +46,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     sessionHours: Number(env.SESSION_HOURS ?? 12),
     webDist: env.WEB_DIST ? path.resolve(env.WEB_DIST) : undefined,
     maxUploadMb: Number(env.MAX_UPLOAD_MB ?? 200),
-    version: env.TECHNICIAN_VERSION ?? '0.1.0',
+    version: env.TECHNICIAN_VERSION ?? repoVersion(),
   };
 }

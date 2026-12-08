@@ -31,7 +31,26 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 /** Small inline icons (no icon font, no emoji). */
-export function Icon({ name, label }: { name: 'lock' | 'warn' | 'link' | 'chevron' | 'search' | 'close' | 'print' | 'doc' | 'external'; label?: string }) {
+export type IconName =
+  | 'lock'
+  | 'warn'
+  | 'link'
+  | 'chevron'
+  | 'search'
+  | 'close'
+  | 'print'
+  | 'doc'
+  | 'external'
+  | 'book'
+  | 'plus'
+  | 'camera'
+  | 'check'
+  | 'sync'
+  | 'clock'
+  | 'user'
+  | 'download';
+
+export function Icon({ name, label }: { name: IconName; label?: string }) {
   const common = { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true as const };
   switch (name) {
@@ -92,6 +111,58 @@ export function Icon({ name, label }: { name: 'lock' | 'warn' | 'link' | 'chevro
       return (
         <svg {...common} {...a11y} className="icon">
           <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />
+        </svg>
+      );
+    case 'book':
+      return (
+        <svg {...common} {...a11y} className="icon">
+          <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
+          <path d="M5 17a3 3 0 0 1 3-3h11M9 8h6" />
+        </svg>
+      );
+    case 'plus':
+      return (
+        <svg {...common} {...a11y} className="icon">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      );
+    case 'camera':
+      return (
+        <svg {...common} {...a11y} className="icon">
+          <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+          <circle cx="12" cy="13" r="3.5" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg {...common} {...a11y} className="icon">
+          <path d="m5 12 5 5 9-10" />
+        </svg>
+      );
+    case 'sync':
+      return (
+        <svg {...common} {...a11y} className="icon">
+          <path d="M20 11a8 8 0 0 0-14-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 4.5l2-1.5M20 20v-4h-4" />
+        </svg>
+      );
+    case 'clock':
+      return (
+        <svg {...common} {...a11y} className="icon">
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      );
+    case 'user':
+      return (
+        <svg {...common} {...a11y} className="icon">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21a8 8 0 0 1 16 0" />
+        </svg>
+      );
+    case 'download':
+      return (
+        <svg {...common} {...a11y} className="icon">
+          <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
         </svg>
       );
   }

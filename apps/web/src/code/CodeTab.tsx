@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useBlocks } from '../api/hooks';
 import { useT, type MessageKey } from '../i18n';
@@ -29,6 +29,16 @@ export function CodeTab() {
   const [xref, setXref] = useState<XrefRequest | null>(null);
   const [showTree, setShowTree] = useState(false);
   const blocks = useBlocks(versionId);
+
+  // Deep link into the xref sheet (?xref=<key>), e.g. from a logbook link to a tag.
+  const xrefParam = params.get('xref');
+  useEffect(() => {
+    if (!xrefParam) return;
+    setXref({ key: xrefParam });
+    const next = new URLSearchParams(params);
+    next.delete('xref');
+    setParams(next, { replace: true });
+  }, [xrefParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const blockHref = useCallback<CodeCtx['blockHref']>(
     (bid, target) => `/machines/${machineId}/versions/${versionId}/blocks/${encodeURIComponent(bid)}${view !== 'blocks' ? `?view=${view}` : ''}${targetHash(target)}`,

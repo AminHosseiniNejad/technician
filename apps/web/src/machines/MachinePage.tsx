@@ -5,15 +5,17 @@ import { useI18n, type MessageKey } from '../i18n';
 import { formatDate } from '../util/format';
 import { ErrorBox, Icon, Loading } from '../util/Status';
 
-type TabId = 'blocks' | 'history' | 'documents' | 'hardware';
+type TabId = 'blocks' | 'logbook' | 'history' | 'documents' | 'hardware';
 const TABS: { id: TabId; label: MessageKey; needsVersion: boolean }[] = [
   { id: 'blocks', label: 'machine.tab.code', needsVersion: true },
+  { id: 'logbook', label: 'machine.tab.logbook', needsVersion: false },
   { id: 'history', label: 'machine.tab.versions', needsVersion: false },
   { id: 'documents', label: 'machine.tab.documents', needsVersion: false },
   { id: 'hardware', label: 'machine.tab.hardware', needsVersion: true },
 ];
 
 function activeTab(pathname: string): TabId {
+  if (/\/logbook(\/|$)/.test(pathname)) return 'logbook';
   if (/\/hardware$/.test(pathname)) return 'hardware';
   if (/\/documents$/.test(pathname)) return 'documents';
   if (/\/history$/.test(pathname)) return 'history';

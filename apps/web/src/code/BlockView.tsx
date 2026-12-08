@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useBlock } from '../api/hooks';
+import { useBlock, useLinkCounts, useLogbook } from '../api/hooks';
+import { useOpenEntryForm } from '../logbook/EntryForm';
+import { blockLink, matchesFilter, networkCounts, networkLink } from '../logbook/links';
 import { useT } from '../i18n';
 import { ErrorBox, Icon, Loading } from '../util/Status';
 import { LangBadge } from './Badges';
@@ -10,8 +12,17 @@ import { NetworkView } from './NetworkView';
 
 export function BlockView({ blockId }: { blockId: string }) {
   const t = useT();
-  const { versionId, openOperand, blockHref } = useCode();
+  const { machineId, versionId, openOperand, blockHref } = useCode();
   const block = useBlock(versionId, blockId);
+  const openForm = useOpenEntryForm();
+  const counts = useLinkCounts(versionId);
+  const blockCount = counts.data?.[blockId] ?? 0;
+  // Per-network counts: the count route is per block, and `linked=` may match refs exactly
+  // (FB10 but not FB10#3), so filter the machine's recent entries here instead.
+  const recent = useLogbook(machineId, { limit: 500 }, blockCount > 0);
+  const netCounts = networkCounts((recent.data ?? []).filter((e) => matchesFilter(e, { linked: blockId })), blockId);
+  const logHref = (ref: string, label: string) =>
+    `/machines/${encodeURIComponent(machineId)}/versions/${encodeURIComponent(versionId)}/logbook?linked=${encodeURIComponent(ref)}&label=${encodeURIComponent(label)}`;
   const { hash } = useLocation();
   const target = parseTargetHash(hash);
 
@@ -42,6 +53,16 @@ export function BlockView({ blockId }: { blockId: string }) {
           <LangBadge lang={b.language} />
         </h2>
         {b.title && <p className="block-title">{b.title}</p>}
+        <div className="block-log row wrap">
+          <button type="button" className="btn btn-small" onClick={() => openForm({ machineId, versionId, links: [blockLink(b, versionId)] })}>
+            <Icon name="book" /> {t('log.addToLog')}
+          </button>
+          {blockCount > 0 && (
+            <Link className="badge badge-log" to={logHref(b.id, blockLink(b, versionId).label)}>
+              <Icon name="book" /> {t('log.count', { n: blockCount })}
+            </Link>
+          )}
+        </div>
         <p className="muted small">
           {[b.author && `${t('code.author')}: ${b.author}`, b.version && `${t('code.blockVersion')}: ${b.version}`, b.family && `${t('code.family')}: ${b.family}`]
             .filter(Boolean)
@@ -80,6 +101,9 @@ export function BlockView({ blockId }: { blockId: string }) {
               targetLine={target?.line}
               targetPart={target?.part}
               onOperand={(raw) => openOperand(raw, b.id)}
+              onLog={() => openForm({ machineId, versionId, links: [networkLink(b, n.index, versionId, n.title)] })}
+              logCount={netCounts.get(n.index) ?? 0}
+              logHref={logHref(`${b.id}#${n.index}`, networkLink(b, n.index, versionId).label)}
             />
           ))}
         </div>

@@ -5,6 +5,7 @@ import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import { LangBadge, LockBadge, SafetyBadge } from './Badges';
 import { useCode } from './CodeContext';
+import { useLinkCounts } from '../api/hooks';
 
 const ORDER: BlockKind[] = ['OB', 'FB', 'FC', 'DB', 'UDT', 'SFB', 'SFC'];
 
@@ -44,7 +45,8 @@ export function treeKeyDown(e: KeyboardEvent<HTMLElement>, toggle?: (group: stri
 
 export function BlockTree({ blocks, activeId }: { blocks: BlockSummary[]; activeId?: string }) {
   const t = useT();
-  const { blockHref } = useCode();
+  const { blockHref, versionId } = useCode();
+  const counts = useLinkCounts(versionId).data ?? {};
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const toggle = (g: string, open?: boolean) =>
     setClosed((s) => {
@@ -95,6 +97,12 @@ export function BlockTree({ blocks, activeId }: { blocks: BlockSummary[]; active
                       <span className="tree-num mono">{b.number !== undefined ? `${b.kind}${b.number}` : b.kind}</span>
                       <span className="tree-name">{b.name}</span>
                       <span className="tree-badges">
+                        {(counts[b.id] ?? 0) > 0 && (
+                          <span className="badge badge-log" title={t('log.count', { n: counts[b.id]! })}>
+                            <Icon name="book" /> <span aria-hidden="true">{counts[b.id]}</span>
+                            <span className="visually-hidden">{t('log.count', { n: counts[b.id]! })}</span>
+                          </span>
+                        )}
                         {b.protected && <LockBadge />}
                         {b.safety && <SafetyBadge />}
                         {b.language !== 'DB' && b.language !== 'UDT' && <LangBadge lang={b.language} />}

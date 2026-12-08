@@ -2,6 +2,30 @@
 
 Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 
+## v0.2.0 — R0
+
+- Machine logbook (F7): entries of type fault, fix, change, inspection, handover and note, with downtime,
+  a safety flag and links to blocks, networks, tags, hardware, alarms and documents. Every save is a new
+  revision (entries are never deleted or overwritten); ids come from the device, so offline re-sync is
+  idempotent; a save on an older base revision is stored and flagged as a parallel edit.
+- "Changed since": linked blocks whose code changed between the entry's program version and the
+  machine's latest version. Logbook link counts per block for the code viewer.
+- Logbook photos (JPEG, PNG, WebP, checked by content; JPEG APP1-APP15 metadata incl. EXIF/GPS removed)
+  and handover acknowledgements. Open entries of all machines for the shift view.
+- User management for admins: create, edit, disable (disabled users are logged out and cannot log in;
+  at least one enabled admin remains). Users change their own language and password.
+- Audit log with a SHA-256 hash chain for every change (logins, machines, versions, documents, users,
+  logbook, export) and a chain verification endpoint.
+- Full data export (admin): machines, users, program models, documents, logbook with all revisions,
+  photos and audit log in one zip, with a manifest of SHA-256 hashes.
+- Database migration 2. A machine that has logbook entries can no longer be deleted.
+- Web app: Loggbok tab with filters, entry detail with revisions and photos, a fast entry form for
+  tablets, offline-first saving (IndexedDB queue, synced on start, reconnect, focus and every 30 s),
+  "Lägg till i loggboken" from blocks, networks and the cross-reference, entry counts in the code viewer,
+  a Skift page (open entries of all machines, handovers to acknowledge first), user admin, audit log
+  with chain check, data export, and My settings.
+- `scripts/run-version.ps1 <tag>` runs any tagged version in its own folder with its own database.
+
 ## v0.1.0 — Base (B1–B8)
 
 - Parsers: STEP 7 Classic (`.awl`, `.scl`, `.sdf`, `.cfg`, message texts) and TIA Portal (SimaticML LAD/FBD/SCL/STL, VCI `.scl`, tag tables, AML hardware).

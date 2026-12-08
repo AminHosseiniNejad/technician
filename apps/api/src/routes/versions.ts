@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { VersionDetail } from '@technician/api-contract';
 import { requireAdmin } from '../auth.js';
+import { audit } from '../audit.js';
 import { badRequest } from '../errors.js';
 import { storeVersion } from '../storeVersion.js';
 import { getMachine, getVersionSummary, toVersion, VERSION_COLUMNS, type VersionRow } from '../repo.js';
@@ -30,7 +31,15 @@ export const versionRoutes =
 
       const id = await storeVersion(db, req.params.id, input, fields.label?.trim().slice(0, 200) || null, user.id);
       req.log.info({ machine: req.params.id, version: id, files: input.length, }, 'program version stored');
-      return reply.status(201).send(await getVersionSummary(db, id));
+      const summary = await getVersionSummary(db, id);
+      await audit(db, user, 'version.upload', 'version', id, `Uploaded program version ${summary.seq}${summary.label ? ` (${summary.label})` : ''}`, {
+        machineId: req.params.id,
+        seq: summary.seq,
+        exportHash: summary.exportHash,
+        tool: summary.tool,
+        files: input.length,
+      });
+      return reply.status(201).send(summary);
     });
 
     app.get<{ Params: { vid: string } }>('/api/versions/:vid', async (req): Promise<VersionDetail> => {

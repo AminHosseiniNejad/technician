@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import type { DocumentVisibility, MachineDocument } from '@technician/api-contract';
 import { requireAdmin } from '../auth.js';
+import { audit } from '../audit.js';
 import { badRequest } from '../errors.js';
 import { getDocument, getMachine, listDocuments } from '../repo.js';
 import { readMultipart } from '../upload.js';
@@ -60,6 +61,13 @@ export const documentRoutes =
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
           [id, req.params.id, title, category, visibility, file.filename.replace(/^.*[\\/]/, ''), file.mimetype || 'application/octet-stream', file.data.length, sha256, rows[0]!.next, user.id],
         );
+        await audit(tx, user, 'document.upload', 'document', id, `Uploaded document "${title}" version ${rows[0]!.next}`, {
+          machineId: req.params.id,
+          category,
+          visibility,
+          sha256,
+          bytes: file.data.length,
+        });
       });
       return reply.status(201).send(await getDocument(db, id));
     });
@@ -67,7 +75,7 @@ export const documentRoutes =
     app.get<{ Params: { id: string } }>('/api/documents/:id/file', async (req, reply) => sendDocument(reply, files, await getDocument(db, req.params.id)));
 
     app.patch<{ Params: { id: string }; Body: { title?: string; category?: string; visibility?: DocumentVisibility } }>('/api/documents/:id', async (req) => {
-      requireAdmin(req);
+      const user = requireAdmin(req);
       const doc = await getDocument(db, req.params.id);
       const b = req.body ?? {};
       if (b.category !== undefined && !CATEGORIES.includes(b.category)) throw badRequest('bad category');
@@ -75,19 +83,28 @@ export const documentRoutes =
       const title = b.title?.trim();
       if (title !== undefined && (!title || title.length > 200)) throw badRequest('bad title');
       // Metadata applies to every version of the document (same machine and title).
-      await db.query(
-        `UPDATE documents SET title = coalesce($1, title), category = coalesce($2, category), visibility = coalesce($3, visibility)
-         WHERE machine_id = $4 AND lower(title) = lower($5) AND deleted_at IS NULL`,
-        [title ?? null, b.category ?? null, b.visibility ?? null, doc.machineId, doc.title],
-      );
+      await db.transaction(async (tx) => {
+        await tx.query(
+          `UPDATE documents SET title = coalesce($1, title), category = coalesce($2, category), visibility = coalesce($3, visibility)
+           WHERE machine_id = $4 AND lower(title) = lower($5) AND deleted_at IS NULL`,
+          [title ?? null, b.category ?? null, b.visibility ?? null, doc.machineId, doc.title],
+        );
+        await audit(tx, user, 'document.update', 'document', doc.id, `Updated document "${doc.title}"`, {
+          machineId: doc.machineId,
+          changes: { title, category: b.category, visibility: b.visibility },
+        });
+      });
       return getDocument(db, req.params.id);
     });
 
     /** Soft delete: rows stay for the audit trail; files stay in the store. */
     app.delete<{ Params: { id: string } }>('/api/documents/:id', async (req, reply) => {
-      requireAdmin(req);
+      const user = requireAdmin(req);
       const doc = await getDocument(db, req.params.id);
-      await db.query('UPDATE documents SET deleted_at = now() WHERE machine_id = $1 AND lower(title) = lower($2) AND deleted_at IS NULL', [doc.machineId, doc.title]);
+      await db.transaction(async (tx) => {
+        await tx.query('UPDATE documents SET deleted_at = now() WHERE machine_id = $1 AND lower(title) = lower($2) AND deleted_at IS NULL', [doc.machineId, doc.title]);
+        await audit(tx, user, 'document.delete', 'document', doc.id, `Deleted document "${doc.title}"`, { machineId: doc.machineId });
+      });
       return reply.status(204).send();
     });
   };

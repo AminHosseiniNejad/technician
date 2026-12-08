@@ -5,21 +5,33 @@
  */
 import type {
   ApiError,
+  AuditEvent,
+  AuditVerification,
   BlockDetail,
   BlockDiff,
   BlockDiffSummary,
   BlockSummary,
   CallTreeNode,
   DocumentVisibility,
+  EntryInput,
+  EntryPhoto,
+  EntryStatus,
+  EntryType,
   HardwareList,
+  LogbookEntry,
+  LogbookLinkCounts,
+  LogbookRevision,
   LoginRequest,
   Machine,
   MachineDocument,
   MachineInput,
   PublicMachine,
+  SaveEntryResponse,
   SearchHit,
   TagList,
   User,
+  UserInput,
+  UserWithStatus,
   VersionDetail,
   VersionSummary,
   XrefLocation,
@@ -57,6 +69,24 @@ export interface DocumentUpload {
   visibility: DocumentVisibility;
 }
 
+export interface LogbookQuery {
+  type?: EntryType;
+  status?: EntryStatus;
+  q?: string;
+  /** Only entries linked to this ref (blockId, `${blockId}#${n}`, XrefKey ...). */
+  linked?: string;
+  limit?: number;
+  /** ISO occurredAt: entries strictly older (paging). */
+  before?: string;
+}
+
+/** PATCH /api/auth/me body (own settings). */
+export interface MePatch {
+  locale?: 'sv' | 'en';
+  password?: string;
+  currentPassword?: string;
+}
+
 export interface Api {
   login(req: LoginRequest): Promise<User>;
   /** null when not logged in (401). */
@@ -91,6 +121,30 @@ export interface Api {
 
   publicMachine(publicSlug: string): Promise<PublicMachine | null>;
   publicDocumentUrl(publicSlug: string, documentId: string): string;
+
+  // R0: users (admin) and own settings
+  listUsers(): Promise<UserWithStatus[]>;
+  createUser(input: UserInput): Promise<User>;
+  updateUser(userId: string, patch: Partial<UserInput>): Promise<User>;
+  updateMe(patch: MePatch): Promise<User>;
+
+  // R0: logbook
+  listLogbook(machineId: string, query?: LogbookQuery): Promise<LogbookEntry[]>;
+  listOpenEntries(): Promise<LogbookEntry[]>;
+  getEntry(entryId: string): Promise<LogbookEntry>;
+  entryRevisions(entryId: string): Promise<LogbookRevision[]>;
+  /** Create or update (idempotent by id). Never triggers the login redirect: the offline queue handles 401. */
+  saveEntry(entryId: string, input: EntryInput): Promise<SaveEntryResponse>;
+  uploadEntryPhoto(entryId: string, file: Blob, fileName: string, onProgress?: Progress): Promise<EntryPhoto>;
+  logbookPhotoUrl(photoId: string): string;
+  acknowledgeEntry(entryId: string): Promise<LogbookEntry>;
+  logbookLinkCounts(versionId: string): Promise<LogbookLinkCounts>;
+
+  // R0: audit and export (admin)
+  listAudit(opts?: { limit?: number; before?: number }): Promise<AuditEvent[]>;
+  verifyAudit(): Promise<AuditVerification>;
+  /** URL of the full data export (zip). */
+  exportUrl(): string;
 }
 
 // ---------------------------------------------------------------- 401 handling
@@ -120,12 +174,18 @@ async function toError(res: Response): Promise<ApiRequestError> {
 }
 
 async function request<T>(method: string, path: string, body?: unknown, opts: { auth401?: boolean } = {}): Promise<T> {
-  const res = await fetch(BASE + path, {
-    method,
-    credentials: 'same-origin',
-    headers: body !== undefined ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      method,
+      credentials: 'same-origin',
+      headers: body !== undefined ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // fetch rejects only when the request never got an answer (offline, DNS, server down).
+    throw new ApiRequestError(0, 'network', 'Network error');
+  }
   if (!res.ok) {
     if (res.status === 401 && opts.auth401 !== false) notifyUnauthorized();
     throw await toError(res);
@@ -134,7 +194,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts: { 
   return (await res.json()) as T;
 }
 
-function upload<T>(path: string, form: FormData, onProgress?: Progress): Promise<T> {
+function upload<T>(path: string, form: FormData, onProgress?: Progress, opts: { auth401?: boolean } = {}): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', BASE + path);
@@ -155,7 +215,7 @@ function upload<T>(path: string, form: FormData, onProgress?: Progress): Promise
         onProgress?.(1);
         resolve(body as T);
       } else {
-        if (xhr.status === 401) notifyUnauthorized();
+        if (xhr.status === 401 && opts.auth401 !== false) notifyUnauthorized();
         const err = (body ?? {}) as Partial<ApiError>;
         reject(new ApiRequestError(xhr.status, err.error ?? `http-${xhr.status}`, err.message ?? xhr.statusText));
       }
@@ -231,7 +291,38 @@ export const httpApi: Api = {
     }
   },
   publicDocumentUrl: (slug, id) => `${BASE}/public/m/${enc(slug)}/documents/${enc(id)}/file`,
+
+  listUsers: () => request('GET', '/users'),
+  createUser: (input) => request('POST', '/users', input),
+  updateUser: (id, patch) => request('PATCH', `/users/${enc(id)}`, patch),
+  updateMe: (patch) => request('PATCH', '/auth/me', patch),
+
+  listLogbook: (mid, query = {}) => request('GET', `/machines/${enc(mid)}/logbook${queryString(query)}`),
+  listOpenEntries: () => request('GET', '/logbook/open'),
+  getEntry: (id) => request('GET', `/logbook/entries/${enc(id)}`),
+  entryRevisions: (id) => request('GET', `/logbook/entries/${enc(id)}/revisions`),
+  saveEntry: (id, input) => request('PUT', `/logbook/entries/${enc(id)}`, input, { auth401: false }),
+  uploadEntryPhoto: (id, file, fileName, onProgress) => {
+    const form = new FormData();
+    form.append('file', file, fileName);
+    return upload(`/logbook/entries/${enc(id)}/photos`, form, onProgress, { auth401: false });
+  },
+  logbookPhotoUrl: (photoId) => `${BASE}/logbook/photos/${enc(photoId)}`,
+  acknowledgeEntry: (id) => request('POST', `/logbook/entries/${enc(id)}/acknowledge`),
+  logbookLinkCounts: (vid) => request('GET', `${v(vid)}/logbook-links`),
+
+  listAudit: (opts = {}) => request('GET', `/audit${queryString(opts)}`),
+  verifyAudit: () => request('GET', '/audit/verify'),
+  exportUrl: () => `${BASE}/export`,
 };
+
+/** `?a=1&b=x` from the defined, non-empty values of an object ('' when none). */
+export function queryString(params: object): string {
+  const parts = Object.entries(params)
+    .filter(([, val]) => val !== undefined && val !== null && val !== '')
+    .map(([k, val]) => `${enc(k)}=${enc(String(val))}`);
+  return parts.length ? `?${parts.join('&')}` : '';
+}
 
 /** The instance used everywhere. Methods never use `this`, so swapping is a plain assign. */
 export const api: Api = { ...httpApi };

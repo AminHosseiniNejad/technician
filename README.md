@@ -17,7 +17,7 @@ is a separate Windows tool and is not in this repo yet.
 | `packages/parser` | Export parsers: Classic (`.awl`, `.scl`, `.sdf`, `.cfg`), TIA (SimaticML, tag tables, AML), STL/SCL access analysis |
 | `packages/xref` | Cross-reference, call tree, search, version diff |
 | `packages/api-contract` | HTTP API types shared by API and web |
-| `apps/api` | Fastify API: login, machines, program versions, code views, documents, QR labels, public QR page |
+| `apps/api` | Fastify API: login, users, machines, program versions, code views, documents, QR labels, public QR page, logbook, audit, export |
 | `apps/web` | React PWA (tablet first), Swedish and English |
 | `deploy` | Dockerfile and Compose stack for an on-prem VM |
 | `fixtures` | Hand-written synthetic exports used by tests |
@@ -55,8 +55,15 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 - Indirect addressing the parser cannot resolve is shown as "unresolved: may write here".
 - Program versions are immutable; each is identified by the SHA-256 of its export files.
 
-## Not in the base product yet
+## R0 (v0.2.0)
 
-Keycloak, tenancy and row-level security, audit hash chain (R0); logbook (R0, F7); lifecycle
-watch (R1); program graph and alarm analysis (R2); online values (R3); AI (R4).
+Machine logbook (F7) with append-only revisions, photos (JPEG metadata stripped), handover
+acknowledgements and "changed since" flags on linked blocks; user management (admin); an audit
+log with a SHA-256 hash chain (`GET /api/audit/verify`); full data export as a zip with a
+SHA-256 manifest (`GET /api/export`). Contract: `packages/api-contract/src/r0.ts`.
+
+## Not in the product yet
+
+Keycloak, tenancy and row-level security (still local users and sessions); lifecycle watch (R1);
+program graph and alarm analysis (R2); online values (R3); AI (R4).
 Parsing runs in the request thread; move it to a worker before very large exports.

@@ -7,11 +7,14 @@ import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 import type { XrefRequest } from './CodeContext';
 import { useCode } from './CodeContext';
 import { LocationList } from './LocationList';
+import { useOpenEntryForm } from '../logbook/EntryForm';
+import { xrefLink } from '../logbook/links';
 
 /** Cross-reference side sheet (wide screens) / bottom sheet (tablet portrait). */
 export function XrefPanel({ request, onClose }: { request: XrefRequest; onClose: () => void }) {
   const t = useT();
-  const { versionId } = useCode();
+  const { machineId, versionId } = useCode();
+  const openForm = useOpenEntryForm();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const raw = 'raw' in request ? request : null;
 
@@ -59,6 +62,15 @@ export function XrefPanel({ request, onClose }: { request: XrefRequest; onClose:
         ) : (
           <>
             <p className="xref-label mono">{target?.label ?? ('label' in request ? request.label : key)}</p>
+            {key && (
+              <button
+                type="button"
+                className="btn btn-small xref-log"
+                onClick={() => openForm({ machineId, versionId, links: [xrefLink(key, target?.label ?? (('label' in request && request.label) || key), versionId)] })}
+              >
+                <Icon name="book" /> {t('log.addToLog')}
+              </button>
+            )}
             <dl className="xref-meta">
               {target?.datatype && (
                 <>

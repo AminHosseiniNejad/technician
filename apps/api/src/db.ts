@@ -34,7 +34,12 @@ async function openPglite(opts: { dataDir: string; inMemory?: boolean }): Promis
   });
   const db: Db = {
     ...wrap(pg),
-    transaction: (fn) => pg.transaction((tx) => fn({ ...wrap(tx), transaction: (f) => f(db), close: async () => {} } as Db)),
+    // A nested transaction() joins the open one (same as the node-postgres implementation).
+    transaction: (fn) =>
+      pg.transaction((t) => {
+        const tx: Db = { ...wrap(t), transaction: (f) => f(tx), close: async () => {} };
+        return fn(tx);
+      }),
     close: () => pg.close(),
   };
   return db;

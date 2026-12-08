@@ -2,18 +2,31 @@
  * In-memory implementation of the Api interface (VITE_MOCK=1). Doubles as the clickable demo.
  * State lives in memory and resets on reload; only the demo login survives in sessionStorage.
  */
-import type { Machine, MachineDocument, ProgramModel, PublicMachine, User, VersionDetail, VersionSummary } from '@technician/api-contract';
+import type { Machine, MachineDocument, ProgramModel, PublicMachine, User, UserWithStatus, VersionDetail, VersionSummary } from '@technician/api-contract';
 import { ApiRequestError, notifyUnauthorized, type Api } from '../client';
 import { buildProgram } from './program';
 import * as an from './analysis';
+import { createR0 } from './r0';
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const SESSION_KEY = 'technician.mock.user';
 
-const USERS: Record<string, { password: string; user: User }> = {
-  admin: { password: 'admin', user: { id: 'u1', username: 'admin', displayName: 'Admin (demo)', role: 'admin', locale: 'sv' } },
-  tekniker: { password: 'tekniker', user: { id: 'u2', username: 'tekniker', displayName: 'Tekniker (demo)', role: 'technician', locale: 'sv' } },
-};
+/** Demo accounts by username. Generic names only. */
+export interface MockAccount {
+  password: string;
+  user: UserWithStatus;
+}
+const USERS: Record<string, MockAccount> = {};
+function seedUser(id: string, username: string, displayName: string, role: User['role'], password: string, createdAt: string, extra: Partial<UserWithStatus> = {}) {
+  USERS[username] = { password, user: { id, username, displayName, role, locale: 'sv', disabled: false, createdAt, ...extra } };
+}
+seedUser('u1', 'admin', 'Admin (demo)', 'admin', 'admin', '2026-09-01T08:00:00Z');
+seedUser('u2', 'tekniker', 'Tekniker (demo)', 'technician', 'tekniker', '2026-09-01T08:05:00Z');
+seedUser('u3', 'skift.b', 'Tekniker B', 'technician', 'tekniker', '2026-09-15T06:00:00Z');
+seedUser('u4', 'el.c', 'Elektriker C', 'technician', 'tekniker', '2026-09-15T06:10:00Z', { locale: 'en' });
+seedUser('u5', 'konsult', 'Driftsättare (extern)', 'technician', 'tekniker', '2026-09-20T07:00:00Z', { disabled: true });
+
+const publicUser = ({ id, username, displayName, role, locale }: UserWithStatus): User => ({ id, username, displayName, role, locale });
 
 interface StoredVersion {
   summary: VersionSummary;
@@ -107,7 +120,8 @@ addDoc('m2', { title: 'Bruksanvisning pump', category: 'manual', visibility: 'pu
 function currentUser(): User | null {
   try {
     const name = sessionStorage.getItem(SESSION_KEY);
-    return name && USERS[name] ? USERS[name].user : null;
+    const acc = name ? USERS[name] : undefined;
+    return acc && !acc.user.disabled ? publicUser(acc.user) : null;
   } catch {
     return null;
   }
@@ -177,13 +191,31 @@ function fileUrl(d: StoredDoc): string {
   return URL.createObjectURL(blob);
 }
 
+const r0 = createR0({
+  users: USERS,
+  machines,
+  needUser,
+  needAdmin,
+  currentUser,
+  publicUser,
+  delay,
+  notFound,
+  latestVersionId: (machineId) =>
+    [...versions.values()].filter((v) => v.summary.machineId === machineId).sort((a, b) => b.summary.seq - a.summary.seq)[0]?.summary.id,
+  versionMachine: (versionId) => versions.get(versionId)?.summary.machineId,
+  model: (versionId) => versions.get(versionId)?.model,
+  hashOf,
+});
+
 export const mockApi: Api = {
+  ...r0.api,
   async login(req) {
     await delay();
     const u = USERS[req.username.trim().toLowerCase()];
-    if (!u || u.password !== req.password) throw new ApiRequestError(401, 'unauthorized', 'Wrong username or password');
+    if (!u || u.password !== req.password || u.user.disabled) throw new ApiRequestError(401, 'unauthorized', 'Wrong username or password');
     sessionStorage.setItem(SESSION_KEY, u.user.username);
-    return u.user;
+    r0.audit(u.user.displayName, 'auth.login', 'user', u.user.id, `${u.user.username} logged in`);
+    return publicUser(u.user);
   },
   async me() {
     await delay(30);

@@ -324,3 +324,4 @@ export interface Health {
 }
 
 export type { AccessKind, Operand };
+export type * from './r0.js';
