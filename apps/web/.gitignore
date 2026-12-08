@@ -1,0 +1,2 @@
+# Mock-mode env is not secret; keep it in git (root ignores .env.*)
+!.env.mock

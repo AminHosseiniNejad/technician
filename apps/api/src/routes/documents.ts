@@ -1,0 +1,93 @@
+import { randomUUID } from 'node:crypto';
+import type { FastifyPluginAsync, FastifyReply } from 'fastify';
+import type { DocumentVisibility, MachineDocument } from '@technician/api-contract';
+import { requireAdmin } from '../auth.js';
+import { badRequest } from '../errors.js';
+import { getDocument, getMachine, listDocuments } from '../repo.js';
+import { readMultipart } from '../upload.js';
+import type { AppDeps } from '../app.js';
+import type { FileStore } from '../fileStore.js';
+
+export const CATEGORIES = ['manual', 'circuit-diagram', 'doc', 'handover-report', 'other'];
+const VISIBILITY: DocumentVisibility[] = ['public', 'internal'];
+
+/** Types a browser may render inline. Everything else (HTML, SVG, Office...) downloads, so uploads cannot run script. */
+const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/plain']);
+
+export async function sendDocument(reply: FastifyReply, files: FileStore, doc: MachineDocument) {
+  const data = await files.get(doc.sha256);
+  const inline = INLINE.has(doc.contentType);
+  const ascii = doc.fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return reply
+    .type(inline ? doc.contentType : 'application/octet-stream')
+    .header('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(doc.fileName)}`)
+    .header('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
+    .header('Cache-Control', 'private, max-age=3600')
+    .send(data);
+}
+
+export const documentRoutes =
+  ({ db, files }: AppDeps): FastifyPluginAsync =>
+  async (app) => {
+    app.get<{ Params: { id: string } }>('/api/machines/:id/documents', async (req) => {
+      await getMachine(db, req.params.id);
+      return listDocuments(db, req.params.id);
+    });
+
+    /** Upload a document; the same title again creates the next version and keeps the old one. */
+    app.post<{ Params: { id: string } }>('/api/machines/:id/documents', async (req, reply) => {
+      const user = requireAdmin(req);
+      await getMachine(db, req.params.id);
+      const { files: uploaded, fields } = await readMultipart(req);
+      const file = uploaded[0];
+      if (!file || uploaded.length !== 1) throw badRequest('Exactly one file expected');
+      const title = (fields.title ?? '').trim() || file.filename.replace(/^.*[\\/]/, '');
+      if (title.length > 200) throw badRequest('title is too long');
+      const category = fields.category || 'other';
+      if (!CATEGORIES.includes(category)) throw badRequest(`category must be one of ${CATEGORIES.join(', ')}`);
+      const visibility = (fields.visibility || 'internal') as DocumentVisibility;
+      if (!VISIBILITY.includes(visibility)) throw badRequest('visibility must be public or internal');
+
+      const sha256 = await files.put(file.data);
+      const id = randomUUID();
+      await db.transaction(async (tx) => {
+        const { rows } = await tx.query<{ next: number }>(
+          'SELECT coalesce(max(version), 0) + 1 AS next FROM documents WHERE machine_id = $1 AND lower(title) = lower($2) AND deleted_at IS NULL',
+          [req.params.id, title],
+        );
+        await tx.query(
+          `INSERT INTO documents (id, machine_id, title, category, visibility, file_name, content_type, bytes, sha256, version, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+          [id, req.params.id, title, category, visibility, file.filename.replace(/^.*[\\/]/, ''), file.mimetype || 'application/octet-stream', file.data.length, sha256, rows[0]!.next, user.id],
+        );
+      });
+      return reply.status(201).send(await getDocument(db, id));
+    });
+
+    app.get<{ Params: { id: string } }>('/api/documents/:id/file', async (req, reply) => sendDocument(reply, files, await getDocument(db, req.params.id)));
+
+    app.patch<{ Params: { id: string }; Body: { title?: string; category?: string; visibility?: DocumentVisibility } }>('/api/documents/:id', async (req) => {
+      requireAdmin(req);
+      const doc = await getDocument(db, req.params.id);
+      const b = req.body ?? {};
+      if (b.category !== undefined && !CATEGORIES.includes(b.category)) throw badRequest('bad category');
+      if (b.visibility !== undefined && !VISIBILITY.includes(b.visibility)) throw badRequest('bad visibility');
+      const title = b.title?.trim();
+      if (title !== undefined && (!title || title.length > 200)) throw badRequest('bad title');
+      // Metadata applies to every version of the document (same machine and title).
+      await db.query(
+        `UPDATE documents SET title = coalesce($1, title), category = coalesce($2, category), visibility = coalesce($3, visibility)
+         WHERE machine_id = $4 AND lower(title) = lower($5) AND deleted_at IS NULL`,
+        [title ?? null, b.category ?? null, b.visibility ?? null, doc.machineId, doc.title],
+      );
+      return getDocument(db, req.params.id);
+    });
+
+    /** Soft delete: rows stay for the audit trail; files stay in the store. */
+    app.delete<{ Params: { id: string } }>('/api/documents/:id', async (req, reply) => {
+      requireAdmin(req);
+      const doc = await getDocument(db, req.params.id);
+      await db.query('UPDATE documents SET deleted_at = now() WHERE machine_id = $1 AND lower(title) = lower($2) AND deleted_at IS NULL', [doc.machineId, doc.title]);
+      return reply.status(204).send();
+    });
+  };

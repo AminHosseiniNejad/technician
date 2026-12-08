@@ -1,0 +1,34 @@
+FUNCTION "Alarm_FC" : VOID
+TITLE = Larm
+//Nödstopp och larm (å/ä/ö), deutsche Mnemonik
+AUTHOR : LP
+VERSION : 0.1
+
+
+VAR_TEMP
+  Tmp : BOOL ;
+END_VAR
+BEGIN
+NETWORK
+TITLE = Nödstopp
+//Lampa blinkar vid nödstopp
+      UN    "EStop";
+      U     "Clock_1Hz";
+      =     A      4.3;
+NETWORK
+TITLE = Verzögerung
+      U     E      1.3;
+      L     S5T#2S;
+      SE    T      5;
+      U     T      5;
+      S     M     60.0;
+      U     E      1.4;
+      ZV    Z      3;
+NETWORK
+TITLE = Füllstand
+      U     M     60.0;
+      SPB   M001;
+      L     PEW  256;
+      T     PAW  256;
+M001: NOP   0;
+END_FUNCTION

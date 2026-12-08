@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Test fixtures are byte-exact customer-style exports (CRLF, Windows-1252): never normalise.
+fixtures/** -text

@@ -1,0 +1,251 @@
+{S7_language := '7(1) English (United States)  08.12.2026  10:00:00'}
+
+TYPE "MotorData"
+TITLE = Motor data
+VERSION : 0.1
+
+
+  STRUCT
+   Speed : REAL ;	//Speed setpoint [rpm]
+   Running : BOOL ;	//Motor is running
+   Faults : WORD ;
+  END_STRUCT ;
+END_TYPE
+
+DATA_BLOCK "Data_DB"
+TITLE = Shared data
+AUTHOR : LP
+VERSION : 0.1
+
+
+  STRUCT
+   Count : INT  := 0;	//Parts counted
+   Setpoints : ARRAY  [0 .. 9 ] OF REAL ;
+   Motor : "MotorData";
+   Line : STRUCT
+    Enabled : BOOL  := TRUE;
+    Mode : INT ;
+   END_STRUCT ;
+  END_STRUCT ;
+BEGIN
+   Count := 5;
+   Setpoints[0] := 1.000000e+002;
+   Line.Mode := 2;
+END_DATA_BLOCK
+
+DATA_BLOCK DB 5
+TITLE = Recipes
+VERSION : 0.1
+
+
+  STRUCT
+   Values : ARRAY  [0 .. 99 ] OF INT ;
+  END_STRUCT ;
+BEGIN
+END_DATA_BLOCK
+
+FUNCTION_BLOCK "Motor_FB"
+TITLE = Motor control
+//Start/stop of one conveyor motor with run-on timer.
+AUTHOR : LP
+FAMILY : Motors
+NAME : MOTOR
+VERSION : 1.2
+
+
+VAR_INPUT
+  Start : BOOL ;	//Start command
+  Stop : BOOL ;	//Stop command (NC)
+  RunOn : TIME  := T#5S;	//Run-on time
+END_VAR
+VAR_OUTPUT
+  Running : BOOL ;
+END_VAR
+VAR
+  Data : "MotorData";
+  RunOnTimer : SFB 4;
+END_VAR
+VAR_TEMP
+  tmpStop : BOOL ;
+END_VAR
+BEGIN
+NETWORK
+TITLE = Start/stop latch
+//Latch the motor while Stop is healthy.
+      A(    ;
+      O     #Start;
+      O     #Running;
+      ) ;
+      A     #Stop;
+      =     #Running;
+NETWORK
+TITLE = Run-on timer
+      CALL #RunOnTimer (
+           IN                       := #Running,
+           PT                       := #RunOn,
+           Q                        := #Data.Running);
+NETWORK
+TITLE = Speed to shared DB
+      L     #Data.Speed;
+      T     "Data_DB".Motor.Speed;
+      OPN   DB     3;
+      L     DBW    0;
+      +     1;
+      T     DBW    0;
+END_FUNCTION_BLOCK
+
+FUNCTION_BLOCK FB 1
+TITLE = Conveyor line
+AUTHOR : LP
+FAMILY : Line
+VERSION : 1.0
+
+
+VAR_INPUT
+  Enable : BOOL ;
+END_VAR
+VAR
+  Motor1 : "Motor_FB";
+  Motor2 : "Motor_FB";
+  EdgeMem : BOOL ;
+END_VAR
+BEGIN
+NETWORK
+TITLE = Infeed motor
+      CALL #Motor1 (
+           Start                    := "Start_PB",
+           Stop                     := "Stop_PB",
+           RunOn                    := T#3S,
+           Running                  := "Motor1_Run");
+NETWORK
+TITLE = Outfeed motor
+      CALL #Motor2 (
+           Start                    := #Motor1.Running,
+           Stop                     := "Stop_PB",
+           Running                  := Q      4.1);
+NETWORK
+TITLE = Part counter
+      A     I      1.2;
+      FP    #EdgeMem;
+      JCN   M001;
+      L     "Data_DB".Count;
+      +     1;
+      T     "Data_DB".Count;
+M001: CU    "Cycle_Count";
+END_FUNCTION_BLOCK
+
+DATA_BLOCK "Motor_DB"
+TITLE =
+VERSION : 0.0
+
+"Motor_FB"
+BEGIN
+   RunOn := T#10S;
+END_DATA_BLOCK
+
+DATA_BLOCK DB 1
+TITLE =
+VERSION : 0.0
+
+ FB 1
+BEGIN
+END_DATA_BLOCK
+
+FUNCTION "Recipe_FC" : VOID
+TITLE = Copy recipe
+//Uses indirect addressing: the recipe DB number comes from Recipe_No.
+VERSION : 0.1
+
+
+VAR_TEMP
+  Offset : DINT ;
+  DbNo : WORD ;
+  RetVal : INT ;
+END_VAR
+BEGIN
+NETWORK
+TITLE = Open recipe DB by number
+      L     "Recipe_No";
+      T     #DbNo;
+      OPN   DB [#DbNo];
+      L     P#0.0;
+      LAR1  ;
+      L     DBW [AR1,P#0.0];
+      T     MW    14;
+      L     MW    14;
+      T     DBW [AR1,P#2.0];
+NETWORK
+TITLE = Memory-indirect
+      L     MW [MD 20];
+      T     MW    16;
+      L     P##Offset;
+      LAR2  ;
+NETWORK
+TITLE = Block move
+      CALL "BLKMOV" (
+           SRCBLK                   := P#DB5.DBX 0.0 BYTE 20,
+           RET_VAL                  := #RetVal,
+           DSTBLK                   := P#DB3.DBX 2.0 BYTE 20);
+END_FUNCTION
+
+FUNCTION FC 9 : VOID
+TITLE = Vendor function
+KNOW_HOW_PROTECT
+AUTHOR : LP
+VERSION : 0.1
+
+
+VAR_INPUT
+  In1 : BOOL ;
+END_VAR
+BEGIN
+NETWORK
+TITLE =
+      A     #In1;
+      =     M     50.0;
+END_FUNCTION
+
+ORGANIZATION_BLOCK "Main"
+TITLE = Main cycle
+VERSION : 0.1
+
+
+VAR_TEMP
+  OB1_EV_CLASS : BYTE ;	//Bits 0-3 = 1 (Coming event), Bits 4-7 = 1 (Event class 1)
+  OB1_SCAN_1 : BYTE ;
+  OB1_PRIORITY : BYTE ;
+  OB1_OB_NUMBR : BYTE ;
+  OB1_RESERVED_1 : BYTE ;
+  OB1_RESERVED_2 : BYTE ;
+  OB1_PREV_CYCLE : INT ;
+  OB1_MIN_CYCLE : INT ;
+  OB1_MAX_CYCLE : INT ;
+  OB1_DATE_TIME : DATE_AND_TIME ;
+END_VAR
+BEGIN
+NETWORK
+TITLE = Conveyor line
+      CALL FB     1 , DB     1 (
+           Enable                   := "Enable_SW");
+NETWORK
+TITLE = Single motor
+      CALL "Motor_FB" , "Motor_DB" (
+           Start                    := I      1.0,
+           Stop                     := I      1.1,
+           Running                  := Q      4.4);
+NETWORK
+TITLE = Level scaling
+      CALL "Scale_FC" (
+           Raw                      := "Level_Raw",
+           RET_VAL                  := MD    40);
+NETWORK
+TITLE = Pump
+      CALL "Pump_FB" , "Pump_DB" (
+           Level                    := MD    40);
+NETWORK
+TITLE = Alarms and recipes
+      CALL "Alarm_FC" ;
+      CALL "Recipe_FC" ;
+      CALL FC     9 (
+           In1                      := M      0.5);
+END_ORGANIZATION_BLOCK

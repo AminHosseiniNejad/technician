@@ -1,0 +1,27 @@
+{
+  "name": "@technician/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "build": "echo \"api runs from source with tsx\"",
+    "seed": "tsx src/seed.ts",
+    "reset-password": "tsx src/resetPassword.ts"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "@types/qrcode": "^1.5.6"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.9",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "fflate": "^0.8.4",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
+  }
+}

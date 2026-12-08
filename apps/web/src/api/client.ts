@@ -1,0 +1,243 @@
+/**
+ * Typed client for every route in @technician/api-contract.
+ * `api` is the single instance the app uses; in mock mode (VITE_MOCK=1) main.tsx swaps
+ * the in-memory implementation in before the first render.
+ */
+import type {
+  ApiError,
+  BlockDetail,
+  BlockDiff,
+  BlockDiffSummary,
+  BlockSummary,
+  CallTreeNode,
+  DocumentVisibility,
+  HardwareList,
+  LoginRequest,
+  Machine,
+  MachineDocument,
+  MachineInput,
+  PublicMachine,
+  SearchHit,
+  TagList,
+  User,
+  VersionDetail,
+  VersionSummary,
+  XrefLocation,
+  XrefResult,
+  XrefTarget,
+} from '@technician/api-contract';
+
+export class ApiRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
+export function isApiError(e: unknown, status?: number): e is ApiRequestError {
+  return e instanceof ApiRequestError && (status === undefined || e.status === status);
+}
+
+export interface UploadFile {
+  file: Blob;
+  /** File name sent in the multipart body; keeps the export-relative path (webkitRelativePath). */
+  name: string;
+}
+
+export type Progress = (fraction: number) => void;
+
+export interface DocumentUpload {
+  file: File;
+  title: string;
+  category: string;
+  visibility: DocumentVisibility;
+}
+
+export interface Api {
+  login(req: LoginRequest): Promise<User>;
+  /** null when not logged in (401). */
+  me(): Promise<User | null>;
+  logout(): Promise<void>;
+
+  listMachines(q?: string): Promise<Machine[]>;
+  getMachine(machineId: string): Promise<Machine>;
+  createMachine(input: MachineInput): Promise<Machine>;
+  qrSvgUrl(machineId: string): string;
+
+  listVersions(machineId: string): Promise<VersionSummary[]>;
+  getVersion(versionId: string): Promise<VersionDetail>;
+  uploadVersion(machineId: string, files: UploadFile[], label: string | undefined, onProgress?: Progress): Promise<VersionSummary>;
+
+  listBlocks(versionId: string): Promise<BlockSummary[]>;
+  getBlock(versionId: string, blockId: string): Promise<BlockDetail>;
+  listTags(versionId: string): Promise<TagList>;
+  listHardware(versionId: string): Promise<HardwareList>;
+  search(versionId: string, q: string, limit?: number): Promise<SearchHit[]>;
+  /** null on 404 (literal, unknown operand). */
+  resolveXref(versionId: string, raw: string, blockId?: string): Promise<XrefTarget | null>;
+  xref(versionId: string, key: string): Promise<XrefResult>;
+  callTree(versionId: string): Promise<CallTreeNode[]>;
+  unresolved(versionId: string): Promise<XrefLocation[]>;
+  diff(versionId: string, otherVersionId: string): Promise<BlockDiffSummary[]>;
+  blockDiff(versionId: string, otherVersionId: string, blockId: string): Promise<BlockDiff>;
+
+  listDocuments(machineId: string): Promise<MachineDocument[]>;
+  uploadDocument(machineId: string, doc: DocumentUpload, onProgress?: Progress): Promise<MachineDocument>;
+  documentFileUrl(documentId: string): string;
+
+  publicMachine(publicSlug: string): Promise<PublicMachine | null>;
+  publicDocumentUrl(publicSlug: string, documentId: string): string;
+}
+
+// ---------------------------------------------------------------- 401 handling
+
+let onUnauthorized: () => void = () => {};
+/** Called once by the app: navigate to the login page and come back afterwards. */
+export function setUnauthorizedHandler(fn: () => void): void {
+  onUnauthorized = fn;
+}
+export function notifyUnauthorized(): void {
+  onUnauthorized();
+}
+
+// ---------------------------------------------------------------- HTTP implementation
+
+const BASE = '/api';
+const enc = encodeURIComponent;
+
+async function toError(res: Response): Promise<ApiRequestError> {
+  let body: Partial<ApiError> = {};
+  try {
+    body = (await res.json()) as ApiError;
+  } catch {
+    /* not JSON */
+  }
+  return new ApiRequestError(res.status, body.error ?? `http-${res.status}`, body.message ?? res.statusText);
+}
+
+async function request<T>(method: string, path: string, body?: unknown, opts: { auth401?: boolean } = {}): Promise<T> {
+  const res = await fetch(BASE + path, {
+    method,
+    credentials: 'same-origin',
+    headers: body !== undefined ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    if (res.status === 401 && opts.auth401 !== false) notifyUnauthorized();
+    throw await toError(res);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+function upload<T>(path: string, form: FormData, onProgress?: Progress): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', BASE + path);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
+    };
+    xhr.onerror = () => reject(new ApiRequestError(0, 'network', 'Network error'));
+    xhr.onload = () => {
+      let body: unknown = undefined;
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : undefined;
+      } catch {
+        /* ignore */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(1);
+        resolve(body as T);
+      } else {
+        if (xhr.status === 401) notifyUnauthorized();
+        const err = (body ?? {}) as Partial<ApiError>;
+        reject(new ApiRequestError(xhr.status, err.error ?? `http-${xhr.status}`, err.message ?? xhr.statusText));
+      }
+    };
+    xhr.send(form);
+  });
+}
+
+const v = (versionId: string) => `/versions/${enc(versionId)}`;
+
+export const httpApi: Api = {
+  login: (req) => request<User>('POST', '/auth/login', req, { auth401: false }),
+  me: async () => {
+    try {
+      return await request<User>('GET', '/auth/me', undefined, { auth401: false });
+    } catch (e) {
+      if (isApiError(e, 401)) return null;
+      throw e;
+    }
+  },
+  logout: () => request<void>('POST', '/auth/logout', undefined, { auth401: false }),
+
+  listMachines: (q) => request('GET', `/machines${q ? `?q=${enc(q)}` : ''}`),
+  getMachine: (id) => request('GET', `/machines/${enc(id)}`),
+  createMachine: (input) => request('POST', '/machines', input),
+  qrSvgUrl: (id) => `${BASE}/machines/${enc(id)}/qr.svg`,
+
+  listVersions: (mid) => request('GET', `/machines/${enc(mid)}/versions`),
+  getVersion: (vid) => request('GET', v(vid)),
+  uploadVersion: (mid, files, label, onProgress) => {
+    const form = new FormData();
+    if (label) form.append('label', label);
+    for (const f of files) form.append('files', f.file, f.name);
+    return upload(`/machines/${enc(mid)}/versions`, form, onProgress);
+  },
+
+  listBlocks: (vid) => request('GET', `${v(vid)}/blocks`),
+  getBlock: (vid, bid) => request('GET', `${v(vid)}/blocks/${enc(bid)}`),
+  listTags: (vid) => request('GET', `${v(vid)}/tags`),
+  listHardware: (vid) => request('GET', `${v(vid)}/hardware`),
+  search: (vid, q, limit = 50) => request('GET', `${v(vid)}/search?q=${enc(q)}&limit=${limit}`),
+  resolveXref: async (vid, raw, blockId) => {
+    try {
+      return await request<XrefTarget>('GET', `${v(vid)}/xref/resolve?raw=${enc(raw)}${blockId ? `&blockId=${enc(blockId)}` : ''}`);
+    } catch (e) {
+      if (isApiError(e, 404)) return null;
+      throw e;
+    }
+  },
+  xref: (vid, key) => request('GET', `${v(vid)}/xref?key=${enc(key)}`),
+  callTree: (vid) => request('GET', `${v(vid)}/calltree`),
+  unresolved: (vid) => request('GET', `${v(vid)}/unresolved`),
+  diff: (vid, other) => request('GET', `${v(vid)}/diff/${enc(other)}`),
+  blockDiff: (vid, other, bid) => request('GET', `${v(vid)}/diff/${enc(other)}/blocks/${enc(bid)}`),
+
+  listDocuments: (mid) => request('GET', `/machines/${enc(mid)}/documents`),
+  uploadDocument: (mid, doc, onProgress) => {
+    const form = new FormData();
+    form.append('title', doc.title);
+    form.append('category', doc.category);
+    form.append('visibility', doc.visibility);
+    form.append('file', doc.file, doc.file.name);
+    return upload(`/machines/${enc(mid)}/documents`, form, onProgress);
+  },
+  documentFileUrl: (id) => `${BASE}/documents/${enc(id)}/file`,
+
+  publicMachine: async (slug) => {
+    try {
+      return await request<PublicMachine>('GET', `/public/m/${enc(slug)}`, undefined, { auth401: false });
+    } catch (e) {
+      if (isApiError(e, 404)) return null;
+      throw e;
+    }
+  },
+  publicDocumentUrl: (slug, id) => `${BASE}/public/m/${enc(slug)}/documents/${enc(id)}/file`,
+};
+
+/** The instance used everywhere. Methods never use `this`, so swapping is a plain assign. */
+export const api: Api = { ...httpApi };
+
+export function installApi(impl: Api): void {
+  Object.assign(api, impl);
+}
+
+export const isMock = import.meta.env.VITE_MOCK === '1';

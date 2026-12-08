@@ -1,0 +1,3 @@
+Message number	Block	Message text (English)	Message text (Swedish)
+1	FB10	Motor overload	Motor överlast
+2	FC2	Emergency stop pressed	Nödstopp intryckt

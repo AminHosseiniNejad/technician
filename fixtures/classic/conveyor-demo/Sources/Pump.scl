@@ -1,0 +1,63 @@
+// Pump and scaling blocks (SCL)
+
+FUNCTION Scale_FC : REAL
+TITLE = 'Scale raw value'
+VERSION : '1.0'
+AUTHOR : LP
+
+VAR_INPUT
+    Raw : INT; // Raw analog value
+END_VAR
+VAR_TEMP
+    tmp : REAL;
+END_VAR
+CONST
+    RAW_MAX := 27648;
+END_CONST
+
+BEGIN
+    tmp := INT_TO_REAL(Raw);
+    IF tmp > RAW_MAX THEN
+        tmp := RAW_MAX;
+    END_IF;
+    Scale_FC := tmp * 100.0 / RAW_MAX; (* percent *)
+END_FUNCTION
+
+FUNCTION_BLOCK FB20
+TITLE = 'Pump control'
+VERSION : '1.1'
+AUTHOR : LP
+
+VAR_INPUT
+    Level : REAL; // Tank level in percent
+END_VAR
+VAR_OUTPUT
+    Run : BOOL;
+END_VAR
+VAR
+    Delay : SFB4;
+    Hours : DINT := 0;
+    Buf : ARRAY[0..9] OF INT;
+END_VAR
+VAR_TEMP
+    i : INT;
+END_VAR
+
+BEGIN
+    Delay(IN := Level > 80.0, PT := T#10S);
+    Run := Delay.Q;
+    IF Run THEN
+        Hours := Hours + 1;
+    END_IF;
+    FOR i := 0 TO 9 DO
+        Buf[i] := DB5.DW[i];  // indexed DB access
+    END_FOR;
+    "Pump_Speed" := REAL_TO_INT(Level * 10.0);
+    WORD_TO_BLOCK_DB(Recipe_No).DW[0] := Buf[0];
+    M30.1 := Run;
+    MW32 := Buf[1];
+END_FUNCTION_BLOCK
+
+DATA_BLOCK DB21 FB20
+BEGIN
+END_DATA_BLOCK

@@ -1,0 +1,361 @@
+/**
+ * In-memory implementation of the Api interface (VITE_MOCK=1). Doubles as the clickable demo.
+ * State lives in memory and resets on reload; only the demo login survives in sessionStorage.
+ */
+import type { Machine, MachineDocument, ProgramModel, PublicMachine, User, VersionDetail, VersionSummary } from '@technician/api-contract';
+import { ApiRequestError, notifyUnauthorized, type Api } from '../client';
+import { buildProgram } from './program';
+import * as an from './analysis';
+
+const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+const SESSION_KEY = 'technician.mock.user';
+
+const USERS: Record<string, { password: string; user: User }> = {
+  admin: { password: 'admin', user: { id: 'u1', username: 'admin', displayName: 'Admin (demo)', role: 'admin', locale: 'sv' } },
+  tekniker: { password: 'tekniker', user: { id: 'u2', username: 'tekniker', displayName: 'Tekniker (demo)', role: 'technician', locale: 'sv' } },
+};
+
+interface StoredVersion {
+  summary: VersionSummary;
+  model: ProgramModel;
+}
+
+interface StoredDoc {
+  doc: MachineDocument;
+  blob?: Blob;
+}
+
+const machines: Machine[] = [
+  {
+    id: 'm1',
+    publicSlug: 'k7f3q9',
+    name: 'Transportband TB-01',
+    site: 'Fabrik A',
+    line: 'Linje 2',
+    serial: 'SN-1001',
+    description: 'Transportband med inloppsventil och frekvensomriktare. Migrerad från S7-300 till S7-1500.',
+    createdAt: '2026-09-02T08:00:00Z',
+    documentCount: 0,
+  },
+  {
+    id: 'm2',
+    publicSlug: 'p2x8w4',
+    name: 'Pumpstation PS-2',
+    site: 'Fabrik A',
+    line: 'Utilities',
+    serial: 'SN-2002',
+    createdAt: '2026-10-14T08:00:00Z',
+    documentCount: 0,
+  },
+];
+
+const versions = new Map<string, StoredVersion>();
+const docs: StoredDoc[] = [];
+
+function hashOf(s: string): string {
+  // Not cryptographic, only a stable demo identity (64 hex chars like SHA-256).
+  let h1 = 0x811c9dc5;
+  let out = '';
+  for (let round = 0; round < 8; round++) {
+    for (let i = 0; i < s.length; i++) h1 = Math.imul(h1 ^ (s.charCodeAt(i) + round), 16777619) >>> 0;
+    out += h1.toString(16).padStart(8, '0');
+  }
+  return out;
+}
+
+function addVersion(machineId: string, model: ProgramModel, label: string | undefined, createdAt: string, exportHash: string): VersionSummary {
+  const seq = [...versions.values()].filter((v) => v.summary.machineId === machineId).length + 1;
+  const summary: VersionSummary = {
+    id: `${machineId}-v${seq}`,
+    machineId,
+    seq,
+    exportHash,
+    label,
+    tool: model.source.tool,
+    toolVersion: model.source.toolVersion,
+    plc: model.plc,
+    createdAt,
+    createdBy: 'Admin (demo)',
+    stats: an.stats(model),
+  };
+  versions.set(summary.id, { summary, model });
+  return summary;
+}
+
+function addDoc(machineId: string, d: Omit<MachineDocument, 'id' | 'machineId' | 'version' | 'sha256' | 'createdBy'>, blob?: Blob): MachineDocument {
+  const same = docs.filter((x) => x.doc.machineId === machineId && x.doc.title === d.title);
+  const doc: MachineDocument = {
+    ...d,
+    id: `d${docs.length + 1}`,
+    machineId,
+    version: same.length + 1,
+    sha256: hashOf(d.title + d.bytes),
+    createdBy: 'Admin (demo)',
+  };
+  docs.push({ doc, blob });
+  return doc;
+}
+
+addVersion('m1', buildProgram(1), 'Överlämning efter migrering', '2026-10-01T13:20:00Z', hashOf('v1'));
+addVersion('m1', buildProgram(2), 'Efter idrifttagning', '2026-11-12T09:45:00Z', hashOf('v2'));
+addDoc('m1', { title: 'Bruksanvisning transportband', category: 'manual', visibility: 'public', fileName: 'bruksanvisning.pdf', contentType: 'application/pdf', bytes: 2_400_000, createdAt: '2026-10-01T13:30:00Z' });
+addDoc('m1', { title: 'Försäkran om överensstämmelse', category: 'doc', visibility: 'public', fileName: 'forsakran.pdf', contentType: 'application/pdf', bytes: 180_000, createdAt: '2026-10-01T13:31:00Z' });
+addDoc('m1', { title: 'Elschema', category: 'circuit-diagram', visibility: 'internal', fileName: 'elschema.pdf', contentType: 'application/pdf', bytes: 5_900_000, createdAt: '2026-10-01T13:32:00Z' });
+addDoc('m1', { title: 'Överlämningsrapport migrering', category: 'handover-report', visibility: 'internal', fileName: 'overlamning.pdf', contentType: 'application/pdf', bytes: 640_000, createdAt: '2026-10-02T07:10:00Z' });
+addDoc('m2', { title: 'Bruksanvisning pump', category: 'manual', visibility: 'public', fileName: 'pump.pdf', contentType: 'application/pdf', bytes: 1_100_000, createdAt: '2026-10-14T09:00:00Z' });
+
+function currentUser(): User | null {
+  try {
+    const name = sessionStorage.getItem(SESSION_KEY);
+    return name && USERS[name] ? USERS[name].user : null;
+  } catch {
+    return null;
+  }
+}
+
+function needUser(): User {
+  const u = currentUser();
+  if (!u) {
+    notifyUnauthorized();
+    throw new ApiRequestError(401, 'unauthorized', 'Login required');
+  }
+  return u;
+}
+
+function needAdmin(): User {
+  const u = needUser();
+  if (u.role !== 'admin') throw new ApiRequestError(403, 'forbidden', 'Admin only');
+  return u;
+}
+
+const notFound = (what: string) => new ApiRequestError(404, 'not-found', `${what} not found`);
+
+function machineOut(m: Machine): Machine {
+  const vs = [...versions.values()].filter((v) => v.summary.machineId === m.id).map((v) => v.summary);
+  const latest = vs.sort((a, b) => b.seq - a.seq)[0];
+  const latestDocs = latestDocsOf(m.id);
+  return { ...m, latestVersion: latest, documentCount: latestDocs.length };
+}
+
+function latestDocsOf(machineId: string): MachineDocument[] {
+  const byTitle = new Map<string, MachineDocument>();
+  for (const d of docs) if (d.doc.machineId === machineId) byTitle.set(d.doc.title, d.doc);
+  return [...byTitle.values()];
+}
+
+function model(versionId: string): ProgramModel {
+  needUser();
+  const v = versions.get(versionId);
+  if (!v) throw notFound('version');
+  return v.model;
+}
+
+function fakeQr(m: Machine): string {
+  // Not a real QR code: a deterministic pattern standing in for the server-rendered one.
+  const n = 21;
+  const cell = 8;
+  const h = hashOf(m.publicSlug).repeat(4);
+  let rects = '';
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const finder = (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
+      let on: boolean;
+      if (finder) {
+        const fx = x >= n - 7 ? x - (n - 7) : x;
+        const fy = y >= n - 7 ? y - (n - 7) : y;
+        on = fx === 0 || fx === 6 || fy === 0 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4);
+      } else on = parseInt(h[(y * n + x) % h.length]!, 16) % 2 === 0;
+      if (on) rects += `<rect x="${16 + x * cell}" y="${16 + y * cell}" width="${cell}" height="${cell}"/>`;
+    }
+  const name = m.name.replace(/[<&>]/g, '');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 240" width="50mm" height="60mm"><rect width="200" height="240" fill="#fff"/><g fill="#000">${rects}</g><text x="100" y="212" font-family="sans-serif" font-size="14" text-anchor="middle">${name}</text><text x="100" y="230" font-family="sans-serif" font-size="9" text-anchor="middle" fill="#666">DEMO – /m/${m.publicSlug}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function fileUrl(d: StoredDoc): string {
+  const blob = d.blob ?? new Blob([`Demo document\n\n${d.doc.title}\n(${d.doc.fileName})\n\nThe mock API has no real files.`], { type: 'text/plain' });
+  return URL.createObjectURL(blob);
+}
+
+export const mockApi: Api = {
+  async login(req) {
+    await delay();
+    const u = USERS[req.username.trim().toLowerCase()];
+    if (!u || u.password !== req.password) throw new ApiRequestError(401, 'unauthorized', 'Wrong username or password');
+    sessionStorage.setItem(SESSION_KEY, u.user.username);
+    return u.user;
+  },
+  async me() {
+    await delay(30);
+    return currentUser();
+  },
+  async logout() {
+    sessionStorage.removeItem(SESSION_KEY);
+  },
+
+  async listMachines(q) {
+    await delay();
+    needUser();
+    const s = q?.trim().toLowerCase();
+    return machines
+      .filter((m) => !s || [m.name, m.site, m.line, m.serial].some((x) => x?.toLowerCase().includes(s)))
+      .map(machineOut);
+  },
+  async getMachine(id) {
+    await delay(60);
+    needUser();
+    const m = machines.find((x) => x.id === id);
+    if (!m) throw notFound('machine');
+    return machineOut(m);
+  },
+  async createMachine(input) {
+    await delay();
+    needAdmin();
+    if (!input.name?.trim()) throw new ApiRequestError(400, 'bad-request', 'name is required');
+    const m: Machine = {
+      ...input,
+      id: `m${machines.length + 1}`,
+      publicSlug: Math.random().toString(36).slice(2, 8),
+      createdAt: new Date().toISOString(),
+      documentCount: 0,
+    };
+    machines.push(m);
+    return machineOut(m);
+  },
+  qrSvgUrl(id) {
+    const m = machines.find((x) => x.id === id);
+    return m ? fakeQr(m) : '';
+  },
+
+  async listVersions(mid) {
+    await delay();
+    needUser();
+    return [...versions.values()]
+      .filter((v) => v.summary.machineId === mid)
+      .map((v) => v.summary)
+      .sort((a, b) => b.seq - a.seq);
+  },
+  async getVersion(vid) {
+    await delay();
+    const m = model(vid);
+    const s = versions.get(vid)!.summary;
+    const detail: VersionDetail = { ...s, files: m.source.files, diagnostics: m.diagnostics };
+    return detail;
+  },
+  async uploadVersion(mid, files, label, onProgress) {
+    needAdmin();
+    if (!machines.some((m) => m.id === mid)) throw notFound('machine');
+    for (let i = 1; i <= 10; i++) {
+      await delay(80);
+      onProgress?.(i / 10);
+    }
+    const hash = hashOf(files.map((f) => `${f.name}:${f.file.size}`).sort().join('|'));
+    if ([...versions.values()].some((v) => v.summary.machineId === mid && v.summary.exportHash === hash)) {
+      throw new ApiRequestError(409, 'conflict', 'This export is already stored for this machine');
+    }
+    // The mock cannot parse exports: the new version reuses the latest demo program.
+    return addVersion(mid, buildProgram(2), label || undefined, new Date().toISOString(), hash);
+  },
+
+  async listBlocks(vid) {
+    await delay();
+    return an.summaries(model(vid));
+  },
+  async getBlock(vid, bid) {
+    await delay();
+    const b = model(vid).blocks.find((x) => x.id === bid);
+    if (!b) throw notFound('block');
+    return structuredClone(b);
+  },
+  async listTags(vid) {
+    await delay();
+    return model(vid).tags;
+  },
+  async listHardware(vid) {
+    await delay();
+    return model(vid).hardware;
+  },
+  async search(vid, q, limit) {
+    await delay(80);
+    return an.search(model(vid), q, limit);
+  },
+  async resolveXref(vid, raw, blockId) {
+    await delay(60);
+    return an.resolve(model(vid), raw, blockId);
+  },
+  async xref(vid, key) {
+    await delay(80);
+    const r = an.xref(model(vid), key);
+    if (!r) throw notFound('xref key');
+    return r;
+  },
+  async callTree(vid) {
+    await delay();
+    return an.callTree(model(vid));
+  },
+  async unresolved(vid) {
+    await delay();
+    return an.unresolved(model(vid));
+  },
+  async diff(vid, other) {
+    await delay();
+    return an.diffBlocks(model(vid), model(other));
+  },
+  async blockDiff(vid, other, bid) {
+    await delay();
+    const d = an.diffBlock(model(vid), model(other), bid);
+    if (!d) throw notFound('block');
+    return d;
+  },
+
+  async listDocuments(mid) {
+    await delay();
+    needUser();
+    return latestDocsOf(mid).sort((a, b) => a.title.localeCompare(b.title));
+  },
+  async uploadDocument(mid, d, onProgress) {
+    needAdmin();
+    for (let i = 1; i <= 5; i++) {
+      await delay(80);
+      onProgress?.(i / 5);
+    }
+    return addDoc(
+      mid,
+      {
+        title: d.title,
+        category: d.category,
+        visibility: d.visibility,
+        fileName: d.file.name,
+        contentType: d.file.type || 'application/octet-stream',
+        bytes: d.file.size,
+        createdAt: new Date().toISOString(),
+      },
+      d.file,
+    );
+  },
+  documentFileUrl(id) {
+    const d = docs.find((x) => x.doc.id === id);
+    return d ? fileUrl(d) : '';
+  },
+
+  async publicMachine(slug) {
+    await delay();
+    const m = machines.find((x) => x.publicSlug === slug);
+    if (!m) return null;
+    const out: PublicMachine = {
+      name: m.name,
+      site: m.site,
+      line: m.line,
+      serial: m.serial,
+      documents: latestDocsOf(m.id)
+        .filter((d) => d.visibility === 'public')
+        .map(({ id, title, category, fileName, contentType, bytes, createdAt }) => ({ id, title, category, fileName, contentType, bytes, createdAt })),
+    };
+    return out;
+  },
+  publicDocumentUrl(slug, id) {
+    const m = machines.find((x) => x.publicSlug === slug);
+    const d = docs.find((x) => x.doc.id === id && x.doc.machineId === m?.id && x.doc.visibility === 'public');
+    return d ? fileUrl(d) : '';
+  },
+};

@@ -1,0 +1,62 @@
+# Technician (base product)
+
+Migration handover record for machines LogiPulse moves from S7-300/400 to S7-1500/1200:
+the machine's PLC code, program versions and documents in one place, on a tablet, in Swedish
+or English, on the customer's own server. Read-only by design: nothing here talks to a PLC.
+
+Scope is the base product (B1-B8): parsers for Classic and TIA exports, cross-reference and call
+tree, machine register with QR labels and documents, code viewer with LAD/FBD networks, block diff
+between program versions, Swedish/English UI, Compose packaging. The Openness export helper (B6)
+is a separate Windows tool and is not in this repo yet.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `packages/program-model` | Program model IR v1 (the contract every part reads) and address normalisation |
+| `packages/parser` | Export parsers: Classic (`.awl`, `.scl`, `.sdf`, `.cfg`), TIA (SimaticML, tag tables, AML), STL/SCL access analysis |
+| `packages/xref` | Cross-reference, call tree, search, version diff |
+| `packages/api-contract` | HTTP API types shared by API and web |
+| `apps/api` | Fastify API: login, machines, program versions, code views, documents, QR labels, public QR page |
+| `apps/web` | React PWA (tablet first), Swedish and English |
+| `deploy` | Dockerfile and Compose stack for an on-prem VM |
+| `fixtures` | Hand-written synthetic exports used by tests |
+| `docs` | Export recipes and notes |
+
+## Run locally
+
+Requires Node 22+. A portable Node is in `%USERPROFILE%\tools\node-v22.23.5-win-x64` on the dev PC.
+
+```sh
+npm install
+npm run dev:api        # API on http://127.0.0.1:3001, embedded Postgres (PGlite) in ./.data
+npm run dev:web        # web on http://localhost:5173, proxies /api to the API
+npm run dev:mock -w @technician/web   # web with built-in demo data, no API needed
+npm run seed           # demo machine with the Classic and TIA fixtures uploaded
+npm test               # parsers, xref and API tests
+```
+
+On first start the API creates user `admin` and prints a random password, unless
+`ADMIN_PASSWORD` is set.
+
+## Deploy (on-prem)
+
+```sh
+cp deploy/.env.example deploy/.env    # set POSTGRES_PASSWORD and PUBLIC_BASE_URL
+docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
+```
+
+## Engineering rules that apply here
+
+- No code that writes to, forces, stops or uploads from a PLC. The product only reads exported files.
+- QR labels carry the public URL only, never a token. The public page shows documents marked public;
+  code, versions and the logbook always need a login.
+- Safety (F-) blocks are display-only. Know-how protected blocks show their interface only.
+- Indirect addressing the parser cannot resolve is shown as "unresolved: may write here".
+- Program versions are immutable; each is identified by the SHA-256 of its export files.
+
+## Not in the base product yet
+
+Keycloak, tenancy and row-level security, audit hash chain (R0); logbook (R0, F7); lifecycle
+watch (R1); program graph and alarm analysis (R2); online values (R3); AI (R4).
+Parsing runs in the request thread; move it to a worker before very large exports.
