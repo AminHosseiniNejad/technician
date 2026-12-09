@@ -30,6 +30,7 @@ import { IoTab } from './io/IoTab';
 import { LoopCheckStart } from './io/LoopCheckStart';
 import { LoopCheckRun } from './io/LoopCheckRun';
 import { ComplianceTab } from './compliance/ComplianceTab';
+import { AlarmsTab } from './alarms/AlarmsTab';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -117,6 +118,8 @@ export function App() {
                 <Route path="versions/:versionId/io" element={<IoTab />} />
                 <Route path="versions/:versionId/io/loop/new" element={<LoopCheckStart />} />
                 <Route path="versions/:versionId/io/loop/:checkId" element={<LoopCheckRun />} />
+                <Route path="alarms" element={<AlarmsTab />} />
+                <Route path="versions/:versionId/alarms" element={<AlarmsTab />} />
                 <Route path="compliance" element={<ComplianceTab />} />
                 <Route path="versions/:versionId/compliance" element={<ComplianceTab />} />
               </Route>

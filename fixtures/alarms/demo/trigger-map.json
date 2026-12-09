@@ -1,0 +1,178 @@
+{
+  "alarms": {
+    "1": "tag:EStop",
+    "2": "tag:Door_Closed",
+    "3": "tag:M1_Overload",
+    "4": "tag:M1_Fault",
+    "5": "tag:Line_Stopped",
+    "6": "tag:B2_Blocked",
+    "7": "tag:P1_DryRun",
+    "8": "tag:Level_Low",
+    "9": "tag:Air_Low",
+    "10": "tag:S3_SpeedFault",
+    "11": "tag:Lube_Due",
+    "13": "tag:Shift_Change",
+    "14": "tag:M2_TempHigh",
+    "15": "tag:HMI_CommFault",
+    "16": "tag:Recipe_Change",
+    "17": "tag:Manual_Active",
+    "18": "tag:Safety_NotReset",
+    "19": "tag:Belt_Align",
+    "20": "tag:Outfeed_Jam",
+    "21": "tag:B5_SignalFault",
+    "22": "tag:Hyd_PressWarn",
+    "23": "tag:Filter_Dirty"
+  },
+  "logic": {
+    "M1_Fault": {
+      "block": "FB10",
+      "network": 1,
+      "reads": [
+        "M1_Contactor_FB",
+        "M1_Overload",
+        "Enable_SW"
+      ],
+      "text": "\"M1_Fault\" := \"M1_Run_Cmd\" AND NOT \"M1_Contactor_FB\" OR \"M1_Overload\""
+    },
+    "Line_Stopped": {
+      "block": "FB1",
+      "network": 7,
+      "reads": [
+        "M1_Fault",
+        "B2_Blocked",
+        "EStop",
+        "Air_Low",
+        "S3_SpeedFault",
+        "Outfeed_Jam",
+        "P1_DryRun"
+      ],
+      "text": "\"Line_Stopped\" := NOT \"Line_Run\""
+    },
+    "B2_Blocked": {
+      "block": "FB1",
+      "network": 3,
+      "reads": [
+        "B2_PhotoEye",
+        "Outfeed_Jam"
+      ],
+      "text": "\"B2_Blocked\" := NOT \"B2_PhotoEye\" AND \"T_B2\".Q OR \"Outfeed_Jam\""
+    },
+    "Outfeed_Jam": {
+      "block": "FB1",
+      "network": 4,
+      "reads": [
+        "B7_Outfeed"
+      ],
+      "text": "\"Outfeed_Jam\" := NOT \"B7_Outfeed\" AND \"T_B7\".Q"
+    },
+    "P1_DryRun": {
+      "block": "FB20",
+      "network": 2,
+      "reads": [
+        "Level_Low",
+        "P1_Run_FB"
+      ],
+      "text": "\"P1_DryRun\" := \"P1_Run_FB\" AND \"Level_Low\""
+    },
+    "Level_Low": {
+      "block": "FC5",
+      "network": 0,
+      "reads": [
+        "Level_Raw"
+      ],
+      "text": "\"Level_Low\" := \"Level_Raw\" < 2000"
+    },
+    "Air_Low": {
+      "block": "FB1",
+      "network": 5,
+      "reads": [
+        "PS1_Air"
+      ],
+      "text": "\"Air_Low\" := NOT \"PS1_Air\""
+    },
+    "S3_SpeedFault": {
+      "block": "FB10",
+      "network": 3,
+      "reads": [
+        "S3_Speed",
+        "M1_Run"
+      ],
+      "text": "\"S3_SpeedFault\" := \"M1_Run\" AND NOT \"S3_Speed\""
+    },
+    "Safety_NotReset": {
+      "block": "FB1",
+      "network": 0,
+      "reads": [
+        "EStop",
+        "Door_Closed",
+        "Safety_Reset_PB"
+      ],
+      "text": "\"Safety_NotReset\" := NOT \"EStop\" OR NOT \"Door_Closed\" OR NOT \"Safety_Reset_PB\""
+    },
+    "Lube_Due": {
+      "block": "FC2",
+      "network": 2,
+      "reads": [
+        "Lube_Counter"
+      ],
+      "text": "\"Lube_Due\" := \"Lube_Counter\" > 50000"
+    },
+    "M2_TempHigh": {
+      "block": "FC2",
+      "network": 4,
+      "reads": [
+        "M2_Temp"
+      ],
+      "text": "\"M2_TempHigh\" := \"M2_Temp\" > 850"
+    },
+    "Recipe_Change": {
+      "block": "FC7",
+      "network": 0,
+      "reads": [
+        "Recipe_No",
+        "Line_Mode"
+      ],
+      "text": "\"Recipe_Change\" := \"Line_Mode\" = 2"
+    },
+    "Manual_Active": {
+      "block": "FB1",
+      "network": 1,
+      "reads": [
+        "Line_Mode"
+      ],
+      "text": "\"Manual_Active\" := \"Line_Mode\" = 3"
+    },
+    "Belt_Align": {
+      "block": "FB1",
+      "network": 6,
+      "reads": [
+        "S7_BeltEdge"
+      ],
+      "text": "\"Belt_Align\" := \"S7_BeltEdge\""
+    },
+    "B5_SignalFault": {
+      "block": "FC2",
+      "network": 5,
+      "reads": [
+        "B5_Sensor"
+      ],
+      "text": "\"B5_SignalFault\" := NOT \"B5_Sensor\".OK"
+    },
+    "Hyd_PressWarn": {
+      "block": "FC2",
+      "network": 6,
+      "reads": [
+        "PT2_Hyd"
+      ],
+      "text": "\"Hyd_PressWarn\" := \"PT2_Hyd\" < 120"
+    },
+    "Filter_Dirty": {
+      "block": "FC2",
+      "network": 7,
+      "reads": [
+        "F1_DiffP"
+      ],
+      "text": "\"Filter_Dirty\" := \"F1_DiffP\""
+    }
+  }
+}

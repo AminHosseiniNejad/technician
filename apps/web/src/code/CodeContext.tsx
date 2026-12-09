@@ -1,12 +1,15 @@
 import { createContext, useContext } from 'react';
 
-export type XrefRequest = { raw: string; blockId: string } | { key: string; label?: string };
+/** What the side sheet shows: the xref sheet with the tag card, or the condition cone ('Varför inte?'). */
+export type XrefRequest = ({ raw: string; blockId: string } | { key: string; label?: string }) & { mode?: 'xref' | 'cone' };
 
 export interface CodeCtx {
   machineId: string;
   versionId: string;
   openOperand: (raw: string, blockId: string) => void;
   openKey: (key: string, label?: string) => void;
+  /** 'Varför inte?': the condition cone of a written operand. */
+  openCone: (key: string, label?: string) => void;
   /** Path of a block (with optional target network / line / part) in this version. */
   blockHref: (blockId: string, target?: { network?: number; line?: number; part?: string }) => string;
 }

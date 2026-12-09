@@ -50,6 +50,7 @@ export function CodeTab() {
       versionId,
       openOperand: (raw, bid) => setXref({ raw, blockId: bid }),
       openKey: (key, label) => setXref({ key, label }),
+      openCone: (key, label) => setXref({ key, label, mode: 'cone' }),
       blockHref,
     }),
     [machineId, versionId, blockHref],

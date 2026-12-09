@@ -4,6 +4,22 @@
  * the in-memory implementation in before the first render.
  */
 import type {
+  AlarmCard,
+  AlarmCategory,
+  AlarmDataset,
+  AlarmFile,
+  AlarmFileKind,
+  AlarmKpis,
+  AlarmOccurrence,
+  BacktestResult,
+  Cone,
+  Episode,
+  MachineState,
+  NetworkText,
+  StateConfig,
+  StateSuggestion,
+  StopCard,
+  TagCard,
   AdvisoryReview,
   ApiError,
   BulkMachineRow,
@@ -97,6 +113,54 @@ export interface MePatch {
   currentPassword?: string;
 }
 
+/** GET /api/alarm-datasets/:id/occurrences query. */
+export interface OccurrenceQuery {
+  from?: string;
+  to?: string;
+  /** Only these categories (empty or undefined: all). */
+  category?: AlarmCategory[];
+  hideNominal?: boolean;
+  alarmId?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface OccurrencePage {
+  total: number;
+  items: AlarmOccurrence[];
+  states: { start: string; end: string; state: MachineState }[];
+}
+
+export interface NewDataset {
+  name: string;
+  versionId: string;
+  timezone: string;
+}
+
+/** GET /api/alarm-datasets/:id/occurrences query. */
+export interface OccurrenceQuery {
+  from?: string;
+  to?: string;
+  /** Only these categories (empty or undefined: all). */
+  category?: AlarmCategory[];
+  hideNominal?: boolean;
+  alarmId?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface OccurrencePage {
+  total: number;
+  items: AlarmOccurrence[];
+  states: { start: string; end: string; state: MachineState }[];
+}
+
+export interface NewDataset {
+  name: string;
+  versionId: string;
+  timezone: string;
+}
+
 export interface Api {
   login(req: LoginRequest): Promise<User>;
   /** null when not logged in (401). */
@@ -188,6 +252,29 @@ export interface Api {
   compliancePackUrl(machineId: string): string;
   bulkCreateMachines(rows: BulkMachineRow[], template?: string): Promise<Machine[]>;
   labelsUrl(machineIds: string[]): string;
+
+  // R2: code to text, condition cone, cards
+  blockText(versionId: string, blockId: string): Promise<NetworkText[]>;
+  cone(versionId: string, key: string, depth?: number): Promise<Cone>;
+  tagCard(versionId: string, key: string): Promise<TagCard>;
+  alarmCards(versionId: string): Promise<AlarmCard[]>;
+
+  // R2: alarm datasets and the offline analysis
+  listAlarmDatasets(machineId: string): Promise<AlarmDataset[]>;
+  createAlarmDataset(machineId: string, input: NewDataset): Promise<AlarmDataset>;
+  getAlarmDataset(datasetId: string): Promise<AlarmDataset>;
+  uploadAlarmFile(datasetId: string, file: File, kind: AlarmFileKind, onProgress?: Progress): Promise<AlarmFile>;
+  deleteAlarmFile(datasetId: string, fileId: string): Promise<void>;
+  stateSuggestions(datasetId: string): Promise<StateSuggestion[]>;
+  putStates(datasetId: string, states: StateConfig): Promise<AlarmDataset>;
+  analyseDataset(datasetId: string): Promise<AlarmDataset>;
+  occurrences(datasetId: string, q?: OccurrenceQuery): Promise<OccurrencePage>;
+  episodes(datasetId: string): Promise<Episode[]>;
+  stops(datasetId: string): Promise<StopCard[]>;
+  alarmKpis(datasetId: string): Promise<AlarmKpis>;
+  labelOccurrence(datasetId: string, occId: string, label: { category: AlarmCategory; cause?: string }): Promise<AlarmOccurrence>;
+  labelStop(datasetId: string, stopId: string, label: { cause: string; toLogbook?: boolean }): Promise<StopCard>;
+  backtest(datasetId: string): Promise<BacktestResult>;
 }
 
 // ---------------------------------------------------------------- 401 handling
@@ -268,6 +355,7 @@ function upload<T>(path: string, form: FormData, onProgress?: Progress, opts: { 
 }
 
 const v = (versionId: string) => `/versions/${enc(versionId)}`;
+const ds = (datasetId: string) => `/alarm-datasets/${enc(datasetId)}`;
 
 export const httpApi: Api = {
   login: (req) => request<User>('POST', '/auth/login', req, { auth401: false }),
@@ -392,7 +480,46 @@ export const httpApi: Api = {
   compliancePackUrl: (mid) => `${BASE}/machines/${enc(mid)}/compliance-pack`,
   bulkCreateMachines: (rows, template) => request('POST', '/machines/bulk', template ? { rows, template } : { rows }),
   labelsUrl: (ids) => `${BASE}/labels?machineIds=${ids.map(enc).join(',')}`,
+
+  blockText: (vid, bid) => request('GET', `${v(vid)}/blocks/${enc(bid)}/text`),
+  cone: (vid, key, depth = 4) => request('GET', `${v(vid)}/cone?key=${enc(key)}&depth=${depth}`),
+  tagCard: (vid, key) => request('GET', `${v(vid)}/tag-card?key=${enc(key)}`),
+  alarmCards: (vid) => request('GET', `${v(vid)}/alarm-cards`),
+
+  listAlarmDatasets: (mid) => request('GET', `/machines/${enc(mid)}/alarm-datasets`),
+  createAlarmDataset: (mid, input) => request('POST', `/machines/${enc(mid)}/alarm-datasets`, input),
+  getAlarmDataset: (id) => request('GET', ds(id)),
+  uploadAlarmFile: (id, file, kind, onProgress) => {
+    const form = new FormData();
+    form.append('kind', kind);
+    form.append('file', file, file.name);
+    return upload(`${ds(id)}/files`, form, onProgress);
+  },
+  deleteAlarmFile: (id, fid) => request('DELETE', `${ds(id)}/files/${enc(fid)}`),
+  stateSuggestions: (id) => request('GET', `${ds(id)}/state-suggestions`),
+  putStates: (id, states) => request('PUT', `${ds(id)}/states`, states),
+  analyseDataset: (id) => request('POST', `${ds(id)}/analyse`),
+  occurrences: (id, q = {}) => request('GET', `${ds(id)}/occurrences${occurrenceQueryString(q)}`),
+  episodes: (id) => request('GET', `${ds(id)}/episodes`),
+  stops: (id) => request('GET', `${ds(id)}/stops`),
+  alarmKpis: (id) => request('GET', `${ds(id)}/kpis`),
+  labelOccurrence: (id, occId, label) => request('PUT', `${ds(id)}/occurrences/${enc(occId)}/label`, label),
+  labelStop: (id, stopId, label) => request('PUT', `${ds(id)}/stops/${enc(stopId)}/label`, label),
+  backtest: (id) => request('GET', `${ds(id)}/backtest`),
 };
+
+/** Query string of the occurrences route (categories comma-separated, hideNominal=1). */
+export function occurrenceQueryString(q: OccurrenceQuery): string {
+  return queryString({
+    from: q.from,
+    to: q.to,
+    category: q.category?.length ? q.category.join(',') : undefined,
+    hideNominal: q.hideNominal ? 1 : undefined,
+    alarmId: q.alarmId,
+    limit: q.limit,
+    offset: q.offset,
+  });
+}
 
 /** `?a=1&b=x` from the defined, non-empty values of an object ('' when none). */
 export function queryString(params: object): string {

@@ -198,4 +198,69 @@ CREATE TABLE loop_check_photos (
 CREATE INDEX loop_check_photos_check ON loop_check_photos (loop_check_id, point_key)
 `,
   },
+  {
+    // R2: offline alarm and stop analysis. Uploaded files keep their bytes in the file store (sha256) and their
+    // parsed records here (gzip JSON); the analysis result is one gzip JSON blob per dataset. Labels live in their
+    // own tables, keyed by alarm id + raise time and by stop start, so they survive re-analysis.
+    version: 4,
+    sql: `
+CREATE TABLE alarm_datasets (
+  id UUID PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  version_id UUID NOT NULL REFERENCES program_versions(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  timezone TEXT NOT NULL,
+  states JSONB NOT NULL DEFAULT '{}'::jsonb,
+  analysed_at TIMESTAMPTZ,
+  summary JSONB,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_by_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX alarm_datasets_machine ON alarm_datasets (machine_id, created_at DESC);
+CREATE TABLE alarm_files (
+  id UUID PRIMARY KEY,
+  dataset_id UUID NOT NULL REFERENCES alarm_datasets(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('alarm-log', 'hmi-alarms', 'tag-log', 'stops')),
+  file_name TEXT NOT NULL,
+  format TEXT NOT NULL,
+  row_count INT NOT NULL,
+  first_at TEXT,
+  last_at TEXT,
+  warnings JSONB NOT NULL DEFAULT '[]'::jsonb,
+  sha256 TEXT NOT NULL,
+  bytes BIGINT NOT NULL,
+  records BYTEA NOT NULL,
+  uploaded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  uploaded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX alarm_files_dataset ON alarm_files (dataset_id, uploaded_at);
+CREATE TABLE alarm_results (
+  dataset_id UUID PRIMARY KEY REFERENCES alarm_datasets(id) ON DELETE CASCADE,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE alarm_occurrence_labels (
+  dataset_id UUID NOT NULL REFERENCES alarm_datasets(id) ON DELETE CASCADE,
+  alarm_id TEXT NOT NULL,
+  raised_at TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('N1', 'N2', 'N3', 'N4', 'N5', 'X1', 'X2')),
+  cause TEXT,
+  by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  by_name TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (dataset_id, alarm_id, raised_at)
+);
+CREATE TABLE alarm_stop_labels (
+  dataset_id UUID NOT NULL REFERENCES alarm_datasets(id) ON DELETE CASCADE,
+  stop_start TEXT NOT NULL,
+  cause TEXT NOT NULL,
+  by_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  by_name TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  logbook_entry_id UUID,
+  PRIMARY KEY (dataset_id, stop_start)
+)
+`,
+  },
 ];

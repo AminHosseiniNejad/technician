@@ -1,6 +1,8 @@
 import type { Messages } from './sv';
+import { r2en } from './r2.en';
 
 export const en: Messages = {
+  ...r2en,
   'app.name': 'Technician',
   'app.skip': 'Skip to content',
   'app.offline': 'You are offline. Code, versions and documents need a connection and are never stored on the device.',

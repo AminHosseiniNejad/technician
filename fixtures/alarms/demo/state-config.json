@@ -1,0 +1,17 @@
+{
+  "runTag": "Line_Run",
+  "modeTag": "Line_Mode",
+  "modeMap": {
+    "1": "production",
+    "2": "setup",
+    "3": "maintenance"
+  },
+  "minStopSeconds": 60,
+  "expectedOutsideProduction": [
+    "17"
+  ],
+  "operatorKeys": [
+    "tag:EStop",
+    "tag:Door_Closed"
+  ]
+}

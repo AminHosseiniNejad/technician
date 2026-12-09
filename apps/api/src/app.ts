@@ -25,6 +25,9 @@ import { ioRoutes } from './routes/io.js';
 import { loopCheckRoutes } from './routes/loopChecks.js';
 import { complianceRoutes } from './routes/compliance.js';
 import { ChangedSince } from './changedSince.js';
+import { analysisRoutes } from './routes/analysis.js';
+import { alarmRoutes } from './routes/alarms.js';
+import { AlarmResults } from './alarmStore.js';
 
 export interface AppDeps {
   config: Config;
@@ -33,6 +36,8 @@ export interface AppDeps {
   versions: VersionCache;
   /** Logbook "changed since" block diffs, cached per version pair. */
   changed: ChangedSince;
+  /** R2: alarm analysis results per dataset (decompressed, small LRU). */
+  alarmResults: AlarmResults;
 }
 
 /** Routes reachable without a login. Everything else under /api needs a session. */
@@ -41,7 +46,7 @@ const OPEN_ROUTES = [/^\/api\/health$/, /^\/api\/auth\/login$/, /^\/api\/public\
 export async function buildApp(config: Config, db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? true, bodyLimit: 1024 * 1024, trustProxy: true });
   const versions = new VersionCache(db);
-  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files')), versions, changed: new ChangedSince(versions) };
+  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files')), versions, changed: new ChangedSince(versions), alarmResults: new AlarmResults(db) };
 
   await app.register(cookie);
   await app.register(multipart, {
@@ -91,6 +96,8 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
   await app.register(ioRoutes(deps));
   await app.register(loopCheckRoutes(deps));
   await app.register(complianceRoutes(deps));
+  await app.register(analysisRoutes(deps));
+  await app.register(alarmRoutes(deps));
 
   // Built web app with SPA fallback (deep links like /machines/:id/... and /m/:slug).
   if (config.webDist && fs.existsSync(path.join(config.webDist, 'index.html'))) {

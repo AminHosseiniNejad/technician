@@ -9,3 +9,6 @@ coverage/
 # Signing keys for lifecycle feed bundles never go into the repo.
 *.pem
 *.key
+# OPC UA simulator / gateway certificate stores (generated on first start)
+apps/plcsim/.pki/
+apps/gateway/.data/

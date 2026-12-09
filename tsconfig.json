@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "noEmit": true },
-  "include": ["packages/*/src", "packages/*/test", "apps/api/src", "apps/api/test"]
+  "include": ["packages/*/src", "packages/*/test", "apps/api/src", "apps/api/test", "apps/gateway/src", "apps/gateway/test", "apps/plcsim/src", "apps/plcsim/test"]
 }

@@ -1,0 +1,33 @@
+Start;Slut;Planerad;Orsak
+2026-10-08 18:11;2026-10-08 18:17;nej;Nödstopp aktiverad – låda i vägen
+2026-10-09 08:21;2026-10-09 08:27;nej;Kollision utmatning, låda fastnade
+2026-10-10 09:13;2026-10-10 09:51;ja;Receptbyte
+2026-10-12 04:29;2026-10-12 04:42;nej;Motor M1 överlast
+2026-10-13 03:19;2026-10-13 03:35;nej;Nivå tank låg
+2026-10-14 11:00;2026-10-14 13:00;ja;Planerat underhåll
+2026-10-14 19:58;2026-10-14 20:17;nej;Tryckluft låg i hallen
+2026-10-15 08:53;2026-10-15 09:17;nej;Motor M1 överlast, motorskydd återställt
+2026-10-15 19:46;2026-10-15 20:01;nej;Givare S3_Speed bytt
+2026-10-16 09:30;2026-10-16 10:11;ja;Receptbyte
+2026-10-16 20:18;2026-10-16 20:40;nej;Tryckluft låg
+2026-10-17 23:54;2026-10-18 00:19;nej;Motor M1 överlast – lager kärvar
+2026-10-21 00:22;2026-10-21 00:36;nej;B2_PhotoEye feljusterad
+2026-10-21 09:45;2026-10-21 10:21;ja;Receptbyte
+2026-10-22 03:30;2026-10-22 03:55;nej;S3_Speed givare lös
+2026-10-22 15:55;2026-10-22 16:04;nej;Operatör tryckte nödstopp aktiverad
+2026-10-22 22:22;2026-10-22 22:34;nej;Okänd orsak, återstartad
+2026-10-25 01:30;2026-10-25 03:30;ja;Planerat underhåll (natt)
+2026-10-27 08:36;2026-10-27 09:19;ja;Receptbyte
+2026-10-27 18:41;2026-10-27 19:02;nej;Outfeed: kollision utmatning, rensat
+2026-10-31 14:32;2026-10-31 14:41;nej;Kollision utmatning
+2026-10-31 23:25;2026-10-31 23:45;nej;Smuts på B2_PhotoEye
+2026-11-01 10:06;2026-11-01 10:18;nej;
+2026-11-01 20:37;2026-11-01 20:57;nej;Tryckluft låg – kompressor stoppad
+2026-11-02 14:13;2026-11-02 14:37;nej;B2_PhotoEye smutsig, rengjord
+2026-11-03 09:30;2026-11-03 12:00;ja;Receptbyte
+2026-11-04 08:46;2026-11-04 08:58;nej;Nödstopp aktiverad av operatör
+2026-11-04 19:06;2026-11-04 19:29;nej;
+2026-11-05 10:00;2026-11-05 12:00;ja;Planerat underhåll
+2026-11-07 16:20;2026-11-07 16:39;nej;
+2026-11-08 08:43;2026-11-08 09:26;ja;Receptbyte
+2026-11-09 03:44;2026-11-09 04:02;nej;Nivå tank låg, påfyllning sen

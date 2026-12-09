@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // The mock-API tests import the whole demo (incl. the analysis packages) and use real delays.
+    testTimeout: 15000,
   },
 });

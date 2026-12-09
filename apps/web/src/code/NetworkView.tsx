@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom';
-import type { Access, Network, Operand } from '@technician/api-contract';
+import type { Access, Network, NetworkText, Operand } from '@technician/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import { LangBadge } from './Badges';
 import { GraphDiagram } from './GraphDiagram';
 import { TextNetwork } from './TextNetwork';
+import { NetworkTextView } from './NetworkTextView';
+import { Loading } from '../util/Status';
 
 export function NetworkView({
   network,
@@ -15,6 +17,10 @@ export function NetworkView({
   onLog,
   logCount = 0,
   logHref,
+  asText = false,
+  onToggleText,
+  text,
+  textState,
 }: {
   network: Network;
   isTarget: boolean;
@@ -25,6 +31,11 @@ export function NetworkView({
   onLog?: () => void;
   logCount?: number;
   logHref?: string;
+  /** 'Som text' is on for this network. */
+  asText?: boolean;
+  onToggleText?: () => void;
+  text?: NetworkText;
+  textState?: 'loading' | 'error' | 'ready';
 }) {
   const t = useT();
   const id = `n${network.index}`;
@@ -43,6 +54,11 @@ export function NetworkView({
             </span>
           )}
           <LangBadge lang={network.language} />
+          {onToggleText && (
+            <button type="button" className="btn btn-small btn-astext" aria-pressed={asText} onClick={onToggleText}>
+              {t('text.asText')}
+            </button>
+          )}
           {logCount > 0 && logHref && (
             <Link className="badge badge-log" to={logHref} title={t('log.count', { n: logCount })}>
               <Icon name="book" /> <span aria-hidden="true">{logCount}</span>
@@ -61,7 +77,12 @@ export function NetworkView({
         </div>
       </header>
       {network.comment && <p className="network-comment">{network.comment}</p>}
-      <div className="network-body">
+      {asText && (
+        <div className="network-astext">
+          {textState === 'loading' ? <Loading /> : textState === 'error' || !text ? <p className="muted small">{t('text.unavailable')}</p> : <NetworkTextView text={text} idPrefix={id} />}
+        </div>
+      )}
+      <div className="network-body" hidden={asText}>
         {network.body.kind === 'text' ? (
           <TextNetwork
             id={id}

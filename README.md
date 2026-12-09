@@ -109,8 +109,58 @@ admin (`POST /api/lifecycle/feed`, multipart `bundle` + `signature`). A bundle i
 signature does not verify against a configured key (400) or its version is not newer than the current
 one (409). `fixtures/csaf/ssa-000000-demo.json` is a fictional advisory for tests and demos only.
 
+## R2 (v0.4.0)
+
+Contract: `packages/api-contract/src/r2.ts`. Pure logic in `packages/analysis` (code to text, condition cone,
+tag and alarm cards) and `packages/alarms` (importers, states, stops, categories, episodes, ranking, KPIs).
+Nothing in R2 contacts a PLC or an HMI: it reads exported files, after the fact.
+
+- **Code to text and cones.** `GET /api/versions/:id/blocks/:blockId/text` turns LAD, FBD, STL and SCL networks
+  into assignments (`"Motor_Run" := ... AND NOT "Stop_PB"`); `GET /api/versions/:id/cone?key=&depth=4` lists the
+  conditions behind an output down to the inputs. `tag-card` and `alarm-cards` show writers, readers, channel,
+  alarms and logbook links. Network numbers are 1-based everywhere, as in the editor.
+- **"Why did it stop?" (F1, offline).** An admin creates an alarm dataset for a machine and program version
+  (with the HMI clock's time zone), uploads the files, confirms the machine states and runs the analysis.
+  Technicians read everything and label alarms and stops.
+
+**What to export from WinCC.** Upload each file with its `kind`:
+
+| kind | What | Formats read |
+| --- | --- | --- |
+| `alarm-log` | Alarm log (required) | WinCC Comfort/Advanced CSV (`Time_ms;MsgProc;StateAfter;MsgClass;MsgNumber;...;TimeString;MsgText;PLC`, also an RDB log converted to CSV), WinCC flexible CSV, WinCC Unified CSV (English or German headers), generic CSV (time;id;text;state;class) |
+| `hmi-alarms` | HMI alarm configuration exported to CSV: id, text, class, trigger tag, trigger bit | CSV |
+| `tag-log` | Tag logging of the run bit, the mode tag and operator signals (E-stop, doors) | WinCC tag logging CSV (`VarName;TimeString;VarValue;Validity;Time_ms`), generic long (time;tag;value) or wide CSV |
+| `stops` | Optional stop list: start; end; planned (yes/no, ja/nej); cause | CSV |
+
+UTF-8, UTF-16 and Windows-1252 are recognised; `;`, `,` and tab separators. Times are read as the HMI's local
+time in the dataset's zone; rows in the repeated autumn hour and rows out of time order are flagged, never
+dropped. Alarm-log uploads accept at least 100 MB per file (more if `MAX_UPLOAD_MB` is higher). The original
+bytes are kept in the file store (SHA-256), the parsed rows in the database.
+
+**How states are confirmed.** `GET /api/alarm-datasets/:id/state-suggestions` proposes run bits, mode tags and
+operator-action tags from tag names and comments in the program and in the tag log (Swedish, English, German).
+These are only suggestions: an admin picks the run tag, the mode tag with its value → state map, the minimum
+stop length and the operator keys, and saves them with `PUT /api/alarm-datasets/:id/states`, which records who
+confirmed them and when. Stops come from the run bit (or from the stop list when there is no run bit).
+
+**What "nominal" means.** Every alarm occurrence gets a category with the rule and the reason:
+N1 expected in this state, N2 consequence of an earlier alarm, N3 operator action, N4 routine message,
+N5 nuisance (chattering, fleeting, standing), X1 initiating (first-out of an unplanned stop or a flood),
+X2 unexplained. N1–N4 are "nominal": the default view folds them away (`hideNominal=1`). **Nothing is hidden
+from history or deleted**: every row stays in the dataset, the categories only decide the default view, and the
+KPI `hiddenShare` says how much is folded away. A technician can relabel any occurrence; labels are stored
+apart from the results (by alarm id + raise time, and by stop start), so they survive a re-analysis. A stop
+label can also write a closed `fault` entry to the logbook, linked to the cause's tag or alarm and the network
+that writes its trigger. Ranking weights are re-fitted from labels once there are enough of them (50, of which
+10 stop labels); KPIs reflect labels from the next analysis on.
+
+**Back-test.** With a stop list, `GET /api/alarm-datasets/:id/backtest` compares the top 3 ranked causes with
+the documented causes of unplanned stops (target offline: top-3 share ≥ 0.6). The demo dataset reaches 0.7
+against the TIA demo program; its alarm triggers are mostly not tags of that small program, so their cones are
+empty and the ranking relies on the alarms themselves.
+
 ## Not in the product yet
 
 Keycloak, tenancy and row-level security (still local users and sessions); online loop check (F9 online part);
-program graph and alarm analysis (R2); online values (R3); AI (R4).
+live alarm analysis (R2 covers exported logs only); online values (R3); AI (R4).
 Parsing runs in the request thread; move it to a worker before very large exports.

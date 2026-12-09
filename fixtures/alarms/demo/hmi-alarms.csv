@@ -1,0 +1,23 @@
+ID;Name;Alarm text;Class;Trigger tag;Trigger bit
+1;EStop_Alarm;Nödstopp aktiverad;Errors;EStop;0
+2;Door_Alarm;Skyddslucka öppen;Errors;Door_Closed;0
+3;M1_Overload_Alarm;Motor M1 överlast;Errors;M1_Overload;0
+4;M1_Feedback_Alarm;Motor M1 no feedback;Errors;M1_Fault;0
+5;Line_Stopped_Alarm;Transportband stoppat;Errors;Line_Stopped;0
+6;B2_Alarm;Fotocell B2 blockerad;Errors;B2_Blocked;0
+7;P1_DryRun_Alarm;Pump P1 dry run;Errors;P1_DryRun;0
+8;Level_Low_Alarm;Nivå tank låg;Warnings;Level_Low;0
+9;Air_Low_Alarm;Tryckluft låg;Errors;Air_Low;0
+10;S3_Alarm;Speed monitor S3 fault;Errors;S3_SpeedFault;0
+11;Lube_Alarm;Smörjning: service snart;Warnings;Lube_Due;0
+13;Shift_Info;Skiftbyte;Information;Shift_Change;0
+14;M2_Temp_Alarm;Motor M2 temperatur hög;Warnings;M2_TempHigh;0
+15;Comm_Alarm;HMI–PLC communication disturbed;Errors;HMI_CommFault;0
+16;Recipe_Info;Receptbyte pågår;Information;Recipe_Change;0
+17;Manual_Info;Manual mode active;Information;Manual_Active;0
+18;Safety_Alarm;Säkerhetsrelä ej återställt;Errors;Safety_NotReset;0
+19;Belt_Alarm;Band B1 snedgång;Errors;Belt_Align;0
+20;Outfeed_Alarm;Kollision utmatning;Errors;Outfeed_Jam;0
+21;B5_Alarm;Givare B5 signalfel;Errors;B5_SignalFault;0
+22;Hyd_Alarm;Hydraultryck varning;Warnings;Hyd_PressWarn;0
+23;Filter_Alarm;Filter F1 smutsigt;Warnings;Filter_Dirty;0

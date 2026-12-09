@@ -19,6 +19,10 @@ import { VersionCache } from './versionCache.js';
 import { createLoopCheck, recordPoint } from './loopCheck.js';
 import { ioListFor } from './io.js';
 import { audit } from './audit.js';
+import { FileStore } from './fileStore.js';
+import { fromBlob, getDataset, runAnalysis, storeAlarmFile } from './alarmStore.js';
+import { backtest } from '@technician/alarms';
+import type { AlarmFileKind, StateConfig, StopCard } from '@technician/api-contract';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures');
 
@@ -121,6 +125,67 @@ async function seedLoopCheck(machineId: string) {
   console.log(`loop check: seeded (${id})`);
 }
 
+/**
+ * Demo alarm dataset on the TIA version: the four synthetic HMI files from fixtures/alarms/demo,
+ * a confirmed state configuration using the tag-log tags, and the analysis. Each step only runs
+ * when it is missing, so running the seed again changes nothing.
+ * Note: the demo logs were generated for a larger line than the TIA fixture program, so most alarm
+ * trigger tags are not in that program (only Level_Low is): their cones are empty and the ranking
+ * relies on the alarms themselves.
+ */
+async function seedAlarmDataset(machineId: string) {
+  const name = 'Demo: October 2026 HMI logs';
+  const demoDir = path.join(root, 'alarms/demo');
+  const v = await db.query<{ id: string }>("SELECT id FROM program_versions WHERE machine_id = $1 AND tool = 'tia-portal' ORDER BY seq DESC LIMIT 1", [machineId]);
+  const admin = await db.query<{ id: string; display_name: string }>("SELECT id, display_name FROM users WHERE role = 'admin' AND NOT disabled ORDER BY created_at LIMIT 1");
+  if (!v.rows[0] || !admin.rows[0] || !fs.existsSync(demoDir)) return console.log('alarm dataset: skipped (no TIA version, admin or fixture)');
+  const actor = { id: admin.rows[0].id, displayName: admin.rows[0].display_name };
+  const found = await db.query<{ id: string }>('SELECT id FROM alarm_datasets WHERE machine_id = $1 AND name = $2', [machineId, name]);
+  let id = found.rows[0]?.id;
+  if (!id) {
+    id = randomUUID();
+    await db.query('INSERT INTO alarm_datasets (id, machine_id, version_id, name, timezone, created_by, created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
+      id, machineId, v.rows[0].id, name, 'Europe/Stockholm', actor.id, actor.displayName,
+    ]);
+    await audit(db, actor, 'alarm-dataset.create', 'alarm-dataset', id, `Created alarm dataset "${name}" (seed)`, { machineId, versionId: v.rows[0].id });
+  }
+  let ds = await getDataset(db, id);
+  const files = new FileStore(path.join(config.dataDir, 'files'));
+  const plan: [AlarmFileKind, string][] = [['alarm-log', 'alarm-log.csv'], ['hmi-alarms', 'hmi-alarms.csv'], ['tag-log', 'tag-log.csv'], ['stops', 'stops.csv']];
+  for (const [kind, file] of plan) {
+    if (ds.files.some((f) => f.kind === kind)) continue;
+    await storeAlarmFile(db, files, ds, kind, file, fs.readFileSync(path.join(demoDir, file)), actor);
+  }
+  if (!ds.states.confirmedAt) {
+    // The tag log's own tags: run bit, mode word, E-stop and door as operator actions.
+    const states: StateConfig = {
+      runTag: 'Line_Run',
+      modeTag: 'Line_Mode',
+      modeMap: { '1': 'production', '2': 'setup', '3': 'maintenance' },
+      minStopSeconds: 60,
+      expectedOutsideProduction: ['17'],
+      operatorKeys: ['tag:EStop', 'tag:Door_Closed'],
+      confirmedBy: actor.displayName,
+      confirmedAt: new Date().toISOString(),
+    };
+    await db.query('UPDATE alarm_datasets SET states = $1::jsonb WHERE id = $2', [JSON.stringify(states), id]);
+    await audit(db, actor, 'alarm-dataset.states', 'alarm-dataset', id, `Confirmed machine states of "${name}" (seed)`, { states });
+  }
+  ds = await getDataset(db, id);
+  if (!ds.analysedAt) {
+    const versions = new VersionCache(db);
+    await runAnalysis(db, versions, ds, (tx, summary) => audit(tx, actor, 'alarm-dataset.analyse', 'alarm-dataset', id!, `Analysed "${name}" (seed)`, { summary }));
+    ds = await getDataset(db, id);
+  }
+  const r = await db.query<{ data: unknown }>('SELECT data FROM alarm_results WHERE dataset_id = $1', [id]);
+  const bt = backtest(fromBlob<{ stops: StopCard[] }>(r.rows[0]!.data).stops);
+  const sum = ds.summary;
+  console.log(
+    `alarm dataset: ${ds.files.length} files, ${sum?.occurrences} occurrences, ${sum?.stops} stops, X1 ${sum?.x1}, X2 ${sum?.x2}, ` +
+      `folded away by default ${Math.round((sum?.hiddenShare ?? 0) * 100)}%; back-test top-1 ${bt.top1}/${bt.stopsWithCause}, top-3 ${bt.top3}/${bt.stopsWithCause} (${bt.top3Share})`,
+  );
+}
+
 const config = loadConfig();
 const db = await openDb({ databaseUrl: config.databaseUrl, dataDir: config.dataDir });
 // The demo entries need an author: create the admin now if the API has never started.
@@ -181,5 +246,6 @@ for (const project of fs.existsSync(classicDir) ? fs.readdirSync(classicDir) : [
 }
 await seedCompliance(machineId);
 await seedLoopCheck(machineId);
+await seedAlarmDataset(machineId);
 console.log(`Demo machine id: ${machineId}`);
 await db.close();

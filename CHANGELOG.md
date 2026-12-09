@@ -2,6 +2,33 @@
 
 Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 
+## v0.4.0 — R2
+
+- Code to text (LAD, FBD, STL, SCL), condition cone, tag cards and alarm cards per program version
+  (`blocks/:blockId/text`, `cone`, `tag-card`, `alarm-cards`). Alarm cards count occurrences from the machine's
+  latest analysed alarm dataset and include its HMI alarm configuration.
+- Offline "Why did it stop?" (F1): alarm datasets per machine and program version; uploads of WinCC alarm logs,
+  HMI alarm configuration, tag logging and stop lists (at least 100 MB per file); state suggestions from the
+  code and the tag log, states confirmed by an admin; deterministic analysis with occurrence categories
+  (N1–N5, X1, X2) and reasons, state lanes, episodes (floods, stop windows with first-out), stop cards with the
+  top 3 ranked causes and evidence, ISA-18.2 / EEMUA 191 reference KPIs, data quality per file and a back-test.
+- Cones for the ranking come from the real program (HMI trigger tag + bit, or program alarm trigger);
+  logbook entries linked to tags, blocks and alarms act as priors.
+- Labels for occurrences and stops (technicians may label), kept across re-analysis; a stop label can write a
+  logbook fault entry linked to the cause's code. All dataset changes and labels are audit-logged.
+- Database migration 4 (datasets, files with parsed rows, gzip result blob per dataset, label tables).
+- Demo seed: "Demo: October 2026 HMI logs" on the demo machine's TIA version, states confirmed, analysed.
+- Pure packages `@technician/analysis` (code to text, program graph, cone, cards) and `@technician/alarms`
+  (WinCC Comfort/Advanced, flexible and Unified CSV importers incl. German headers and Windows-1252, DST-aware
+  times, occurrences, states, stops, categories, episodes, ranking, KPIs, back-test) with a synthetic 35-day
+  demo dataset in `fixtures/alarms/demo` (generator included).
+- Web app: "Som text" per network and block with clickable operands, "Varför inte?" condition checklist with
+  writers, I/O channels and seal-in markers, tag cards in the cross-reference; Larm tab with datasets, uploads,
+  state wizard, Stopp cards with one-tap cause confirmation, Tidslinje with state lanes and "Dölj nominella"
+  (on by default, hidden count shown), Nyckeltal with KPIs, bad actors, data quality and back-test.
+- Known limit of the demo: most demo alarm trigger tags are not in the TIA fixture, so their cones are empty and
+  the seeded back-test reaches top-3 for 14 of 20 documented stops (0.7, target 0.6).
+
 ## v0.3.0 — R1
 
 - Lifecycle watch (F12): built-in catalogue for S7-300 and ET 200M (discontinued; dates from a third party

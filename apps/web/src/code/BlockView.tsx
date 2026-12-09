@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useBlock, useLinkCounts, useLogbook } from '../api/hooks';
+import { useBlock, useBlockText, useLinkCounts, useLogbook } from '../api/hooks';
 import { useOpenEntryForm } from '../logbook/EntryForm';
 import { blockLink, matchesFilter, networkCounts, networkLink } from '../logbook/links';
 import { useT } from '../i18n';
@@ -25,6 +25,16 @@ export function BlockView({ blockId }: { blockId: string }) {
     `/machines/${encodeURIComponent(machineId)}/versions/${encodeURIComponent(versionId)}/logbook?linked=${encodeURIComponent(ref)}&label=${encodeURIComponent(label)}`;
   const { hash } = useLocation();
   const target = parseTargetHash(hash);
+  // 'Som text' per network (set of Network.index); fetched once per block when first used.
+  const [textOn, setTextOn] = useState<Set<number>>(() => new Set());
+  const text = useBlockText(versionId, blockId, textOn.size > 0);
+  const toggleText = (n: number) =>
+    setTextOn((prev) => {
+      const next = new Set(prev);
+      if (next.has(n)) next.delete(n);
+      else next.add(n);
+      return next;
+    });
 
   // Deep link / xref jump: scroll the target network (or line) into view.
   useEffect(() => {
@@ -57,6 +67,16 @@ export function BlockView({ blockId }: { blockId: string }) {
           <button type="button" className="btn btn-small" onClick={() => openForm({ machineId, versionId, links: [blockLink(b, versionId)] })}>
             <Icon name="book" /> {t('log.addToLog')}
           </button>
+          {!isData && !b.protected && b.networks.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-small"
+              aria-pressed={textOn.size === b.networks.length}
+              onClick={() => setTextOn(textOn.size === b.networks.length ? new Set() : new Set(b.networks.map((n) => n.index)))}
+            >
+              {textOn.size === b.networks.length ? t('text.allDiagram') : t('text.allText')}
+            </button>
+          )}
           {blockCount > 0 && (
             <Link className="badge badge-log" to={logHref(b.id, blockLink(b, versionId).label)}>
               <Icon name="book" /> {t('log.count', { n: blockCount })}
@@ -104,6 +124,10 @@ export function BlockView({ blockId }: { blockId: string }) {
               onLog={() => openForm({ machineId, versionId, links: [networkLink(b, n.index, versionId, n.title)] })}
               logCount={netCounts.get(n.index) ?? 0}
               logHref={logHref(`${b.id}#${n.index}`, networkLink(b, n.index, versionId).label)}
+              asText={textOn.has(n.index)}
+              onToggleText={() => toggleText(n.index)}
+              text={text.data?.find((x) => x.network === n.index)}
+              textState={text.isPending ? 'loading' : text.isError ? 'error' : 'ready'}
             />
           ))}
         </div>

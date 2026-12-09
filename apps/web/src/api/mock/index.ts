@@ -8,6 +8,7 @@ import { buildProgram } from './program';
 import * as an from './analysis';
 import { createR0 } from './r0';
 import { createR1, HARDWARE_S7300 } from './r1';
+import { createR2 } from './r2';
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const SESSION_KEY = 'technician.mock.user';
@@ -246,9 +247,21 @@ const r1 = createR1({
   fakeQr,
 });
 
+const r2 = createR2({
+  needUser,
+  needAdmin,
+  delay,
+  notFound,
+  versionMachine: (versionId) => versions.get(versionId)?.summary.machineId,
+  model: (versionId) => versions.get(versionId)?.model,
+  saveEntryAs: r0.saveEntryAs,
+  logbookCount: async (machineId, ref) => (await r0.api.listLogbook(machineId, { linked: ref, limit: 500 })).length,
+});
+
 export const mockApi: Api = {
   ...r0.api,
   ...r1.api,
+  ...r2.api,
   async login(req) {
     await delay();
     const u = USERS[req.username.trim().toLowerCase()];

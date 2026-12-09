@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api, type LogbookQuery } from './client';
+import { api, type LogbookQuery, type OccurrenceQuery } from './client';
 
 /** Query keys and hooks, one per GET route. */
 export const qk = {
@@ -39,6 +39,18 @@ export const qk = {
   loopCheck: (id: string) => ['loopCheck', id] as const,
   loopPointHistory: (id: string, key: string) => ['loopCheck', id, 'history', key] as const,
   compliance: (mid: string) => ['compliance', mid] as const,
+  blockText: (vid: string, bid: string) => ['blockText', vid, bid] as const,
+  cone: (vid: string, key: string, depth: number) => ['cone', vid, key, depth] as const,
+  tagCard: (vid: string, key: string) => ['tagCard', vid, key] as const,
+  alarmDatasets: (mid: string) => ['alarmDatasets', mid] as const,
+  /** Prefix of every query of one dataset: invalidate after upload, states, analyse, labels. */
+  alarmDataset: (id: string) => ['alarmDataset', id] as const,
+  stateSuggestions: (id: string) => ['alarmDataset', id, 'suggestions'] as const,
+  occurrences: (id: string, q: OccurrenceQuery) => ['alarmDataset', id, 'occurrences', q] as const,
+  episodes: (id: string) => ['alarmDataset', id, 'episodes'] as const,
+  stops: (id: string) => ['alarmDataset', id, 'stops'] as const,
+  kpis: (id: string) => ['alarmDataset', id, 'kpis'] as const,
+  backtest: (id: string) => ['alarmDataset', id, 'backtest'] as const,
 };
 
 export const useMachines = (q: string) => useQuery({ queryKey: qk.machines(q), queryFn: () => api.listMachines(q || undefined) });
@@ -79,3 +91,27 @@ export const useLoopCheck = (id: string) => useQuery({ queryKey: qk.loopCheck(id
 export const useCompliance = (mid: string) => useQuery({ queryKey: qk.compliance(mid), queryFn: () => api.getCompliance(mid), enabled: !!mid });
 export const useLoopPointHistory = (id: string, key: string) =>
   useQuery({ queryKey: qk.loopPointHistory(id, key), queryFn: () => api.loopPointHistory(id, key), enabled: !!id && !!key });
+
+// ---------------------------------------------------------------- R2
+
+export const useBlockText = (vid: string, bid: string, enabled = true) =>
+  useQuery({ queryKey: qk.blockText(vid, bid), queryFn: () => api.blockText(vid, bid), enabled: enabled && !!vid && !!bid, staleTime: 5 * 60_000 });
+export const useCone = (vid: string, key: string | undefined, depth = 4) =>
+  useQuery({ queryKey: qk.cone(vid, key ?? '', depth), queryFn: () => api.cone(vid, key!, depth), enabled: !!vid && !!key });
+export const useTagCard = (vid: string, key: string | undefined) =>
+  useQuery({ queryKey: qk.tagCard(vid, key ?? ''), queryFn: () => api.tagCard(vid, key!), enabled: !!vid && !!key });
+export const useAlarmDatasets = (mid: string) =>
+  useQuery({ queryKey: qk.alarmDatasets(mid), queryFn: () => api.listAlarmDatasets(mid), enabled: !!mid });
+export const useAlarmDataset = (id: string | undefined) =>
+  useQuery({ queryKey: qk.alarmDataset(id ?? ''), queryFn: () => api.getAlarmDataset(id!), enabled: !!id });
+export const useStateSuggestions = (id: string, enabled = true) =>
+  useQuery({ queryKey: qk.stateSuggestions(id), queryFn: () => api.stateSuggestions(id), enabled: enabled && !!id });
+export const useOccurrences = (id: string, q: OccurrenceQuery, enabled = true) =>
+  useQuery({ queryKey: qk.occurrences(id, q), queryFn: () => api.occurrences(id, q), enabled: enabled && !!id, placeholderData: (prev) => prev });
+export const useEpisodes = (id: string, enabled = true) =>
+  useQuery({ queryKey: qk.episodes(id), queryFn: () => api.episodes(id), enabled: enabled && !!id });
+export const useStops = (id: string, enabled = true) => useQuery({ queryKey: qk.stops(id), queryFn: () => api.stops(id), enabled: enabled && !!id });
+export const useAlarmKpis = (id: string, enabled = true) =>
+  useQuery({ queryKey: qk.kpis(id), queryFn: () => api.alarmKpis(id), enabled: enabled && !!id });
+export const useBacktest = (id: string, enabled = true) =>
+  useQuery({ queryKey: qk.backtest(id), queryFn: () => api.backtest(id), enabled: enabled && !!id });

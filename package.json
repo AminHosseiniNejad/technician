@@ -1,7 +1,7 @@
 {
   "name": "technician",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "LogiPulse Technician: migration handover record (base product)",
   "type": "module",
   "workspaces": [
@@ -21,7 +21,9 @@
     "seed": "npm run seed --workspace @technician/api",
     "reset-password": "npm run reset-password --workspace @technician/api --",
     "feed:sign": "npm run feed:sign --workspace @technician/api --",
-    "feed:keygen": "npm run feed:keygen --workspace @technician/api --"
+    "feed:keygen": "npm run feed:keygen --workspace @technician/api --",
+    "plcsim": "npm run start --workspace @technician/plcsim",
+    "gateway": "npm run start --workspace @technician/gateway"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
