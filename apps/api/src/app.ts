@@ -118,13 +118,17 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
     await app.register(fastifyStatic, { root: config.webDist, wildcard: true });
     app.setNotFoundHandler((req, reply) => {
       const pathname = req.url.split('?')[0]!;
-      if (pathname.startsWith('/api/')) return reply.status(404).send({ error: 'not-found', message: 'No such route' });
+      if (pathname.startsWith('/api/')) {
+        reply.status(404).send({ error: 'not-found', message: 'No such route' });
+        return;
+      }
       // A missing file (script, style, image) is a 404, never the app page: serving HTML for a missing
       // module script leaves the browser with a blank page and no clear error.
       if (pathname.startsWith('/assets/') || /\.[a-z0-9]{1,8}$/i.test(pathname)) {
-        return reply.status(404).type('text/plain').send('Not found');
+        reply.status(404).type('text/plain').send('Not found');
+        return;
       }
-      return reply.type('text/html').sendFile('index.html');
+      reply.type('text/html').sendFile('index.html');
     });
   } else {
     app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: 'not-found', message: 'No such route' }));

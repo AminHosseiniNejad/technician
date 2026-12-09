@@ -2,6 +2,11 @@
 
 Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 
+## v0.5.1 — R3 fix
+
+- Web app hosting: the not-found handler no longer returns the reply object; doing so made Fastify await it and
+  piled up close listeners on the response (MaxListenersExceededWarning in the hosting test).
+
 ## v0.5.0 — R3
 
 - Read-only online add-on for S7-1500 (F5 OPC UA, F2 diagnostics/alarms, F4 watch tables, F3 trends); contract
