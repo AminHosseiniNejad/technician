@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useBlock, useBlockText, useLinkCounts, useLogbook } from '../api/hooks';
 import { useOpenEntryForm } from '../logbook/EntryForm';
@@ -9,6 +9,8 @@ import { LangBadge } from './Badges';
 import { parseTargetHash, useCode } from './CodeContext';
 import { InterfaceTable } from './InterfaceTable';
 import { NetworkView } from './NetworkView';
+import { useLiveRaw, useRegisterLiveKeys } from '../online/LiveContext';
+import { visibleKeys } from './onlineKeys';
 
 export function BlockView({ blockId }: { blockId: string }) {
   const t = useT();
@@ -23,6 +25,10 @@ export function BlockView({ blockId }: { blockId: string }) {
   const netCounts = networkCounts((recent.data ?? []).filter((e) => matchesFilter(e, { linked: blockId })), blockId);
   const logHref = (ref: string, label: string) =>
     `/machines/${encodeURIComponent(machineId)}/versions/${encodeURIComponent(versionId)}/logbook?linked=${encodeURIComponent(ref)}&label=${encodeURIComponent(label)}`;
+  // Online mode subscribes only to the keys of this block's networks.
+  const liveRaw = useLiveRaw();
+  const keys = useMemo(() => (block.data && liveRaw?.lookup ? visibleKeys(block.data, liveRaw.lookup) : []), [block.data, liveRaw?.lookup]);
+  useRegisterLiveKeys('block', keys);
   const { hash } = useLocation();
   const target = parseTargetHash(hash);
   // 'Som text' per network (set of Network.index); fetched once per block when first used.
@@ -117,6 +123,7 @@ export function BlockView({ blockId }: { blockId: string }) {
             <NetworkView
               key={n.index}
               network={n}
+              blockId={b.id}
               isTarget={target?.network === n.index}
               targetLine={target?.line}
               targetPart={target?.part}

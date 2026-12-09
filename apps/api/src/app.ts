@@ -28,6 +28,9 @@ import { ChangedSince } from './changedSince.js';
 import { analysisRoutes } from './routes/analysis.js';
 import { alarmRoutes } from './routes/alarms.js';
 import { AlarmResults } from './alarmStore.js';
+import { onlineRoutes } from './routes/online.js';
+import { OnlineHub } from './online/hub.js';
+import { applyRetention } from './online/service.js';
 
 export interface AppDeps {
   config: Config;
@@ -38,15 +41,17 @@ export interface AppDeps {
   changed: ChangedSince;
   /** R2: alarm analysis results per dataset (decompressed, small LRU). */
   alarmResults: AlarmResults;
+  /** R3: live values, view interest and gateway sync state (in memory). */
+  hub: OnlineHub;
 }
 
 /** Routes reachable without a login. Everything else under /api needs a session. */
-const OPEN_ROUTES = [/^\/api\/health$/, /^\/api\/auth\/login$/, /^\/api\/public\//];
+const OPEN_ROUTES = [/^\/api\/health$/, /^\/api\/gateway\/sync$/, /^\/api\/auth\/login$/, /^\/api\/public\//];
 
 export async function buildApp(config: Config, db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? true, bodyLimit: 1024 * 1024, trustProxy: true });
   const versions = new VersionCache(db);
-  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files')), versions, changed: new ChangedSince(versions), alarmResults: new AlarmResults(db) };
+  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files')), versions, changed: new ChangedSince(versions), alarmResults: new AlarmResults(db), hub: new OnlineHub() };
 
   await app.register(cookie);
   await app.register(multipart, {
@@ -98,12 +103,27 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
   await app.register(complianceRoutes(deps));
   await app.register(analysisRoutes(deps));
   await app.register(alarmRoutes(deps));
+  await app.register(onlineRoutes(deps));
+
+  // R3 raw sample retention: on start and every hour.
+  const retention = () => applyRetention(db).then((n) => n && app.log.info({ deleted: n }, 'sample retention')).catch(() => undefined);
+  const retentionTimer = setInterval(retention, 3600_000);
+  retentionTimer.unref();
+  app.addHook('onClose', async () => clearInterval(retentionTimer));
+  void retention();
 
   // Built web app with SPA fallback (deep links like /machines/:id/... and /m/:slug).
   if (config.webDist && fs.existsSync(path.join(config.webDist, 'index.html'))) {
-    await app.register(fastifyStatic, { root: config.webDist, wildcard: false });
+    // wildcard: files are looked up on disk per request, so a rebuilt web app is served without a restart.
+    await app.register(fastifyStatic, { root: config.webDist, wildcard: true });
     app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith('/api/')) return reply.status(404).send({ error: 'not-found', message: 'No such route' });
+      const pathname = req.url.split('?')[0]!;
+      if (pathname.startsWith('/api/')) return reply.status(404).send({ error: 'not-found', message: 'No such route' });
+      // A missing file (script, style, image) is a 404, never the app page: serving HTML for a missing
+      // module script leaves the browser with a blank page and no clear error.
+      if (pathname.startsWith('/assets/') || /\.[a-z0-9]{1,8}$/i.test(pathname)) {
+        return reply.status(404).type('text/plain').send('Not found');
+      }
       return reply.type('text/html').sendFile('index.html');
     });
   } else {

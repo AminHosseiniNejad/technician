@@ -8,6 +8,10 @@ import { networkLink, xrefLink } from '../logbook/links';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 import { useCode } from './CodeContext';
 import { coneStats, flattenCone } from './coneUtil';
+import { LiveValueBadge, useLive, useRegisterLiveKeys } from '../online/LiveContext';
+import { coneSatisfaction, type Satisfaction } from '../online/liveValues';
+import { staleIn } from '../online/useLive';
+import { isLiveKey } from './onlineKeys';
 
 const KIND_KEY: Record<ConeNode['kind'], MessageKey> = {
   input: 'cone.kind.input',
@@ -33,6 +37,14 @@ export function ConePanel({ rootKey, rootLabel }: { rootKey: string; rootLabel?:
   const openForm = useOpenEntryForm();
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const rows = useMemo(() => (cone.data ? flattenCone(cone.data.root) : []), [cone.data]);
+  // Online: every condition of the cone (and the target) shows its value and whether it is met.
+  const live = useLive();
+  const liveKeys = useMemo(() => [...new Set([rootKey, ...rows.map((r) => r.node.key)].filter(isLiveKey))].sort(), [rootKey, rows]);
+  useRegisterLiveKeys('cone', liveKeys);
+  const satOf = (need: 0 | 1, key: string): { sat: Satisfaction; stale: boolean } => {
+    const cell = live?.state.values.get(key);
+    return { sat: coneSatisfaction(need, cell), stale: !!(live && cell && staleIn(live.state, cell, live.samplingMs)) };
+  };
 
   if (cone.isPending) return <Loading />;
   if (cone.isError) return <ErrorBox error={cone.error} onRetry={() => cone.refetch()} />;
@@ -64,7 +76,18 @@ export function ConePanel({ rootKey, rootLabel }: { rootKey: string; rootLabel?:
     <div className="cone">
       <p className="cone-root">
         <span className="mono xref-label">{c.root.label || rootLabel}</span> <span className="badge need-1">{t('cone.need1')}</span>
+        {live && <LiveValueBadge k={isLiveKey(c.root.key) ? c.root.key : undefined} />}
       </p>
+      {live && (
+        <p className="notice notice-info small cone-live-summary" role="status">
+          <Icon name="sync" />{' '}
+          {(() => {
+            const failing = rows.filter((r) => satOf(r.need, r.node.key).sat === 'no').length;
+            const unknown = rows.filter((r) => satOf(r.need, r.node.key).sat === 'unknown').length;
+            return `${failing ? t('online.cone.failing', { n: failing }) : t('online.cone.allMet')}${unknown ? ` · ${t('online.cone.unknown', { n: unknown })}` : ''}`;
+          })()}
+        </p>
+      )}
       <p className="muted small">{t('cone.intro')}</p>
       {c.root.writers.length > 0 && (
         <ul className="cone-writers">
@@ -121,6 +144,7 @@ export function ConePanel({ rootKey, rootLabel }: { rootKey: string; rootLabel?:
                   )}
                   {r.cutOff && <span className="badge">{t('cone.cutOff')}</span>}
                 </div>
+                {live && isLiveKey(r.node.key) && <ConeLive need={r.need} k={r.node.key} {...satOf(r.need, r.node.key)} />}
                 {r.node.channel && (
                   <div className="small">
                     {t('cone.channel')}: <span className="mono">{r.node.channel}</span>
@@ -141,6 +165,21 @@ export function ConePanel({ rootKey, rootLabel }: { rootKey: string; rootLabel?:
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** Live value of one condition and whether it is met (✓/✗ with text, never colour only). */
+function ConeLive({ k, sat, stale }: { need: 0 | 1; k: string; sat: Satisfaction; stale: boolean }) {
+  const t = useT();
+  return (
+    <div className={`cone-live sat-${sat}${stale ? ' is-stale' : ''}`}>
+      <span className="small muted">{t('online.now')}</span> <LiveValueBadge k={k} />{' '}
+      <span className="cone-sat">
+        <span aria-hidden="true">{sat === 'yes' ? '✓' : sat === 'no' ? '✗' : '?'}</span>{' '}
+        {sat === 'yes' ? t('online.cone.met') : sat === 'no' ? t('online.cone.notMet') : t('online.cone.unknownOne')}
+        {stale && sat !== 'unknown' ? ` (${t('online.staleShort')})` : ''}
+      </span>
     </div>
   );
 }

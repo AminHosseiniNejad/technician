@@ -3,6 +3,8 @@ import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import { useCode } from './CodeContext';
 import { assignmentTokens, splitAnnotation, type ExprToken } from './exprText';
+import { LiveValueBadge } from '../online/LiveContext';
+import { isLiveKey } from './onlineKeys';
 
 /** Tokens with every operand as a button (opens the xref sheet / tag card). */
 export function ExprLine({ tokens }: { tokens: ExprToken[] }) {
@@ -12,15 +14,17 @@ export function ExprLine({ tokens }: { tokens: ExprToken[] }) {
     <code className="expr-line">
       {tokens.map((tok, i) =>
         tok.t === 'ref' ? (
-          <button
-            key={i}
-            type="button"
-            className={`tok tok-operand expr-ref${tok.target ? ' expr-target' : ''}`}
-            aria-label={t('code.operand', { raw: tok.text })}
-            onClick={() => openKey(tok.key, tok.label)}
-          >
-            {tok.text}
-          </button>
+          <span key={i}>
+            <button
+              type="button"
+              className={`tok tok-operand expr-ref${tok.target ? ' expr-target' : ''}`}
+              aria-label={t('code.operand', { raw: tok.text })}
+              onClick={() => openKey(tok.key, tok.label)}
+            >
+              {tok.text}
+            </button>
+            {isLiveKey(tok.key) && <LiveValueBadge k={tok.key} />}
+          </span>
         ) : (
           <span key={i} className={`tok tok-${tok.t === 'kw' ? 'kw' : tok.t === 'const' ? 'number' : tok.t === 'opaque' ? 'opaque' : tok.t === 'op' ? 'op' : 'text'}`}>
             {tok.text}

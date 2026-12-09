@@ -263,4 +263,84 @@ CREATE TABLE alarm_stop_labels (
 )
 `,
   },
+  {
+    // R3: read-only online add-on. One online connection per machine, served by one gateway (only a SHA-256 of
+    // the gateway token is stored); raw samples and PLC events as delivered by the gateway, idempotent by the
+    // gateway's sequence number; watch tables and trend definitions.
+    version: 5,
+    sql: `
+CREATE TABLE online_configs (
+  machine_id UUID PRIMARY KEY REFERENCES machines(id) ON DELETE CASCADE,
+  enabled BOOLEAN NOT NULL DEFAULT false,
+  endpoint_url TEXT NOT NULL,
+  username TEXT,
+  sampling_ms INT NOT NULL DEFAULT 1000,
+  max_items INT NOT NULL DEFAULT 200,
+  retention_days INT NOT NULL DEFAULT 7,
+  version_id UUID REFERENCES program_versions(id) ON DELETE SET NULL,
+  gateway_id TEXT NOT NULL UNIQUE,
+  token_hash TEXT NOT NULL,
+  approved_thumbprint TEXT,
+  last_status JSONB,
+  last_seen TIMESTAMPTZ,
+  last_ack_seq BIGINT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE samples (
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  gateway_id TEXT NOT NULL,
+  seq BIGINT NOT NULL,
+  key TEXT NOT NULL,
+  t TIMESTAMPTZ NOT NULL,
+  source_time TIMESTAMPTZ,
+  server_time TIMESTAMPTZ NOT NULL,
+  value JSONB,
+  quality TEXT NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (machine_id, gateway_id, seq)
+);
+CREATE INDEX samples_machine_key_time ON samples (machine_id, key, t);
+CREATE INDEX samples_time ON samples (t);
+CREATE TABLE plc_events (
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  gateway_id TEXT NOT NULL,
+  seq BIGINT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('alarm', 'diagnostic')),
+  event_id TEXT NOT NULL,
+  text TEXT NOT NULL,
+  severity INT,
+  state TEXT,
+  hardware_id TEXT,
+  source_time TIMESTAMPTZ NOT NULL,
+  server_time TIMESTAMPTZ NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (machine_id, gateway_id, seq)
+);
+CREATE INDEX plc_events_machine_time ON plc_events (machine_id, source_time DESC);
+CREATE TABLE watch_tables (
+  id UUID PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  keys JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_by_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX watch_tables_machine ON watch_tables (machine_id, created_at);
+CREATE TABLE trend_defs (
+  id UUID PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  sampling_ms INT NOT NULL,
+  deadband DOUBLE PRECISION,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_by_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (machine_id, key)
+)
+`,
+  },
 ];

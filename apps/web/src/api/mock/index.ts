@@ -9,6 +9,7 @@ import * as an from './analysis';
 import { createR0 } from './r0';
 import { createR1, HARDWARE_S7300 } from './r1';
 import { createR2 } from './r2';
+import { createR3 } from './r3';
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const SESSION_KEY = 'technician.mock.user';
@@ -258,10 +259,22 @@ const r2 = createR2({
   logbookCount: async (machineId, ref) => (await r0.api.listLogbook(machineId, { linked: ref, limit: 500 })).length,
 });
 
+const r3 = createR3({
+  machines,
+  needUser,
+  needAdmin,
+  delay,
+  notFound,
+  latestVersionId: (machineId) =>
+    [...versions.values()].filter((v) => v.summary.machineId === machineId).sort((a, b) => b.summary.seq - a.summary.seq)[0]?.summary.id,
+  model: (versionId) => versions.get(versionId)?.model,
+});
+
 export const mockApi: Api = {
   ...r0.api,
   ...r1.api,
   ...r2.api,
+  ...r3.api,
   async login(req) {
     await delay();
     const u = USERS[req.username.trim().toLowerCase()];

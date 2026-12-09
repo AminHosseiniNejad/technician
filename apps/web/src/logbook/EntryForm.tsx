@@ -20,6 +20,11 @@ export interface EntryFormRequest {
   type?: EntryType;
   /** Edit this entry (a new revision). */
   entry?: LogbookEntry;
+  /** Prefill for a new entry (e.g. "Spara i loggboken" from a trend). */
+  title?: string;
+  body?: string;
+  /** Images attached up front (e.g. a trend chart rendered as PNG). */
+  photos?: File[];
 }
 
 type Toast = { kind: 'ok' | 'info'; text: string } | null;
@@ -69,14 +74,16 @@ function EntryForm({ request, onClose, onSaved }: { request: EntryFormRequest; o
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const [type, setType] = useState<EntryType | undefined>(e?.type ?? request.type);
-  const [title, setTitle] = useState(e?.title ?? '');
-  const [body, setBody] = useState(e?.body ?? '');
+  const [title, setTitle] = useState(e?.title ?? request.title ?? '');
+  const [body, setBody] = useState(e?.body ?? request.body ?? '');
   const [downtime, setDowntime] = useState(e?.downtimeMinutes !== undefined ? String(e.downtimeMinutes) : '');
   const [safety, setSafety] = useState(e?.safety ?? false);
   const [status, setStatus] = useState<EntryStatus | undefined>(e?.status);
   const [links, setLinks] = useState<EntryLink[]>(e?.links ?? request.links ?? []);
   const [occurredAt, setOccurredAt] = useState(e ? toLocalInput(e.occurredAt) : '');
-  const [photos, setPhotos] = useState<{ file: File; url: string }[]>([]);
+  const [photos, setPhotos] = useState<{ file: File; url: string }[]>(() =>
+    e ? [] : (request.photos ?? []).filter((f) => PHOTO_TYPES.test(f.type) && f.size <= MAX_PHOTO).map((file) => ({ file, url: URL.createObjectURL(file) })),
+  );
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

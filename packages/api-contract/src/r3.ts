@@ -38,12 +38,12 @@ export interface OnlineConfigInput {
   maxItems?: number;
   /** Raw sample retention in days (7..30, default 7). */
   retentionDays?: number;
+  /** Program version the node mapping uses; latest when omitted. */
+  versionId?: string;
 }
 export interface OnlineConfig extends OnlineConfigInput {
   machineId: string;
   securityMode: SecurityMode;
-  /** Program version the node mapping uses (latest by default). */
-  versionId?: string;
   gatewayId: string;
   gatewayToken?: string; // only in the create / rotate response
   status: GatewayStatus;
@@ -72,7 +72,7 @@ export interface GatewayStatus {
 
 /**
  * Approve the pinned server certificate: PUT /api/machines/:machineId/online/certificate (admin)
- * body { thumbprint } -> OnlineConfig. Until approved the gateway does not read values.
+ * body { thumbprint: string | null } -> OnlineConfig (null revokes). Until approved the gateway does not read values.
  */
 
 // ================================================================ gateway <-> API (machine-to-machine)

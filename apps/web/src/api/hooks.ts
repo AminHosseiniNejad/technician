@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api, type LogbookQuery, type OccurrenceQuery } from './client';
+import { api, type EventQuery, type LogbookQuery, type OccurrenceQuery, type SampleQuery } from './client';
 
 /** Query keys and hooks, one per GET route. */
 export const qk = {
@@ -51,6 +51,17 @@ export const qk = {
   stops: (id: string) => ['alarmDataset', id, 'stops'] as const,
   kpis: (id: string) => ['alarmDataset', id, 'kpis'] as const,
   backtest: (id: string) => ['alarmDataset', id, 'backtest'] as const,
+  /** Prefix of every R3 query of one machine. */
+  online: (mid: string) => ['online', mid] as const,
+  onlineConfig: (mid: string) => ['online', mid, 'config'] as const,
+  nodes: (mid: string) => ['online', mid, 'nodes'] as const,
+  watchTables: (mid: string) => ['online', mid, 'watch'] as const,
+  trends: (mid: string) => ['online', mid, 'trends'] as const,
+  samples: (mid: string, q: SampleQuery) => ['online', mid, 'samples', q] as const,
+  plcEvents: (mid: string, q: EventQuery) => ['online', mid, 'events', q] as const,
+  deviceTree: (mid: string) => ['online', mid, 'devices'] as const,
+  tags: (vid: string) => ['tags', vid] as const,
+  alarmCards: (vid: string) => ['alarmCards', vid] as const,
 };
 
 export const useMachines = (q: string) => useQuery({ queryKey: qk.machines(q), queryFn: () => api.listMachines(q || undefined) });
@@ -115,3 +126,28 @@ export const useAlarmKpis = (id: string, enabled = true) =>
   useQuery({ queryKey: qk.kpis(id), queryFn: () => api.alarmKpis(id), enabled: enabled && !!id });
 export const useBacktest = (id: string, enabled = true) =>
   useQuery({ queryKey: qk.backtest(id), queryFn: () => api.backtest(id), enabled: enabled && !!id });
+
+// ---------------------------------------------------------------- R3 (read-only online)
+
+/** Online connection of a machine (null: none configured). Polled so the status stays current. */
+export const useOnlineConfig = (mid: string, enabled = true) =>
+  useQuery({ queryKey: qk.onlineConfig(mid), queryFn: () => api.getOnlineConfig(mid), enabled: enabled && !!mid, refetchInterval: 15_000 });
+export const useNodeMappings = (mid: string, enabled = true) =>
+  useQuery({ queryKey: qk.nodes(mid), queryFn: () => api.nodeMappings(mid), enabled: enabled && !!mid, staleTime: 60_000 });
+export const useWatchTables = (mid: string) => useQuery({ queryKey: qk.watchTables(mid), queryFn: () => api.listWatchTables(mid), enabled: !!mid });
+export const useTrends = (mid: string) => useQuery({ queryKey: qk.trends(mid), queryFn: () => api.listTrends(mid), enabled: !!mid });
+export const useSamples = (mid: string, q: SampleQuery, opts: { enabled?: boolean; refetchMs?: number } = {}) =>
+  useQuery({
+    queryKey: qk.samples(mid, q),
+    queryFn: () => api.samples(mid, q),
+    enabled: (opts.enabled ?? true) && !!mid && q.keys.length > 0,
+    refetchInterval: opts.refetchMs,
+    placeholderData: (prev) => prev,
+  });
+export const usePlcEvents = (mid: string, q: EventQuery, refetchMs?: number) =>
+  useQuery({ queryKey: qk.plcEvents(mid, q), queryFn: () => api.plcEvents(mid, q), enabled: !!mid, refetchInterval: refetchMs, placeholderData: (prev) => prev });
+export const useDeviceTree = (mid: string) =>
+  useQuery({ queryKey: qk.deviceTree(mid), queryFn: () => api.deviceTree(mid), enabled: !!mid, refetchInterval: 10_000 });
+export const useTags = (vid: string) => useQuery({ queryKey: qk.tags(vid), queryFn: () => api.listTags(vid), enabled: !!vid, staleTime: 5 * 60_000 });
+export const useAlarmCards = (vid: string, enabled = true) =>
+  useQuery({ queryKey: qk.alarmCards(vid), queryFn: () => api.alarmCards(vid), enabled: enabled && !!vid, staleTime: 5 * 60_000 });

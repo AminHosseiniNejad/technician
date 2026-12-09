@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { useBlocks } from '../api/hooks';
+import type { Operand } from '@technician/api-contract';
+import { useBlocks, useOnlineConfig, useTags } from '../api/hooks';
+import { LiveContext, LiveKeysProvider, type LiveCtx } from '../online/LiveContext';
+import { onlineReady, useLiveValues } from '../online/useLive';
+import { buildKeyLookup, operandKey } from './onlineKeys';
 import { useT, type MessageKey } from '../i18n';
 import { ErrorBox, Icon, Loading } from '../util/Status';
 import { useDebounced } from '../util/useDebounced';
@@ -29,6 +33,36 @@ export function CodeTab() {
   const [xref, setXref] = useState<XrefRequest | null>(null);
   const [showTree, setShowTree] = useState(false);
   const blocks = useBlocks(versionId);
+
+  // Online mode (R3, read-only): off by default; possible only with an enabled connection, an
+  // approved certificate and a connected gateway. Subscribes only to keys the open views show.
+  const config = useOnlineConfig(machineId);
+  const ready = onlineReady(config.data);
+  const [onlineOn, setOnlineOn] = useState(false);
+  const on = ready && onlineOn;
+  const tags = useTags(ready ? versionId : '');
+  const lookup = useMemo(() => (tags.data && blocks.data ? buildKeyLookup(tags.data, blocks.data) : undefined), [tags.data, blocks.data]);
+  const [registered, setRegistered] = useState<Record<string, readonly string[]>>({});
+  const register = useCallback((id: string, keys: readonly string[] | null) => {
+    setRegistered((prev) => {
+      if (keys === null) {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      if (prev[id]?.join('\n') === keys.join('\n')) return prev;
+      return { ...prev, [id]: keys };
+    });
+  }, []);
+  const liveKeys = useMemo(() => [...new Set(Object.values(registered).flat())].sort(), [registered]);
+  const liveState = useLiveValues(machineId, liveKeys, on);
+  const samplingMs = config.data?.samplingMs ?? 1000;
+  const liveCtx = useMemo<LiveCtx>(
+    () => ({ on, samplingMs, state: liveState, lookup, keyOf: (op: Operand, bid: string) => (lookup ? operandKey(op, bid, lookup) : undefined) }),
+    [on, samplingMs, liveState, lookup],
+  );
+  const liveLost = on && !!liveState.status && liveState.status.state !== 'connected';
 
   // Deep link into the xref sheet (?xref=<key>), e.g. from a logbook link to a tag.
   const xrefParam = params.get('xref');
@@ -66,6 +100,8 @@ export function CodeTab() {
 
   return (
     <CodeContext.Provider value={ctx}>
+      <LiveKeysProvider register={register}>
+      <LiveContext.Provider value={liveCtx}>
       <div className={`code-layout${blockId ? ' has-block' : ''}${showTree ? ' show-tree' : ''}${xref ? ' has-sheet' : ''}`}>
         <aside className="code-side" aria-label={t('code.blocks')}>
           <div className="search-field">
@@ -102,6 +138,30 @@ export function CodeTab() {
           )}
         </aside>
         <section className="code-main">
+          {ready && (
+            <div className="online-bar">
+              <button type="button" className={`btn btn-small btn-online${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => setOnlineOn(!onlineOn)}>
+                <span className="status-dot" aria-hidden="true" /> {t('online.toggle')}: {on ? t('online.toggleOn') : t('online.toggleOff')}
+              </button>
+              {on && <span className="small muted">{t('online.subscribed', { n: liveKeys.length })}</span>}
+            </div>
+          )}
+          {on && (
+            <div className="notice notice-info online-banner" role="note">
+              <Icon name="lock" />
+              <div>
+                <strong>{t('online.readOnly')}</strong>
+                <div className="small">
+                  {t('online.samplingNote')} {t('online.samplingIs', { ms: samplingMs })}
+                </div>
+              </div>
+            </div>
+          )}
+          {liveLost && (
+            <p className="notice notice-warn small" role="status">
+              <Icon name="warn" /> {t('online.lost')}
+            </p>
+          )}
           {blockId && (
             <button type="button" className="btn btn-small tree-toggle" onClick={() => setShowTree(!showTree)} aria-expanded={showTree}>
               {t('code.showTree')}
@@ -122,6 +182,8 @@ export function CodeTab() {
         </section>
         {xref && <XrefPanel request={xref} onClose={closeXref} />}
       </div>
+      </LiveContext.Provider>
+      </LiveKeysProvider>
     </CodeContext.Provider>
   );
 }

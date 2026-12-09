@@ -21,8 +21,11 @@ export function NetworkView({
   onToggleText,
   text,
   textState,
+  blockId,
 }: {
   network: Network;
+  /** Block of the network (online values). */
+  blockId?: string;
   isTarget: boolean;
   targetLine?: number;
   targetPart?: string;
@@ -89,6 +92,7 @@ export function NetworkView({
             text={network.body.text}
             language={network.language}
             accesses={network.accesses}
+            blockId={blockId}
             highlightLine={isTarget ? targetLine : undefined}
             onOperand={(a: Access) => onOperand(a.operand.raw)}
           />
@@ -98,6 +102,7 @@ export function NetworkView({
             language={network.language === 'FBD' ? 'FBD' : 'LAD'}
             accesses={network.accesses}
             highlightPart={isTarget ? targetPart : undefined}
+            blockId={blockId}
             onOperand={(o: Operand) => onOperand(o.raw)}
           />
         )}

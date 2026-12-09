@@ -2,7 +2,8 @@
 
 Migration handover record for machines LogiPulse moves from S7-300/400 to S7-1500/1200:
 the machine's PLC code, program versions and documents in one place, on a tablet, in Swedish
-or English, on the customer's own server. Read-only by design: nothing here talks to a PLC.
+or English, on the customer's own server. Read-only by design: the base product only reads exported files; the
+optional R3 online add-on reads an S7-1500 through a read-only gateway and never writes to a PLC.
 
 Scope is the base product (B1-B8): parsers for Classic and TIA exports, cross-reference and call
 tree, machine register with QR labels and documents, code viewer with LAD/FBD networks, block diff
@@ -19,6 +20,8 @@ is a separate Windows tool and is not in this repo yet.
 | `packages/api-contract` | HTTP API types shared by API and web |
 | `apps/api` | Fastify API: login, users, machines, program versions, code views, documents, QR labels, public QR page, logbook, audit, export |
 | `apps/web` | React PWA (tablet first), Swedish and English |
+| `apps/gateway` | R3 read-only OPC UA gateway: reads an S7-1500 and pushes values to the API (store-and-forward) |
+| `apps/plcsim` | R3 development simulator: OPC UA server shaped like an S7-1500 serving the demo machine |
 | `deploy` | Dockerfile and Compose stack for an on-prem VM |
 | `fixtures` | Hand-written synthetic exports used by tests |
 | `docs` | Export recipes and notes |
@@ -48,7 +51,8 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 
 ## Engineering rules that apply here
 
-- No code that writes to, forces, stops or uploads from a PLC. The product only reads exported files.
+- No code that writes to, forces, stops or uploads from a PLC. The product reads exported files; the R3 gateway
+  only reads and subscribes over OPC UA, and the API has no route that can change a PLC value.
 - QR labels carry the public URL only, never a token. The public page shows documents marked public;
   code, versions and the logbook always need a login.
 - Safety (F-) blocks are display-only. Know-how protected blocks show their interface only.
@@ -159,8 +163,83 @@ the documented causes of unplanned stops (target offline: top-3 share ≥ 0.6). 
 against the TIA demo program; its alarm triggers are mostly not tags of that small program, so their cones are
 empty and the ranking relies on the alarms themselves.
 
+## R3 (v0.5.0): read-only online add-on for S7-1500
+
+Contract: `packages/api-contract/src/r3.ts`. Optional per machine, S7-1500 only, and **strictly read-only**:
+
+```
+PLC (OPC UA server, SignAndEncrypt) <-- read / subscribe only -- gateway (apps/gateway, plant network)
+gateway --HTTPS push, store-and-forward, gateway token--> API --SSE--> web app
+```
+
+The gateway opens the only connection to the PLC. Its OPC UA wrapper (`apps/gateway/src/opcua/readOnlySession.ts`)
+has no write, call or method function at all, and a test scans it to keep it that way. `apps/api` does not import
+`node-opcua` (a test greps `apps/api/src`) and no route can change a PLC value. Fail-safe data is shown read-only
+like everything else.
+
+- **Connection (admin).** `PUT /api/machines/:id/online` with endpoint `opc.tcp://host:4840`, the read-only OPC UA
+  user, sampling (default 1000 ms, min 100), item budget (default 200) and raw-sample retention (7–30 days). Creating
+  it returns the gateway id and the **gateway token once** (only a SHA-256 is stored; `rotate-token` issues a new
+  one). The OPC UA password lives in the gateway's config only. Approve the PLC certificate the gateway reports
+  with `PUT /api/machines/:id/online/certificate { thumbprint }`: until then the gateway reads nothing.
+- **Gateway sync.** `POST /api/gateway/sync` accepts the gateway token only (a browser session is refused). Samples
+  and events are stored idempotently by the gateway's sequence number and acknowledged; the answer lists the nodes
+  to monitor: keys of open live views first, then trends, then the cone leaves of the most frequent alarms of the
+  latest alarm dataset, capped at the item budget. Node ids follow the S7-1500 convention:
+  `tag:Start_PB` → `ns=3;s="Start_PB"`, `db:Plant_Data.Conveyor.Running` → `ns=3;s="Plant_Data"."Conveyor"."Running"`.
+- **Live values.** `GET /api/machines/:id/live?keys=...` (server-sent events): `values` on change (at most every
+  250 ms), `status` every 5 s; `live/snapshot` for last known values. Keys without a node: `Bad_NotMapped`.
+- **Watch tables, trends, diagnostics.** Watch tables by hand, from a cross-reference cone (max 30 operands) or
+  imported from a TIA watch table export (SimaticML). Trends only for operands the CPU really serves; samples
+  with min/max per bucket so short pulses stay visible (pulses shorter than the sampling interval are invisible).
+  CSV export. PLC alarms and diagnostics, and the hardware tree with active faults.
+- **Retention.** Raw samples older than the retention are deleted hourly and at start. Database migration 5.
+
+**What the customer does on the PLC (TIA Portal), once, inside the migration.** A hardware download needs the CPU in
+STOP, so plan these steps into the migration's commissioning window, not into production:
+
+1. CPU properties → OPC UA → Server: activate the OPC UA server; security policy **Basic256Sha256 with
+   SignAndEncrypt only** (untick "No security" and Sign-only); no anonymous access.
+2. Buy and assign the **OPC UA runtime licence** (SIMATIC OPC UA S7-1500 small/medium/large to match the CPU).
+3. User management: a dedicated **read-only user** (e.g. `technician-ro`) with only the OPC UA read right.
+4. In the PLC tags and DBs the gateway may see, clear **"Writable from HMI/OPC UA"** (keep "Accessible from
+   HMI/OPC UA"). The gateway lists nodes that still allow writing for its user as a warning (`writableNodes`).
+5. Trust the gateway's client certificate in the CPU's certificate store, download the hardware configuration
+   (CPU stop), then approve the CPU's server certificate in Technician (admin).
+
+**What the gateway enforces.** SignAndEncrypt only, certificate pinning (nothing is read before an admin approved
+exactly that thumbprint; certificates expiring within 60 days are flagged), subscriptions only (no writes, no method
+calls), the item budget and back-off on `Bad_TooManyMonitoredItems`, an export-vs-online check (`missingNodes`),
+and a local disk buffer (store-and-forward, 7 days / 500 MB) when the API is unreachable.
+
+**Local stop switch.** The gateway's status page on `http://127.0.0.1:8088/` (plant side only) has "Stoppa sändning /
+Stop sending": it creates the stop file (`GATEWAY_STOP_FILE`, default `<dataDir>/STOP`), disconnects from the PLC and
+keeps nothing new until it is removed. Deleting or creating that file by hand does the same.
+
+### Run the live demo
+
+The simulator `apps/plcsim` is an OPC UA server shaped like an S7-1500 serving the demo machine's tags with a simple
+process (development and CI only, never against a plant). `npm run seed` creates a **disabled** online connection
+for "Demo: Conveyor line 1" pointing at `opc.tcp://localhost:4840`, and prints a fresh gateway token with these
+commands (each seed run rotates the token):
+
+```sh
+npm run seed                 # prints GATEWAY_ID and GATEWAY_TOKEN
+npm run dev:api              # terminal 1
+npm run dev:web              # terminal 2
+npm run plcsim               # terminal 3: opc.tcp://localhost:4840, user technician-ro / demo-readonly
+# terminal 4 (bash):
+GATEWAY_API_URL=http://127.0.0.1:3001 GATEWAY_ID=<id> GATEWAY_TOKEN=<token> GATEWAY_OPCUA_PASSWORD=demo-readonly npm run gateway
+# terminal 4 (PowerShell):
+$env:GATEWAY_API_URL='http://127.0.0.1:3001'; $env:GATEWAY_ID='<id>'; $env:GATEWAY_TOKEN='<token>'; $env:GATEWAY_OPCUA_PASSWORD='demo-readonly'; npm run gateway
+```
+
+Then, as admin in the web app, enable the machine's online connection and approve the certificate the gateway
+reports (or `PUT /api/machines/:id/online` with `"enabled": true` and `PUT /api/machines/:id/online/certificate`).
+The gateway's own status page is on http://127.0.0.1:8088/.
+
 ## Not in the product yet
 
 Keycloak, tenancy and row-level security (still local users and sessions); online loop check (F9 online part);
-live alarm analysis (R2 covers exported logs only); online values (R3); AI (R4).
+live alarm analysis (R2 covers exported logs only); online values for S7-300/400 and S7-1200 (R3 is S7-1500 only); AI (R4).
 Parsing runs in the request thread; move it to a worker before very large exports.

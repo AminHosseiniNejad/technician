@@ -1,0 +1,15 @@
+{
+  "name": "@technician/plcsim",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "description": "Development simulator: an OPC UA server shaped like an S7-1500 serving the demo machine. Not for plant use.",
+  "scripts": {
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "node-opcua-server": "^2.192.0",
+    "@technician/parser": "*",
+    "@technician/program-model": "*"
+  }
+}

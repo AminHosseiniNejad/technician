@@ -2,6 +2,43 @@
 
 Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 
+## v0.5.0 — R3
+
+- Read-only online add-on for S7-1500 (F5 OPC UA, F2 diagnostics/alarms, F4 watch tables, F3 trends); contract
+  `packages/api-contract/src/r3.ts`. Nothing in the API or the web app can write a PLC value; `apps/api` does not
+  import `node-opcua` (checked by a test).
+- `apps/gateway`: read-only OPC UA gateway on the plant network. SignAndEncrypt (Basic256Sha256) only, username
+  login with a read-only user, server certificate pinning after admin approval (expiry warning at 60 days), one
+  subscription per CPU with data-change and event monitoring, export-vs-online check (missing nodes) and a warning
+  for nodes writable for its user, item budget with back-off on `Bad_TooManyMonitoredItems`, store-and-forward
+  disk buffer (JSONL segments, 7 days / 500 MB, dropped rows counted), sync every second with backoff, local status
+  page on 127.0.0.1 with the "Stoppa sändning / Stop sending" switch (stop file). Its OPC UA wrapper exposes no write
+  or method call (checked by a test).
+- `apps/plcsim`: development/CI simulator, an OPC UA server shaped like an S7-1500 (namespace index 3, S7 node ids)
+  serving the demo machine's tags and DB members with a deterministic conveyor/tank process, alarm and
+  diagnostic events, SignAndEncrypt sessions only, optional writable nodes and item limit for tests.
+- API: online connection per machine (admin; gateway token shown once, SHA-256 stored, rotate; certificate
+  approval; delete keeps samples until retention), `POST /api/gateway/sync` (gateway token only, idempotent by
+  sequence number, ack, instructions with nodes from open live views > trends > alarm cones capped at the item
+  budget), live values over SSE (`values` on change at most every 250 ms, `status` every 5 s) and snapshot, node
+  mapping with online flag, PLC events, device tree with active diagnostics, watch tables (by hand, from a cone,
+  imported from a TIA SimaticML watch table), trends with min/max-per-bucket downsampling and CSV export, hourly
+  raw-sample retention (7–30 days). Every configuration change is audit-logged.
+- Database migration 5 (online connections, samples, PLC events, watch tables, trend definitions).
+- Demo seed: a disabled online connection for the demo machine pointing at `opc.tcp://localhost:4840`; the seed
+  prints a fresh gateway token and the commands to run plcsim and the gateway (README "Run the live demo").
+- Web app: Online toggle in the code viewer (only the open block's values are subscribed; 1/0 badges and green
+  strokes on contacts and coils, values on box pins and in the text view, stale and bad-quality markers), live
+  values in the "Varför inte?" checklist, and an Online tab with status and certificate approval, watch tables,
+  trends (min/max band, step lanes for booleans, CSV, save to the logbook), PLC alarms and a device tree. No control
+  anywhere can write a PLC value (checked by a test).
+- Fixes found in the end-to-end check: values that never change (a button not pressed) were shown as stale once
+  their first value had arrived old; they now count as current while the connection is confirmed. The server now
+  answers a missing script or asset with 404 instead of the app page (that produced a blank page), and serves a
+  rebuilt web app without a restart.
+- Tests: the full suite raises the hook timeout to 60 s (embedded Postgres and the OPC UA simulator start slowly
+  under parallel load).
+
 ## v0.4.0 — R2
 
 - Code to text (LAD, FBD, STL, SCL), condition cone, tag cards and alarm cards per program version

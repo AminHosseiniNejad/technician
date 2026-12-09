@@ -23,6 +23,7 @@ import { FileStore } from './fileStore.js';
 import { fromBlob, getDataset, runAnalysis, storeAlarmFile } from './alarmStore.js';
 import { backtest } from '@technician/alarms';
 import type { AlarmFileKind, StateConfig, StopCard } from '@technician/api-contract';
+import { gatewayTokenHash, newGatewayId, newGatewayToken } from './online/service.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures');
 
@@ -186,6 +187,39 @@ async function seedAlarmDataset(machineId: string) {
   );
 }
 
+
+/**
+ * R3 demo: an online connection for the demo machine pointing at the simulator (apps/plcsim) on
+ * opc.tcp://localhost:4840, DISABLED until an admin enables it. Only a hash of the gateway token is stored, so
+ * every seed run issues a new token (rotating it when the connection exists) and prints how to start the demo.
+ */
+async function seedOnline(machineId: string) {
+  const token = newGatewayToken();
+  const found = await db.query<{ gateway_id: string }>('SELECT gateway_id FROM online_configs WHERE machine_id = $1', [machineId]);
+  let gatewayId = found.rows[0]?.gateway_id;
+  if (gatewayId) {
+    await db.query('UPDATE online_configs SET token_hash = $2, updated_at = now() WHERE machine_id = $1', [machineId, gatewayTokenHash(token)]);
+    await audit(db, { displayName: 'seed' }, 'online.rotate-token', 'online-config', machineId, `Rotated the gateway token of ${gatewayId} (seed)`, { gatewayId });
+  } else {
+    gatewayId = newGatewayId();
+    await db.query(
+      `INSERT INTO online_configs (machine_id, enabled, endpoint_url, username, sampling_ms, max_items, retention_days, gateway_id, token_hash)
+       VALUES ($1, false, 'opc.tcp://localhost:4840', 'technician-ro', 1000, 200, 7, $2, $3)`,
+      [machineId, gatewayId, gatewayTokenHash(token)],
+    );
+    await audit(db, { displayName: 'seed' }, 'online.create', 'online-config', machineId, `Created the demo online connection (gateway ${gatewayId}, disabled) (seed)`, { gatewayId });
+  }
+  const api = `http://127.0.0.1:${config.port}`;
+  console.log(`
+online demo (R3): connection ${gatewayId} -> opc.tcp://localhost:4840, disabled until an admin enables it
+  gateway token (shown once): ${token}
+  1) npm run dev:api
+  2) npm run plcsim                       # simulator, user technician-ro / demo-readonly
+  3) bash:       GATEWAY_API_URL=${api} GATEWAY_ID=${gatewayId} GATEWAY_TOKEN=${token} GATEWAY_OPCUA_PASSWORD=demo-readonly npm run gateway
+     PowerShell: $env:GATEWAY_API_URL='${api}'; $env:GATEWAY_ID='${gatewayId}'; $env:GATEWAY_TOKEN='${token}'; $env:GATEWAY_OPCUA_PASSWORD='demo-readonly'; npm run gateway
+  4) as admin in the web app: Online -> enable the connection, then approve the PLC certificate the gateway reports`);
+}
+
 const config = loadConfig();
 const db = await openDb({ databaseUrl: config.databaseUrl, dataDir: config.dataDir });
 // The demo entries need an author: create the admin now if the API has never started.
@@ -247,5 +281,6 @@ for (const project of fs.existsSync(classicDir) ? fs.readdirSync(classicDir) : [
 await seedCompliance(machineId);
 await seedLoopCheck(machineId);
 await seedAlarmDataset(machineId);
+await seedOnline(machineId);
 console.log(`Demo machine id: ${machineId}`);
 await db.close();

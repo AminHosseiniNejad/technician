@@ -1,8 +1,10 @@
 /** Swedish UI strings (default). Keys are the source of truth for MessageKey. */
 import { r2sv } from './r2.sv';
+import { r3sv } from './r3.sv';
 
 export const sv = {
   ...r2sv,
+  ...r3sv,
   'app.name': 'Technician',
   'app.skip': 'Hoppa till innehållet',
   'app.offline': 'Du är offline. Kod, versioner och dokument kräver anslutning och sparas aldrig på enheten.',

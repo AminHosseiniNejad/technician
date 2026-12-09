@@ -63,7 +63,46 @@ import type {
   XrefLocation,
   XrefResult,
   XrefTarget,
+  DeviceNode,
+  GatewayStatus,
+  LiveValue,
+  NodeMapping,
+  OnlineConfig,
+  OnlineConfigInput,
+  PlcEvent,
+  SampleSeries,
+  TrendDef,
+  WatchTable,
 } from '@technician/api-contract';
+
+/**
+ * The part of EventSource the live views use. The HTTP client returns a real EventSource
+ * (`values` and `status` events, JSON in `data`); the mock returns a timer-driven stand-in.
+ */
+export interface LiveSource {
+  addEventListener(type: 'values' | 'status' | 'error' | 'open', listener: (e: MessageEvent<string>) => void): void;
+  removeEventListener(type: 'values' | 'status' | 'error' | 'open', listener: (e: MessageEvent<string>) => void): void;
+  close(): void;
+}
+
+export interface WatchTableInput {
+  name: string;
+  keys: WatchTable['keys'];
+}
+
+export interface SampleQuery {
+  keys: string[];
+  from: string;
+  to: string;
+  maxPoints?: number;
+}
+
+export interface EventQuery {
+  kind?: PlcEvent['kind'];
+  from?: string;
+  to?: string;
+  limit?: number;
+}
 
 export class ApiRequestError extends Error {
   constructor(
@@ -275,7 +314,39 @@ export interface Api {
   labelOccurrence(datasetId: string, occId: string, label: { category: AlarmCategory; cause?: string }): Promise<AlarmOccurrence>;
   labelStop(datasetId: string, stopId: string, label: { cause: string; toLogbook?: boolean }): Promise<StopCard>;
   backtest(datasetId: string): Promise<BacktestResult>;
+
+  // R3: read-only online add-on. Nothing here can change a PLC value.
+  /** null on 404 (no online connection configured). */
+  getOnlineConfig(machineId: string): Promise<OnlineConfig | null>;
+  /** versionId: program version the node mapping uses (default: latest). */
+  putOnlineConfig(machineId: string, input: OnlineConfigInput & { versionId?: string }): Promise<OnlineConfig>;
+  rotateGatewayToken(machineId: string): Promise<{ gatewayToken: string }>;
+  deleteOnlineConfig(machineId: string): Promise<void>;
+  /** Approve (pin) the server certificate; null revokes the approval. */
+  approveCertificate(machineId: string, thumbprint: string | null): Promise<OnlineConfig>;
+  nodeMappings(machineId: string): Promise<NodeMapping[]>;
+  /** Opens the live stream (EventSource): `values` LiveValue[] and `status` GatewayStatus events. */
+  openLive(machineId: string, keys: string[]): LiveSource;
+  liveSnapshot(machineId: string, keys: string[]): Promise<LiveValue[]>;
+
+  listWatchTables(machineId: string): Promise<WatchTable[]>;
+  createWatchTable(machineId: string, input: WatchTableInput): Promise<WatchTable>;
+  updateWatchTable(id: string, input: WatchTableInput): Promise<WatchTable>;
+  deleteWatchTable(id: string): Promise<void>;
+  watchTableFromXref(machineId: string, name: string, key: string): Promise<WatchTable>;
+  importWatchTable(machineId: string, file: File, onProgress?: Progress): Promise<WatchTable>;
+
+  listTrends(machineId: string): Promise<TrendDef[]>;
+  createTrend(machineId: string, input: { key: string; samplingMs?: number; deadband?: number }): Promise<TrendDef>;
+  deleteTrend(id: string): Promise<void>;
+  samples(machineId: string, q: SampleQuery): Promise<SampleSeries[]>;
+  samplesCsvUrl(machineId: string, q: SampleQuery): string;
+
+  plcEvents(machineId: string, q?: EventQuery): Promise<PlcEvent[]>;
+  deviceTree(machineId: string): Promise<DeviceNode[]>;
 }
+
+export type { GatewayStatus };
 
 // ---------------------------------------------------------------- 401 handling
 
@@ -506,7 +577,49 @@ export const httpApi: Api = {
   labelOccurrence: (id, occId, label) => request('PUT', `${ds(id)}/occurrences/${enc(occId)}/label`, label),
   labelStop: (id, stopId, label) => request('PUT', `${ds(id)}/stops/${enc(stopId)}/label`, label),
   backtest: (id) => request('GET', `${ds(id)}/backtest`),
+
+  getOnlineConfig: async (mid) => {
+    try {
+      return await request<OnlineConfig>('GET', `/machines/${enc(mid)}/online`);
+    } catch (e) {
+      if (isApiError(e, 404)) return null;
+      throw e;
+    }
+  },
+  putOnlineConfig: (mid, input) => request('PUT', `/machines/${enc(mid)}/online`, input),
+  rotateGatewayToken: (mid) => request('POST', `/machines/${enc(mid)}/online/rotate-token`),
+  deleteOnlineConfig: (mid) => request('DELETE', `/machines/${enc(mid)}/online`),
+  approveCertificate: (mid, thumbprint) => request('PUT', `/machines/${enc(mid)}/online/certificate`, { thumbprint }),
+  nodeMappings: (mid) => request('GET', `/machines/${enc(mid)}/online/nodes`),
+  openLive: (mid, keys) => new EventSource(`${BASE}/machines/${enc(mid)}/live?keys=${keys.map(enc).join(',')}`, { withCredentials: true }) as unknown as LiveSource,
+  liveSnapshot: (mid, keys) => request('GET', `/machines/${enc(mid)}/live/snapshot?keys=${keys.map(enc).join(',')}`),
+
+  listWatchTables: (mid) => request('GET', `/machines/${enc(mid)}/watch-tables`),
+  createWatchTable: (mid, input) => request('POST', `/machines/${enc(mid)}/watch-tables`, input),
+  updateWatchTable: (id, input) => request('PUT', `/watch-tables/${enc(id)}`, input),
+  deleteWatchTable: (id) => request('DELETE', `/watch-tables/${enc(id)}`),
+  watchTableFromXref: (mid, name, key) => request('POST', `/machines/${enc(mid)}/watch-tables/from-xref`, { name, key }),
+  importWatchTable: (mid, file, onProgress) => {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    return upload(`/machines/${enc(mid)}/watch-tables/import`, form, onProgress);
+  },
+
+  listTrends: (mid) => request('GET', `/machines/${enc(mid)}/trends`),
+  createTrend: (mid, input) => request('POST', `/machines/${enc(mid)}/trends`, input),
+  deleteTrend: (id) => request('DELETE', `/trends/${enc(id)}`),
+  samples: (mid, q) => request('GET', `/machines/${enc(mid)}/samples${sampleQueryString(q)}`),
+  samplesCsvUrl: (mid, q) => `${BASE}/machines/${enc(mid)}/samples.csv${sampleQueryString({ ...q, maxPoints: undefined })}`,
+
+  plcEvents: (mid, q = {}) => request('GET', `/machines/${enc(mid)}/online/events${queryString(q)}`),
+  deviceTree: (mid) => request('GET', `/machines/${enc(mid)}/online/device-tree`),
 };
+
+/** `?keys=a,b&from=..&to=..&maxPoints=..` (keys comma-separated, each encoded). */
+export function sampleQueryString(q: SampleQuery): string {
+  const rest = queryString({ from: q.from, to: q.to, maxPoints: q.maxPoints });
+  return `?keys=${q.keys.map(enc).join(',')}${rest ? `&${rest.slice(1)}` : ''}`;
+}
 
 /** Query string of the occurrences route (categories comma-separated, hideNominal=1). */
 export function occurrenceQueryString(q: OccurrenceQuery): string {

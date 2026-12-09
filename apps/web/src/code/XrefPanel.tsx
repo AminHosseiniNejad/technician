@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TagCard } from '@technician/api-contract';
 import { api } from '../api/client';
-import { qk, useTagCard } from '../api/hooks';
+import { qk, useOnlineConfig, useTagCard } from '../api/hooks';
+import { LiveValueBadge, useLive, useRegisterLiveKeys } from '../online/LiveContext';
+import { isLiveKey } from './onlineKeys';
+import { TrendError } from '../online/WatchTablesView';
 import { useT } from '../i18n';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 import type { XrefRequest } from './CodeContext';
@@ -48,6 +51,29 @@ export function XrefPanel({ request, onClose }: { request: XrefRequest; onClose:
   const label = target?.label ?? card.data?.label ?? ('label' in request ? request.label : undefined) ?? key ?? '';
   const written = (card.data?.writers.length ?? 0) > 0;
 
+  // R3: live value of this key, "Trenda detta" and a watch table from the condition cone.
+  const live = useLive();
+  const online = useOnlineConfig(machineId);
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const liveKey = isLiveKey(key) ? key : undefined;
+  useRegisterLiveKeys('xref', liveKey && mode === 'xref' ? [liveKey] : []);
+  const onlineHref = (q: string) => `/machines/${encodeURIComponent(machineId)}/versions/${encodeURIComponent(versionId)}/online?${q}`;
+  const trend = useMutation({
+    mutationFn: () => api.createTrend(machineId, { key: liveKey! }),
+    onSuccess: (tr) => {
+      void qc.invalidateQueries({ queryKey: qk.trends(machineId) });
+      navigate(onlineHref(`view=trends&keys=${encodeURIComponent(tr.key)}`));
+    },
+  });
+  const fromXref = useMutation({
+    mutationFn: () => api.watchTableFromXref(machineId, t('online.watch.fromXrefName', { label }), liveKey!),
+    onSuccess: (w) => {
+      void qc.invalidateQueries({ queryKey: qk.watchTables(machineId) });
+      navigate(onlineHref(`view=watch&table=${encodeURIComponent(w.id)}`));
+    },
+  });
+
   return (
     <aside className="sheet" aria-labelledby="xref-heading" role="complementary">
       <div className="sheet-head">
@@ -77,7 +103,9 @@ export function XrefPanel({ request, onClose }: { request: XrefRequest; onClose:
           <ConePanel rootKey={key} rootLabel={label} />
         ) : (
           <>
-            <p className="xref-label mono">{label}</p>
+            <p className="xref-label mono">
+              {label} {live && <LiveValueBadge k={liveKey} />}
+            </p>
             {key && (
               <div className="row wrap xref-actions">
                 {written && (
@@ -92,8 +120,20 @@ export function XrefPanel({ request, onClose }: { request: XrefRequest; onClose:
                 >
                   <Icon name="book" /> {t('log.addToLog')}
                 </button>
+                {online.data && liveKey && (
+                  <>
+                    <button type="button" className="btn btn-small" onClick={() => trend.mutate()} disabled={trend.isPending}>
+                      <Icon name="sync" /> {t('online.trendThis')}
+                    </button>
+                    <button type="button" className="btn btn-small" onClick={() => fromXref.mutate()} disabled={fromXref.isPending} title={t('online.watch.fromXrefHint')}>
+                      <Icon name="plus" /> {t('online.watch.fromXref')}
+                    </button>
+                  </>
+                )}
               </div>
             )}
+            {trend.isError && <TrendError error={trend.error} />}
+            {fromXref.isError && <ErrorBox error={fromXref.error} />}
             <dl className="xref-meta">
               {(target?.datatype ?? card.data?.datatype) && (
                 <>
