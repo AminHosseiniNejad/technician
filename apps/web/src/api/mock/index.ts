@@ -2,14 +2,15 @@
  * In-memory implementation of the Api interface (VITE_MOCK=1). Doubles as the clickable demo.
  * State lives in memory and resets on reload; only the demo login survives in sessionStorage.
  */
-import type { Machine, MachineDocument, MachineInput, ProgramModel, PublicMachineR1, User, UserWithStatus, VersionDetail, VersionSummary } from '@technician/api-contract';
-import { ApiRequestError, notifyUnauthorized, type Api } from '../client';
+import type { DeletedMachine, Machine, MachineDocument, MachineInput, ProgramModel, PublicMachineR1, User, UserWithStatus, VersionDetail, VersionSummary } from '@technician/api-contract';
+import { ApiRequestError, notifyUnauthorized, saveBlob, sha256Hex, type Api } from '../client';
 import { buildProgram } from './program';
 import * as an from './analysis';
 import { createR0 } from './r0';
 import { createR1, HARDWARE_S7300 } from './r1';
 import { createR2 } from './r2';
 import { createR3 } from './r3';
+import { createAlarmArchive } from './alarmArchive';
 import { createSync } from './sync';
 import { createHmi } from './hmi';
 import { createBranding } from './branding';
@@ -173,6 +174,11 @@ function needAdmin(): User {
 const notFound = (what: string) => new ApiRequestError(404, 'not-found', `${what} not found`);
 const noWrite = () => new ApiRequestError(409, 'conflict', 'Writing is not available in the demo');
 
+// v0.17 demo: machine exports (sha per machine) and deleted machines, for this tab only
+const GRACE_DAYS = 30;
+const machineExports = new Map<string, string>();
+const deletedMachines: DeletedMachine[] = [];
+
 function machineOut(m: Machine): Machine {
   const vs = [...versions.values()].filter((v) => v.summary.machineId === m.id).map((v) => v.summary);
   const latest = vs.sort((a, b) => b.seq - a.seq)[0];
@@ -320,6 +326,9 @@ const hmi = createHmi({
 
 const branding = createBranding({ needAdmin, delay });
 
+// v0.16 alarm tree and archiver, on top of the simulated PLC and the R3 node mapping / trend series
+const alarmArchive = createAlarmArchive({ needUser, needAdmin, delay, notFound, nodeMappings: (mid) => r3.api.nodeMappings(mid), samples: (mid, q) => r3.api.samples(mid, q) });
+
 export const mockApi: Api = {
   ...branding.api,
   ...r0.api,
@@ -328,6 +337,7 @@ export const mockApi: Api = {
   ...r3.api,
   ...sync.api,
   ...hmi.api,
+  ...alarmArchive.api,
 
   // Logbook routes carry the v0.6 flags (programChanged, detectedBy).
   async listLogbook(machineId, q) {
@@ -361,11 +371,14 @@ export const mockApi: Api = {
     sessionStorage.removeItem(SESSION_KEY);
   },
 
-  async listMachines(q) {
+  async listMachines(q, retired) {
     await delay();
     needUser();
     const s = q?.trim().toLowerCase();
-    const list = machines.filter((m) => !s || [m.name, m.site, m.line, m.serial].some((x) => x?.toLowerCase().includes(s))).map(machineOut);
+    const list = machines
+      .filter((m) => (retired === 'include' ? true : retired === 'only' ? !!m.retired : !m.retired))
+      .filter((m) => !s || [m.name, m.site, m.line, m.serial].some((x) => x?.toLowerCase().includes(s)))
+      .map(machineOut);
     return Promise.all(list.map(sync.withStatus));
   },
   async getMachine(id) {
@@ -386,8 +399,12 @@ export const mockApi: Api = {
     needAdmin();
     if (!machines.some((x) => x.id === id)) throw notFound('machine');
     const logbookEntries = (await r0.api.listLogbook(id, { limit: 500 })).length;
+    const pending = machines.find((x) => x.id === id)?.deletion;
     return {
       canRemove: logbookEntries === 0,
+      exportRequired: logbookEntries > 0,
+      graceDays: GRACE_DAYS,
+      ...(pending ? { pending } : {}),
       blockers: { logbookEntries, maintenanceAnnexes: 0 },
       deletes: { versions: versionsOf(id).length, documents: latestDocsOf(id).length, loopChecks: 0, alarmDatasets: 0, documentDrafts: 0, automations: 0, uploadTokens: 0, onlineConnection: false },
     };
@@ -438,10 +455,72 @@ export const mockApi: Api = {
   async deleteMachine(id) {
     const r = await this.getMachineRemoval(id);
     if (!r.canRemove) throw new ApiRequestError(409, 'conflict', 'This machine has logbook entries and cannot be deleted');
+    const m = machines.find((x) => x.id === id)!;
+    deletedMachines.unshift({ machineId: id, name: m.name, site: m.site, line: m.line, serial: m.serial, requestedByName: needAdmin().displayName, deletedAt: new Date().toISOString(), counts: { versions: r.deletes.versions, documents: r.deletes.documents } });
     machines.splice(
       machines.findIndex((x) => x.id === id),
       1,
     );
+  },
+  // v0.17 retiring and deleting (the demo never deletes for good: the grace period outlives the browser tab)
+  async retireMachine(id, reason) {
+    await delay();
+    const u = needAdmin();
+    const m = machines.find((x) => x.id === id);
+    if (!m) throw notFound('machine');
+    if (!m.retired) m.retired = { at: new Date().toISOString(), byName: u.displayName, ...(reason?.trim() ? { reason: reason.trim() } : {}) };
+    return this.getMachine(id);
+  },
+  async reinstateMachine(id) {
+    await delay();
+    needAdmin();
+    const m = machines.find((x) => x.id === id);
+    if (!m) throw notFound('machine');
+    if (m.deletion) throw new ApiRequestError(409, 'conflict', 'Cancel the pending deletion first');
+    delete m.retired;
+    return this.getMachine(id);
+  },
+  async downloadMachineExport(id) {
+    await delay();
+    needAdmin();
+    const m = machines.find((x) => x.id === id);
+    if (!m) throw notFound('machine');
+    const logbook = await r0.api.listLogbook(id, { limit: 500 });
+    const data = new TextEncoder().encode(JSON.stringify({ format: 'technician-machine-export (demo)', exportedAt: new Date().toISOString(), machine: machineOut(m), logbook }, null, 2));
+    const sha256 = await sha256Hex(data);
+    const fileName = `technician-machine-${m.name.replace(/[^\w.-]+/g, '_')}-demo.json`;
+    saveBlob(new Blob([data], { type: 'application/json' }), fileName);
+    machineExports.set(id, sha256);
+    return { sha256, fileName, bytes: data.length };
+  },
+  async requestMachineDeletion(id, input) {
+    await delay();
+    const u = needAdmin();
+    const m = machines.find((x) => x.id === id);
+    if (!m) throw notFound('machine');
+    if (m.deletion) throw new ApiRequestError(409, 'conflict', 'A deletion of this machine is already pending');
+    if (input.confirmName.trim() !== m.name.trim()) throw new ApiRequestError(400, 'bad-request', 'The typed name does not match the machine name');
+    const reason = input.reason.trim();
+    if (reason.length < 10) throw new ApiRequestError(400, 'bad-request', 'Give a reason (10 characters at least)');
+    const r = await this.getMachineRemoval(id);
+    if (r.exportRequired && (!input.exportSha256 || machineExports.get(id) !== input.exportSha256)) throw new ApiRequestError(409, 'export-required', 'Download the machine export first');
+    const now = new Date();
+    m.retired ??= { at: now.toISOString(), byName: u.displayName, reason };
+    m.deletion = { requestedAt: now.toISOString(), dueAt: new Date(now.getTime() + GRACE_DAYS * 86_400_000).toISOString(), byName: u.displayName, reason, ...(r.exportRequired ? { exportSha256: input.exportSha256 } : {}) };
+    return this.getMachine(id);
+  },
+  async cancelMachineDeletion(id) {
+    await delay();
+    needAdmin();
+    const m = machines.find((x) => x.id === id);
+    if (!m) throw notFound('machine');
+    delete m.deletion;
+    return this.getMachine(id);
+  },
+  async listDeletedMachines() {
+    await delay();
+    needAdmin();
+    return deletedMachines;
   },
   qrSvgUrl(id) {
     const m = machines.find((x) => x.id === id);

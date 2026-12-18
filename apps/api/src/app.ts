@@ -44,6 +44,12 @@ import { OnlineHub } from './online/hub.js';
 import { scannerFromEnv, type MalwareScanner } from './malwareScan.js';
 import { registerScope } from './scope.js';
 import { applyRetention } from './online/service.js';
+import { AlarmServer } from './alarmTree/server.js';
+import { Archiver } from './archiver/archiver.js';
+import { alarmTreeRoutes } from './routes/alarmTree.js';
+import { archiverRoutes } from './routes/archiver.js';
+import { machineLifecycleRoutes } from './routes/machineLifecycle.js';
+import { purgeDueMachines, registerRetiredGuard } from './machineLifecycle.js';
 
 export interface AppDeps {
   config: Config;
@@ -62,6 +68,10 @@ export interface AppDeps {
   assistant?: AssistantProvider;
   /** v0.15: the Console's usage and cost figures, when an Admin API key is set on the server (off by default). */
   aiConsole?: ConsoleSource;
+  /** v0.16: alarm tree evaluation (in memory, persisted on every state change). */
+  alarmServer: AlarmServer;
+  /** v0.16: archive policies, archived values and rollups. */
+  archiver: Archiver;
 }
 
 /** Routes reachable without a login. Everything else under /api needs a session. */
@@ -75,7 +85,8 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean;
   // the live config object (tests switch settings such as the mTLS requirement on a running app)
   app.decorate('technicianConfig', config);
   const versions = new VersionCache(db);
-  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files'), scanner), versions, changed: new ChangedSince(versions), alarmResults: new AlarmResults(db), hub: new OnlineHub(), fetchImpl: opts.fetchImpl, assistant: opts.assistant === null ? undefined : (opts.assistant ?? providerFromConfig(aiConfigFromEnv())), aiConsole: opts.aiConsole === null ? undefined : (opts.aiConsole ?? consoleFromEnv()) };
+  const hub = new OnlineHub();
+  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files'), scanner), versions, changed: new ChangedSince(versions), alarmResults: new AlarmResults(db), hub, fetchImpl: opts.fetchImpl, assistant: opts.assistant === null ? undefined : (opts.assistant ?? providerFromConfig(aiConfigFromEnv())), aiConsole: opts.aiConsole === null ? undefined : (opts.aiConsole ?? consoleFromEnv()), alarmServer: new AlarmServer(db, hub, versions), archiver: new Archiver(db) };
 
   await app.register(cookie);
   await app.register(multipart, {
@@ -94,6 +105,8 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean;
   });
 
   registerScope(app, db);
+  // v0.17: retired machines are read-only
+  registerRetiredGuard(app, db);
 
   app.addHook('onSend', async (req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
@@ -140,6 +153,9 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean;
   await app.register(automationRoutes(deps));
   await app.register(aiUsageRoutes(deps));
   await app.register(writeRoutes(deps));
+  await app.register(alarmTreeRoutes(deps));
+  await app.register(archiverRoutes(deps));
+  await app.register(machineLifecycleRoutes(deps));
 
   // R3 raw sample retention: on start and every hour.
   const retention = () => applyRetention(db).then((n) => n && app.log.info({ deleted: n }, 'sample retention')).catch(() => undefined);
@@ -147,6 +163,28 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean;
   retentionTimer.unref();
   app.addHook('onClose', async () => clearInterval(retentionTimer));
   void retention();
+
+  // v0.16: alarm tree sweep (every 2 s) and archive rollups / retention (on start and every hour)
+  app.decorate('technicianServices', { alarmServer: deps.alarmServer, archiver: deps.archiver });
+  deps.alarmServer.start();
+  deps.archiver.start((msg, n) => n && app.log.info({ rows: n }, msg));
+  app.addHook('onClose', async () => {
+    deps.alarmServer.stop();
+    deps.archiver.stop();
+  });
+
+  // v0.17: machines whose deletion grace period has run out are deleted for good (on start and every hour)
+  const purge = () =>
+    purgeDueMachines(db, deps.files, Date.now(), (id) => {
+      deps.alarmServer.invalidate(id);
+      deps.archiver.invalidate(id);
+    })
+      .then((ids) => ids.length && app.log.info({ machines: ids }, 'machine deletion'))
+      .catch((err) => app.log.error({ err }, 'machine deletion failed'));
+  const purgeTimer = setInterval(purge, 3600_000);
+  purgeTimer.unref();
+  app.addHook('onClose', async () => clearInterval(purgeTimer));
+  void purge();
 
   // Built web app with SPA fallback (deep links like /machines/:id/... and /m/:slug).
   if (config.webDist && fs.existsSync(path.join(config.webDist, 'index.html'))) {

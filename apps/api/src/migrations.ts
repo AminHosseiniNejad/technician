@@ -736,4 +736,125 @@ CREATE TABLE assistant_transcripts (
 );
 `,
   },
+  {
+    // v0.16: alarm service (configured alarm tree per machine, live state of each alarm point, alarm log) and the
+    // archiver (archive policy per value, raw archived values, hourly rollups). The alarm log keeps the path as text,
+    // so it survives deleting a node.
+    version: 21,
+    sql: `
+CREATE TABLE alarm_tree_nodes (
+  id UUID PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  parent_id UUID REFERENCES alarm_tree_nodes(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('area', 'point')),
+  name TEXT NOT NULL,
+  guidance TEXT,
+  sort INT NOT NULL DEFAULT 0,
+  key TEXT,
+  config JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX alarm_tree_nodes_machine ON alarm_tree_nodes (machine_id);
+CREATE TABLE alarm_states (
+  node_id UUID PRIMARY KEY REFERENCES alarm_tree_nodes(id) ON DELETE CASCADE,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  state JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE alarm_log (
+  id BIGSERIAL PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  node_id UUID,
+  path TEXT NOT NULL,
+  key TEXT,
+  kind TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  state TEXT,
+  severity TEXT,
+  status TEXT,
+  value JSONB,
+  user_name TEXT,
+  comment TEXT
+);
+CREATE INDEX alarm_log_machine_at ON alarm_log (machine_id, at DESC);
+CREATE TABLE archive_pvs (
+  id UUID PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  method TEXT NOT NULL CHECK (method IN ('monitor', 'scan')),
+  period_ms INT NOT NULL DEFAULT 10000,
+  deadband DOUBLE PRECISION NOT NULL DEFAULT 0,
+  raw_days INT NOT NULL DEFAULT 365,
+  rollup_days INT NOT NULL DEFAULT 3650,
+  paused BOOLEAN NOT NULL DEFAULT false,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_by_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (machine_id, key)
+);
+CREATE TABLE archive_samples (
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  t TIMESTAMPTZ NOT NULL,
+  value JSONB,
+  quality TEXT NOT NULL
+);
+CREATE INDEX archive_samples_machine_key_time ON archive_samples (machine_id, key, t);
+CREATE TABLE archive_rollups (
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  bucket TIMESTAMPTZ NOT NULL,
+  n INT NOT NULL,
+  mn DOUBLE PRECISION,
+  mx DOUBLE PRECISION,
+  mean DOUBLE PRECISION,
+  first JSONB,
+  last JSONB,
+  PRIMARY KEY (machine_id, key, bucket)
+);
+`,
+  },
+  {
+    // v0.17: retiring machines (read-only, hidden from the list) and deleting machines with protected records: the
+    // admin downloads an export (its SHA-256 is recorded), asks for the deletion, and after a grace period the machine
+    // and all its records are deleted for good. deleted_machines is the permanent record of what was deleted.
+    version: 22,
+    sql: `
+ALTER TABLE machines ADD COLUMN retired_at TIMESTAMPTZ;
+ALTER TABLE machines ADD COLUMN retired_by_name TEXT;
+ALTER TABLE machines ADD COLUMN retired_reason TEXT;
+ALTER TABLE machines ADD COLUMN deletion_requested_at TIMESTAMPTZ;
+ALTER TABLE machines ADD COLUMN deletion_due_at TIMESTAMPTZ;
+ALTER TABLE machines ADD COLUMN deletion_by_name TEXT;
+ALTER TABLE machines ADD COLUMN deletion_reason TEXT;
+ALTER TABLE machines ADD COLUMN deletion_export_sha256 TEXT;
+CREATE TABLE machine_exports (
+  id UUID PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  sha256 TEXT NOT NULL,
+  bytes BIGINT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  counts JSONB NOT NULL,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_by_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX machine_exports_machine ON machine_exports (machine_id, created_at DESC);
+CREATE TABLE deleted_machines (
+  machine_id UUID PRIMARY KEY,
+  name TEXT NOT NULL,
+  site TEXT,
+  line TEXT,
+  serial TEXT,
+  requested_at TIMESTAMPTZ,
+  requested_by_name TEXT NOT NULL,
+  reason TEXT,
+  export_sha256 TEXT,
+  deleted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  counts JSONB NOT NULL
+);
+`,
+  },
 ];

@@ -4,6 +4,8 @@
  * the in-memory implementation in before the first render.
  */
 import type {
+  DeletedMachine,
+  MachineDeletionInput,
   AiCreditInput,
   AiUsageReport,
   AiDocumentDraft,
@@ -115,7 +117,38 @@ import type {
   HmiDeviceSummary,
   HmiScreenView,
   HmiUsage,
+  AlarmAckInput,
+  AlarmEnableInput,
+  AlarmImportInput,
+  AlarmImportResult,
+  AlarmLogEntry,
+  AlarmNodeInput,
+  AlarmTree,
+  AlarmTreeNode,
+  ArchiveAddResult,
+  ArchiveOverview,
+  ArchivePolicyInput,
+  ArchivePv,
+  ArchivePvInput,
+  ArchiveSeries,
 } from '@technician/api-contract';
+
+/** v0.16 alarm log query. kind: comma-separated AlarmLogKind values. */
+export interface AlarmLogQuery {
+  from?: string;
+  to?: string;
+  nodeId?: string;
+  kind?: string;
+  limit?: number;
+}
+
+/** v0.16 archive retrieval. process: raw | mean_<s> | ... | optimized_<n> (default optimized_1000). */
+export interface ArchiveQuery {
+  keys: string[];
+  from: string;
+  to: string;
+  process?: string;
+}
 
 /**
  * The part of EventSource the live views use. The HTTP client returns a real EventSource
@@ -250,12 +283,21 @@ export interface Api {
   me(): Promise<User | null>;
   logout(): Promise<void>;
 
-  listMachines(q?: string): Promise<Machine[]>;
+  /** retired: v0.17, retired machines are left out unless 'include' or 'only'. */
+  listMachines(q?: string, retired?: 'include' | 'only'): Promise<Machine[]>;
   getMachine(machineId: string): Promise<Machine>;
   createMachine(input: MachineInput): Promise<Machine>;
   /** Admin: what removing the machine deletes, and what prevents it. */
   getMachineRemoval(machineId: string): Promise<MachineRemoval>;
   deleteMachine(machineId: string): Promise<void>;
+  // v0.17 retiring and deleting machines (admin)
+  retireMachine(machineId: string, reason?: string): Promise<Machine>;
+  reinstateMachine(machineId: string): Promise<Machine>;
+  /** Downloads the machine export (saved by the browser) and returns its SHA-256, checked against the server's. */
+  downloadMachineExport(machineId: string): Promise<{ sha256: string; fileName: string; bytes: number }>;
+  requestMachineDeletion(machineId: string, input: MachineDeletionInput): Promise<Machine>;
+  cancelMachineDeletion(machineId: string): Promise<Machine>;
+  listDeletedMachines(): Promise<DeletedMachine[]>;
 
   // v0.12 writing values (exclusive: write right, password + passkey per action, four eyes)
   listPasskeys(): Promise<Passkey[]>;
@@ -492,6 +534,27 @@ export interface Api {
   hmiScreen(versionId: string, device: string, screen: string): Promise<HmiScreenView>;
   /** Where a PLC operand (XrefKey) appears on the HMI. */
   hmiUsage(versionId: string, key: string): Promise<HmiUsage[]>;
+
+  // v0.16 alarm tree and tables. Acknowledging and shelving change Technician's alarm state only, never the PLC.
+  alarmTree(machineId: string): Promise<AlarmTree>;
+  createAlarmNode(machineId: string, input: AlarmNodeInput): Promise<AlarmTreeNode>;
+  updateAlarmNode(machineId: string, nodeId: string, input: AlarmNodeInput): Promise<AlarmTreeNode>;
+  deleteAlarmNode(machineId: string, nodeId: string): Promise<void>;
+  importAlarms(machineId: string, input: AlarmImportInput): Promise<AlarmImportResult>;
+  ackAlarms(machineId: string, input: AlarmAckInput): Promise<AlarmTree>;
+  unackAlarms(machineId: string, input: AlarmAckInput): Promise<AlarmTree>;
+  enableAlarms(machineId: string, input: AlarmEnableInput): Promise<AlarmTree>;
+  alarmLog(machineId: string, q?: AlarmLogQuery): Promise<AlarmLogEntry[]>;
+  alarmLogCsvUrl(machineId: string, q?: AlarmLogQuery): string;
+
+  // v0.16 archiver
+  archiveOverview(machineId: string): Promise<ArchiveOverview>;
+  addArchivePvs(machineId: string, input: ArchivePvInput): Promise<ArchiveAddResult>;
+  updateArchivePv(machineId: string, pvId: string, input: ArchivePolicyInput): Promise<ArchivePv>;
+  setArchivePvPaused(machineId: string, pvId: string, paused: boolean): Promise<ArchivePv>;
+  deleteArchivePv(machineId: string, pvId: string, deleteData: boolean): Promise<void>;
+  archiveData(machineId: string, q: ArchiveQuery): Promise<ArchiveSeries[]>;
+  archiveCsvUrl(machineId: string, q: ArchiveQuery): string;
 }
 
 export type { GatewayStatus };
@@ -510,6 +573,24 @@ export function notifyUnauthorized(): void {
 // ---------------------------------------------------------------- HTTP implementation
 
 const BASE = '/api';
+
+/** Lower-case hex SHA-256 (the machine export's checksum). */
+export async function sha256Hex(data: ArrayBuffer | Uint8Array): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', data as BufferSource);
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Hand a blob to the browser as a download. */
+export function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 const enc = encodeURIComponent;
 
 async function toError(res: Response): Promise<ApiRequestError> {
@@ -588,11 +669,41 @@ export const httpApi: Api = {
   },
   logout: () => request<void>('POST', '/auth/logout', undefined, { auth401: false }),
 
-  listMachines: (q) => request('GET', `/machines${q ? `?q=${enc(q)}` : ''}`),
+  listMachines: (q, retired) => {
+    const p = new URLSearchParams();
+    if (q) p.set('q', q);
+    if (retired) p.set('retired', retired);
+    const s = p.toString();
+    return request('GET', `/machines${s ? `?${s}` : ''}`);
+  },
   getMachine: (id) => request('GET', `/machines/${enc(id)}`),
   createMachine: (input) => request('POST', '/machines', input),
   getMachineRemoval: (id) => request('GET', `/machines/${enc(id)}/removal`),
   deleteMachine: (id) => request('DELETE', `/machines/${enc(id)}`),
+  retireMachine: (id, reason) => request('POST', `/machines/${enc(id)}/retire`, { reason }),
+  reinstateMachine: (id) => request('POST', `/machines/${enc(id)}/reinstate`),
+  downloadMachineExport: async (id) => {
+    let res: Response;
+    try {
+      res = await fetch(`${BASE}/machines/${enc(id)}/export.zip`, { credentials: 'same-origin', headers: { Accept: 'application/zip' } });
+    } catch {
+      throw new ApiRequestError(0, 'network', 'Network error');
+    }
+    if (!res.ok) {
+      if (res.status === 401) notifyUnauthorized();
+      throw await toError(res);
+    }
+    const blob = await res.blob();
+    const sha256 = await sha256Hex(await blob.arrayBuffer());
+    const server = res.headers.get('X-Technician-Export-Sha256');
+    if (server && server !== sha256) throw new ApiRequestError(0, 'export-corrupt', 'The downloaded export does not match the server’s checksum; download it again');
+    const fileName = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? `machine-${id}.zip`;
+    saveBlob(blob, fileName);
+    return { sha256, fileName, bytes: blob.size };
+  },
+  requestMachineDeletion: (id, input) => request('POST', `/machines/${enc(id)}/deletion`, input),
+  cancelMachineDeletion: (id) => request('DELETE', `/machines/${enc(id)}/deletion`),
+  listDeletedMachines: () => request('GET', '/deleted-machines'),
 
   listPasskeys: () => request('GET', '/auth/passkeys'),
   passkeyOptions: () => request('POST', '/auth/passkeys/options'),
@@ -853,7 +964,32 @@ export const httpApi: Api = {
   hmiDevices: (vid) => request('GET', `${v(vid)}/hmi`),
   hmiScreen: (vid, device, screen) => request('GET', `${v(vid)}/hmi/${enc(device)}/screens/${enc(screen)}`),
   hmiUsage: (vid, key) => request('GET', `${v(vid)}/hmi/usage?key=${enc(key)}`),
+
+  alarmTree: (mid) => request('GET', `/machines/${enc(mid)}/alarm-tree`),
+  createAlarmNode: (mid, input) => request('POST', `/machines/${enc(mid)}/alarm-tree/nodes`, input),
+  updateAlarmNode: (mid, id, input) => request('PUT', `/machines/${enc(mid)}/alarm-tree/nodes/${enc(id)}`, input),
+  deleteAlarmNode: (mid, id) => request('DELETE', `/machines/${enc(mid)}/alarm-tree/nodes/${enc(id)}`),
+  importAlarms: (mid, input) => request('POST', `/machines/${enc(mid)}/alarm-tree/import`, input),
+  ackAlarms: (mid, input) => request('POST', `/machines/${enc(mid)}/alarm-tree/ack`, input),
+  unackAlarms: (mid, input) => request('POST', `/machines/${enc(mid)}/alarm-tree/unack`, input),
+  enableAlarms: (mid, input) => request('POST', `/machines/${enc(mid)}/alarm-tree/enable`, input),
+  alarmLog: (mid, q = {}) => request('GET', `/machines/${enc(mid)}/alarm-tree/log${queryString(q)}`),
+  alarmLogCsvUrl: (mid, q = {}) => `${BASE}/machines/${enc(mid)}/alarm-tree/log.csv${queryString({ ...q, limit: undefined })}`,
+
+  archiveOverview: (mid) => request('GET', `/machines/${enc(mid)}/archive/pvs`),
+  addArchivePvs: (mid, input) => request('POST', `/machines/${enc(mid)}/archive/pvs`, input),
+  updateArchivePv: (mid, id, input) => request('PUT', `/machines/${enc(mid)}/archive/pvs/${enc(id)}`, input),
+  setArchivePvPaused: (mid, id, paused) => request('POST', `/machines/${enc(mid)}/archive/pvs/${enc(id)}/${paused ? 'pause' : 'resume'}`),
+  deleteArchivePv: (mid, id, deleteData) => request('DELETE', `/machines/${enc(mid)}/archive/pvs/${enc(id)}${deleteData ? '?deleteData=1' : ''}`),
+  archiveData: (mid, q) => request('GET', `/machines/${enc(mid)}/archive/data${archiveQueryString(q)}`),
+  archiveCsvUrl: (mid, q) => `${BASE}/machines/${enc(mid)}/archive/data.csv${archiveQueryString(q)}`,
 };
+
+/** `?keys=a,b&from=..&to=..&process=..` (keys comma-separated, each encoded). */
+export function archiveQueryString(q: ArchiveQuery): string {
+  const rest = queryString({ from: q.from, to: q.to, process: q.process });
+  return `?keys=${q.keys.map(enc).join(',')}${rest ? `&${rest.slice(1)}` : ''}`;
+}
 
 /** `?keys=a,b&from=..&to=..&maxPoints=..` (keys comma-separated, each encoded). */
 export function sampleQueryString(q: SampleQuery): string {

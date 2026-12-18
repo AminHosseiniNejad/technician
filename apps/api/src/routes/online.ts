@@ -71,9 +71,9 @@ function parseTime(v: string | undefined, name: string, def: number): number {
  * PLC value. The gateway is the only party talking OPC UA; it pushes to POST /api/gateway/sync.
  */
 export const onlineRoutes =
-  ({ db, versions, hub, alarmResults, config }: AppDeps): FastifyPluginAsync =>
+  ({ db, versions, hub, alarmResults, config, alarmServer, archiver }: AppDeps): FastifyPluginAsync =>
   async (app) => {
-    const deps: SyncDeps = { db, versions, hub, alarmResults };
+    const deps: SyncDeps = { db, versions, hub, alarmResults, alarmServer, archiver };
     /** Open SSE streams, ended before the server closes (they would keep close() waiting). */
     const streams = new Set<() => void>();
     app.addHook('preClose', async () => {

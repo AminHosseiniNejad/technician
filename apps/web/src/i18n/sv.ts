@@ -7,8 +7,12 @@ import { ai10Sv } from './ai10.sv';
 import { docAiSv } from './docai.sv';
 import { writeSv } from './write.sv';
 import { usageSv } from './usage.sv';
+import { alarmArchiveSv } from './alarmArchive.sv';
+import { machineLifecycleSv } from './machineLifecycle.sv';
 
 export const sv = {
+  ...machineLifecycleSv,
+  ...alarmArchiveSv,
   ...r2sv,
   ...r3sv,
   ...syncSv,

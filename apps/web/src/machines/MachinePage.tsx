@@ -7,7 +7,7 @@ import { ErrorBox, Icon, Loading } from '../util/Status';
 import { ProgramStatusBanner } from '../sync/ProgramStatusBanner';
 import { useAssistantStatus } from '../assistant/AssistantPage';
 import { useUser } from '../auth/AuthContext';
-import { RemoveMachineDialog } from './RemoveMachineDialog';
+import { RemoveMachineDialog, RetiredBanner } from './RemoveMachineDialog';
 
 type TabId = 'blocks' | 'hmi' | 'logbook' | 'alarms' | 'online' | 'history' | 'documents' | 'annex' | 'hardware' | 'io' | 'compliance' | 'assistant';
 const TABS: { id: TabId; label: MessageKey; needsVersion: boolean }[] = [
@@ -115,12 +115,13 @@ export function MachinePage() {
           )}
           {user?.role === 'admin' && (
             <button type="button" className="btn" onClick={() => setRemoving(true)}>
-              <Icon name="cross" /> {t('machine.remove')}
+              <Icon name="cross" /> {t('mlife.button')}
             </button>
           )}
         </div>
       </header>
       {removing && <RemoveMachineDialog machine={m} onClose={() => setRemoving(false)} />}
+      <RetiredBanner machine={m} admin={user?.role === 'admin'} />
       <ProgramStatusBanner machineId={machineId} />
       <div className="tabs" role="tablist" aria-label={t('machine.tabs')} ref={tabsRef} onKeyDown={onTabKey}>
         {TABS.filter(

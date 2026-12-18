@@ -48,6 +48,8 @@ export interface Config {
   /** WebAuthn relying party: the host name users see (rpID) and the page origin(s) passkeys are used from. */
   webauthnRpId: string;
   webauthnOrigins: string[];
+  /** v0.17: days between a machine deletion request and the deletion for good (TECHNICIAN_DELETION_GRACE_DAYS, 1..365, default 30). */
+  deletionGraceDays?: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -74,6 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustedProxies: list(env.TECHNICIAN_TRUSTED_PROXIES ?? ''),
     webauthnRpId: env.TECHNICIAN_WEBAUTHN_RP_ID ?? new URL(publicBaseUrl).hostname,
     webauthnOrigins: list(env.TECHNICIAN_WEBAUTHN_ORIGINS ?? publicBaseUrl).map((o) => o.replace(/\/$/, '')),
+    deletionGraceDays: Math.min(365, Math.max(1, Math.round(Number(env.TECHNICIAN_DELETION_GRACE_DAYS ?? 30)) || 30)),
   };
 }
 

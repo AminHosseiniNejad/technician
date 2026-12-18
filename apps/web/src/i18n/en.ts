@@ -7,8 +7,12 @@ import { ai10En } from './ai10.en';
 import { docAiEn } from './docai.en';
 import { writeEn } from './write.en';
 import { usageEn } from './usage.en';
+import { alarmArchiveEn } from './alarmArchive.en';
+import { machineLifecycleEn } from './machineLifecycle.en';
 
 export const en: Messages = {
+  ...machineLifecycleEn,
+  ...alarmArchiveEn,
   ...r2en,
   ...r3en,
   ...syncEn,

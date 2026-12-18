@@ -31,7 +31,12 @@ export const newSlug = () => randomBytes(8).toString('base64url').replace(/[-_]/
 export const machineRoutes =
   ({ db, config }: AppDeps): FastifyPluginAsync =>
   async (app) => {
-    app.get<{ Querystring: { q?: string } }>('/api/machines', async (req) => listMachines(db, req.query.q?.trim() || undefined));
+    // v0.17: retired machines are left out unless ?retired=include (all) or ?retired=only
+    app.get<{ Querystring: { q?: string; retired?: string } }>('/api/machines', async (req) => {
+      const all = await listMachines(db, req.query.q?.trim() || undefined);
+      const r = req.query.retired;
+      return r === 'include' ? all : r === 'only' ? all.filter((m) => m.retired) : all.filter((m) => !m.retired);
+    });
 
     app.post<{ Body: MachineInput }>('/api/machines', async (req, reply) => {
       const user = requireAdmin(req);
@@ -94,8 +99,13 @@ export const machineRoutes =
       );
       const n = (k: string) => Number(rows[0]?.[k] ?? 0);
       const blockers = { logbookEntries: n('logbook'), maintenanceAnnexes: n('annexes'), writeRequests: n('writes') };
+      const canRemove = blockers.logbookEntries === 0 && blockers.maintenanceAnnexes === 0 && blockers.writeRequests === 0;
+      const m = await getMachine(db, machineId);
       return {
-        canRemove: blockers.logbookEntries === 0 && blockers.maintenanceAnnexes === 0 && blockers.writeRequests === 0,
+        canRemove,
+        exportRequired: !canRemove,
+        graceDays: config.deletionGraceDays ?? 30,
+        ...(m.deletion ? { pending: m.deletion } : {}),
         blockers,
         deletes: {
           versions: n('versions'),
@@ -126,8 +136,14 @@ export const machineRoutes =
       if (r.blockers.maintenanceAnnexes) throw new HttpError(409, 'conflict', 'This machine has maintenance annexes and cannot be deleted');
       // the record of values written to the machine is kept like the logbook
       if (r.blockers.writeRequests) throw new HttpError(409, 'conflict', 'This machine has a record of written values and cannot be deleted');
+      // (v0.17: such machines are deleted through POST /api/machines/:id/deletion: export first, then a grace period)
       await db.transaction(async (tx) => {
         await tx.query('DELETE FROM machines WHERE id = $1', [m.id]);
+        await tx.query(
+          `INSERT INTO deleted_machines (machine_id, name, site, line, serial, requested_at, requested_by_name, counts)
+           VALUES ($1,$2,$3,$4,$5,now(),$6,$7::jsonb) ON CONFLICT (machine_id) DO NOTHING`,
+          [m.id, m.name, m.site ?? null, m.line ?? null, m.serial ?? null, user.displayName, JSON.stringify({ ...r.deletes, onlineConnection: r.deletes.onlineConnection ? 1 : 0 })],
+        );
         await audit(tx, user, 'machine.delete', 'machine', m.id, `Deleted machine "${m.name}"`, { name: m.name, serial: m.serial ?? null, deleted: r.deletes });
       });
       return reply.status(204).send();

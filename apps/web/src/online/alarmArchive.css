@@ -1,0 +1,217 @@
+/* v0.16 alarm tree, alarm tables and archive. Severity is always shown as text too, never by colour alone. */
+
+.alarm-badge {
+  font-family: var(--font);
+}
+.alarm-badge-small {
+  font-size: 0.72rem;
+  padding: 0 0.35rem;
+}
+.alarm-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.alarm-minor {
+  background: var(--write-line);
+  color: #1d1300;
+  border-color: var(--write-line);
+}
+.alarm-major {
+  background: var(--danger);
+  color: #fff;
+  border-color: var(--danger);
+}
+.alarm-invalid {
+  background: #6d28d9;
+  color: #fff;
+  border-color: #6d28d9;
+}
+.alarm-undefined {
+  background: #5b5f66;
+  color: #fff;
+  border-color: #5b5f66;
+}
+/* acknowledged: outlined in the severity colour, no fill */
+.alarm-acked.alarm-minor {
+  background: var(--write-bg);
+  color: var(--write);
+}
+.alarm-acked.alarm-major {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.alarm-acked.alarm-invalid {
+  background: #f1eafd;
+  color: #5b21b6;
+}
+.alarm-acked.alarm-undefined {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.alarm-ack-mark {
+  font-weight: 500;
+}
+
+.alarm-summary {
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.4rem 0;
+}
+.alarm-offline {
+  color: var(--write);
+}
+
+.alarm-tree-layout {
+  display: grid;
+  grid-template-columns: minmax(18rem, 1fr) minmax(18rem, 1.2fr);
+  gap: 1rem;
+  margin-top: 0.75rem;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .alarm-tree-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.alarm-tree-tools {
+  margin-bottom: 0.5rem;
+}
+.alarm-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 65vh;
+  overflow: auto;
+}
+.alarm-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 6px;
+}
+.alarm-tree-item.is-active {
+  background: var(--accent-soft);
+}
+.alarm-tree-item.is-disabled .alarm-tree-label > span:not(.badge) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.alarm-twisty {
+  width: 1.4rem;
+  min-width: 1.4rem;
+  text-align: center;
+}
+.alarm-tree-label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.25rem;
+  padding: 0.15rem 0.3rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.alarm-area-name {
+  font-weight: 600;
+}
+
+.alarm-node-detail h3 {
+  align-items: center;
+  gap: 0.5rem;
+}
+.alarm-guidance {
+  margin: 0.5rem 0;
+}
+.alarm-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 0.9rem;
+  margin: 0.6rem 0;
+}
+.alarm-dl dt {
+  color: var(--muted);
+}
+.alarm-dl dd {
+  margin: 0;
+}
+.alarm-actions {
+  margin-top: 0.5rem;
+  align-items: center;
+}
+
+.alarm-table-section,
+.alarm-log {
+  margin-top: 0.75rem;
+}
+.alarm-table td,
+.archive-table td {
+  vertical-align: top;
+}
+.alarm-table .nowrap {
+  white-space: nowrap;
+}
+.aa-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.aa-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 4vh 1rem;
+  background: rgba(10, 14, 20, 0.45);
+  overflow: auto;
+}
+.aa-dialog {
+  width: min(40rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.alarm-limits input {
+  width: 7rem;
+}
+
+.archive-view .trend-def-list li {
+  align-items: center;
+}
+.archive-state {
+  font-weight: 600;
+}
+.archive-archiving {
+  color: var(--ok);
+}
+.archive-paused {
+  color: var(--muted);
+}
+.archive-not-connected,
+.archive-not-monitored,
+.archive-never-connected {
+  color: var(--write);
+}
+.archive-not-in-plc {
+  color: var(--danger);
+}
+.archive-chips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+}

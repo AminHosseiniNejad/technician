@@ -4,6 +4,45 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 
 ## Unreleased
 
+- v0.17 **Retiring machines** (admin, Retire or delete on the machine page): the machine is hidden from the machine
+  list ("Show retired machines" brings it back), becomes read-only (every change to it or its records is refused with
+  409 `retired`; reading, asking the assistant and cancelling pending writes still work), and its online connection
+  and automations are switched off. Records stay. Reinstating is one click; the connection is switched on again by hand.
+- v0.17 **Deleting machines with logbook entries, maintenance annexes or written values** (admin): the admin downloads
+  the machine export first (`GET /api/machines/:id/export.zip`: machine, versions, documents, logbook with every
+  revision, photos and a readable logbook.html, annexes with signatures, written values, loop checks, alarm log, audit
+  events, and manifest.json with the SHA-256 of every file). The browser checks the zip's SHA-256 against the server's
+  and sends it with the request, with the typed machine name and a reason. The export must be the admin's own, under
+  24 hours old, with no record changed since. The machine is retired at once and deleted for good after the grace
+  period (`TECHNICIAN_DELETION_GRACE_DAYS`, default 30), checked hourly; until then the deletion can be cancelled.
+  Stored files no other record uses are removed. Every deletion leaves a permanent record (who, when, why, counts,
+  export SHA-256) under Deleted machines and in the audit log. Machines without such records are still deleted at once.
+- v0.17 Migration 22: retirement and deletion columns on `machines`, `machine_exports`, `deleted_machines`.
+- v0.16 **Alarm tree and alarm tables** (Online → Alarm tree): a configured tree per machine of areas (any depth) and
+  alarm points on PLC tags or DB members, either a bit (alarm on 1 or 0, minor or major) or analog limits (HIHI/LOLO
+  major, HI/LO minor, hysteresis). The API evaluates every point on each gateway sync (every sample in order, so a
+  pulse inside one sync still raises) and in a 2 s sweep (delays, shelving that ran out, lost gateway, item budget).
+  States OK < MINOR_ACK < MAJOR_ACK < INVALID_ACK < UNDEFINED_ACK < MINOR < MAJOR < INVALID < UNDEFINED; areas show
+  the worst state below them. Per point: latching or not, delay, guidance text. Bad quality is INVALID, no value / no
+  connection / node not in the PLC / left out by the item budget is UNDEFINED; neither latches. Tables of active and
+  of acknowledged alarms (bulk acknowledge), an alarm log with CSV (`alarm_log`, kept when nodes are removed),
+  "Import alarms from the program" (Program_Alarm / HMI alarms with a trigger bit). Acknowledge and shelve (up to
+  7 days) for technicians and admins, disable without end time and configuration for admins; everything audit-logged.
+  Read-only towards the PLC: acknowledging here never acknowledges in the PLC or on the HMI. Alarm point values are
+  always monitored by the gateway, right after the checksum and write values.
+- v0.16 **Archiver** (Online → Archive): long-term recording per value with its own policy, independent of trends:
+  `monitor` (each change, numbers beyond a deadband) or `scan` (one value per period), raw retention 1..3650 days and
+  hourly rollups (count, min, max, mean, first, last) kept 0..3650 days; quality changes always stored. Hourly job
+  rolls up and applies both retentions. Status per value (archiving, paused, not connected, not monitored, not in the
+  PLC, no value yet), stored counts and approximate size, the item budget used by alarm points and archived values.
+  Retrieval `GET /api/machines/:id/archive/data` with post-processing `raw`, `mean_<s>`, `min_<s>`, `max_<s>`,
+  `first_<s>`, `last_<s>`, `count_<s>`, `optimized_<n>` (default), the value in force at the window start, and
+  rollups where raw values have expired; CSV. Data browser with ranges up to one year on the trend chart. Archived
+  values are monitored after alarm points and before open views, trends and alarm cones.
+- Migration 21 (`alarm_tree_nodes`, `alarm_states`, `alarm_log`, `archive_pvs`, `archive_samples`, `archive_rollups`).
+  Contract: `packages/api-contract/src/alarmTree.ts`, `archiver.ts`. Demo mode has a small tree and three archived
+  values on the conveyor.
+
 - v0.15 **Tokens, cost and credit**: every AI call is recorded (`ai_usage`, migration 20) with the token counts the
   API reported and its cost at list price; each answer, conversation and AI document draft shows
   `↑ in (from cache) · ↓ out · $`. Admin tab **Usage and credit**: totals by feature, model, user and day; the credit

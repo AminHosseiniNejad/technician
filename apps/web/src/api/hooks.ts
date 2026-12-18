@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api, type EventQuery, type LogbookQuery, type OccurrenceQuery, type SampleQuery } from './client';
+import { api, type AlarmLogQuery, type ArchiveQuery, type EventQuery, type LogbookQuery, type OccurrenceQuery, type SampleQuery } from './client';
 
 /** Query keys and hooks, one per GET route. */
 export const qk = {
@@ -60,6 +60,10 @@ export const qk = {
   samples: (mid: string, q: SampleQuery) => ['online', mid, 'samples', q] as const,
   plcEvents: (mid: string, q: EventQuery) => ['online', mid, 'events', q] as const,
   deviceTree: (mid: string) => ['online', mid, 'devices'] as const,
+  alarmTree: (mid: string) => ['online', mid, 'alarm-tree'] as const,
+  alarmLog: (mid: string, q: AlarmLogQuery) => ['online', mid, 'alarm-log', q] as const,
+  archive: (mid: string) => ['online', mid, 'archive'] as const,
+  archiveData: (mid: string, q: ArchiveQuery) => ['online', mid, 'archive', 'data', q] as const,
   tags: (vid: string) => ['tags', vid] as const,
   alarmCards: (vid: string) => ['alarmCards', vid] as const,
   /** Under the logbook prefix: a synced logbook save can change it. */
@@ -77,7 +81,8 @@ export const qk = {
  */
 const FRESH_ON_RETURN = { refetchOnWindowFocus: 'always' as const };
 
-export const useMachines = (q: string) => useQuery({ queryKey: qk.machines(q), queryFn: () => api.listMachines(q || undefined), ...FRESH_ON_RETURN });
+export const useMachines = (q: string, retired?: 'include' | 'only') =>
+  useQuery({ queryKey: [...qk.machines(q), retired ?? 'active'], queryFn: () => api.listMachines(q || undefined, retired), ...FRESH_ON_RETURN });
 export const useMachine = (id: string) => useQuery({ queryKey: qk.machine(id), queryFn: () => api.getMachine(id), ...FRESH_ON_RETURN });
 export const useVersions = (mid: string) => useQuery({ queryKey: qk.versions(mid), queryFn: () => api.listVersions(mid), ...FRESH_ON_RETURN });
 export const useVersion = (vid: string, enabled = true) => useQuery({ queryKey: qk.version(vid), queryFn: () => api.getVersion(vid), enabled });
@@ -161,6 +166,20 @@ export const usePlcEvents = (mid: string, q: EventQuery, refetchMs?: number) =>
   useQuery({ queryKey: qk.plcEvents(mid, q), queryFn: () => api.plcEvents(mid, q), enabled: !!mid, refetchInterval: refetchMs, placeholderData: (prev) => prev });
 export const useDeviceTree = (mid: string) =>
   useQuery({ queryKey: qk.deviceTree(mid), queryFn: () => api.deviceTree(mid), enabled: !!mid, refetchInterval: 10_000 });
+// v0.16 alarm tree (polled: the API evaluates every 2 s) and archiver
+export const useAlarmTree = (mid: string, refetchMs = 2000) =>
+  useQuery({ queryKey: qk.alarmTree(mid), queryFn: () => api.alarmTree(mid), enabled: !!mid, refetchInterval: refetchMs, placeholderData: (prev) => prev });
+export const useAlarmLog = (mid: string, q: AlarmLogQuery, enabled = true) =>
+  useQuery({ queryKey: qk.alarmLog(mid, q), queryFn: () => api.alarmLog(mid, q), enabled: enabled && !!mid, refetchInterval: 10_000, placeholderData: (prev) => prev });
+export const useArchive = (mid: string) => useQuery({ queryKey: qk.archive(mid), queryFn: () => api.archiveOverview(mid), enabled: !!mid, refetchInterval: 15_000 });
+export const useArchiveData = (mid: string, q: ArchiveQuery, refetchMs?: number) =>
+  useQuery({
+    queryKey: qk.archiveData(mid, q),
+    queryFn: () => api.archiveData(mid, q),
+    enabled: !!mid && q.keys.length > 0,
+    refetchInterval: refetchMs,
+    placeholderData: (prev) => prev,
+  });
 export const useTags = (vid: string) => useQuery({ queryKey: qk.tags(vid), queryFn: () => api.listTags(vid), enabled: !!vid, staleTime: 5 * 60_000 });
 export const useAlarmCards = (vid: string, enabled = true) =>
   useQuery({ queryKey: qk.alarmCards(vid), queryFn: () => api.alarmCards(vid), enabled: enabled && !!vid, staleTime: 5 * 60_000 });

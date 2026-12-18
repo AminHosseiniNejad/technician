@@ -21,6 +21,8 @@ import { nodeMapFor } from './nodeMap.js';
 import { checksumKeysIn, trackChecksums } from '../programSync.js';
 import type { Latest, OnlineHub } from './hub.js';
 import { applyWriteResults, gatewayWrites, writeInterestKeys } from '../write/service.js';
+import type { AlarmServer } from '../alarmTree/server.js';
+import type { Archiver } from '../archiver/archiver.js';
 
 /** A gateway not heard from for this long is shown as "waiting-for-gateway". */
 export const STALE_MS = 15_000;
@@ -245,6 +247,10 @@ export interface SyncDeps {
   versions: VersionCache;
   hub: OnlineHub;
   alarmResults: AlarmResults;
+  /** v0.16 alarm service (alarm tree): evaluates its points on every sync; its keys are always monitored. */
+  alarmServer?: AlarmServer;
+  /** v0.16 archiver: stores archived values from every sync; its keys are always monitored. */
+  archiver?: Archiver;
 }
 
 const ISO_OK = (s: unknown): s is string => typeof s === 'string' && s.length < 64 && Number.isFinite(Date.parse(s));
@@ -376,6 +382,22 @@ export async function handleSync(deps: SyncDeps, row: ConfigRow, body: GatewaySy
     // Never lose the sync (and its ack) over the drift check; the next sync tries again.
     process.emitWarning(`drift check failed for machine ${row.machine_id}: ${(err as Error).message}`);
   }
+  // v0.16: archive the values with an archive policy, then evaluate the alarm tree (both after the samples are
+  // stored and acknowledged; a failure here never loses the sync)
+  if (deps.archiver && samples.length) {
+    try {
+      await deps.archiver.ingest(row.machine_id, samples);
+    } catch (err) {
+      process.emitWarning(`archiver failed for machine ${row.machine_id}: ${(err as Error).message}`);
+    }
+  }
+  if (deps.alarmServer) {
+    try {
+      await deps.alarmServer.onSamples(row.machine_id, samples);
+    } catch (err) {
+      process.emitWarning(`alarm service failed for machine ${row.machine_id}: ${(err as Error).message}`);
+    }
+  }
   // v0.12: what the gateway's writer did since the last sync
   try {
     await applyWriteResults(deps.db, row.machine_id, (body as { writeResults?: unknown }).writeResults);
@@ -449,7 +471,9 @@ export async function buildInstructions(deps: SyncDeps, row: ConfigRow): Promise
   // v0.6: the program checksum nodes are always monitored, ahead of everything else; v0.12: then the write enable
   // bit and the allow-listed values, so their current value is known when someone asks to write.
   const writeKeys = await writeInterestKeys(deps.db, row.machine_id);
-  for (const key of [...checksumKeysIn(ctx.map), ...writeKeys, ...(await interestKeys(deps, row.machine_id, ctx.version))]) {
+  // v0.16: then alarm points and archived values (always monitored), then open views, trends and alarm cones
+  const serviceKeys = [...((await deps.alarmServer?.pointKeys(row.machine_id)) ?? []), ...((await deps.archiver?.archivedKeys(row.machine_id)) ?? [])];
+  for (const key of [...checksumKeysIn(ctx.map), ...writeKeys, ...serviceKeys, ...(await interestKeys(deps, row.machine_id, ctx.version))]) {
     const m = ctx.map.get(key);
     if (!m || seen.has(m.nodeId)) continue;
     seen.add(m.nodeId);

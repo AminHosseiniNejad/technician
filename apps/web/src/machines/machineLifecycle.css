@@ -1,0 +1,98 @@
+/* v0.17 retiring and deleting machines */
+.mlife-choice {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+.mlife-choice legend {
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+.mlife-option {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.mlife-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.mlife-option > span {
+  display: grid;
+  gap: 0.2rem;
+}
+.mlife-option input {
+  margin-top: 0.2rem;
+}
+.mlife-indent {
+  margin-left: 1.9rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.mlife-indent h3 {
+  font-size: 1rem;
+  margin: 0.4rem 0 0;
+}
+.mlife-indent > .btn {
+  justify-self: start;
+}
+.mlife-exported {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ok);
+  background: var(--ok-bg);
+  border-radius: var(--radius);
+}
+.mlife-exported p {
+  margin: 0 0 0.25rem;
+}
+.mlife-sha {
+  overflow-wrap: anywhere;
+}
+.mlife-check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  font-weight: 600;
+}
+.mlife-step {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.mlife-step:disabled {
+  opacity: 0.55;
+}
+.mlife-banner {
+  margin: 0 0 1rem;
+  align-items: center;
+}
+.mlife-banner p {
+  margin: 0;
+  flex: 1 1 20rem;
+}
+.mlife-badge {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.machine-card.is-retired {
+  opacity: 0.75;
+}
+.mlife-deleted table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.mlife-deleted th,
+.mlife-deleted td {
+  text-align: left;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}

@@ -427,15 +427,20 @@ export const toPhoto = (p: PhotoRow): EntryPhoto => ({
 });
 
 /** Every entry with all revisions, photos and acknowledgements (export). */
-export async function exportLogbook(db: Db) {
+/** All logbook entries with revisions, photos and acknowledgements; v0.17: of one machine only when machineId is given. */
+export async function exportLogbook(db: Db, machineId?: string) {
+  const one = machineId ? [machineId] : [];
   const entries = await db.query<{ id: string; machine_id: string; head_revision: number; created_at: unknown; creator_name: string }>(
     `SELECT e.id, e.machine_id, e.head_revision, e.created_at, coalesce(u.display_name, e.created_by_label, '-') AS creator_name
-     FROM logbook_entries e LEFT JOIN users u ON u.id = e.created_by ORDER BY e.created_at, e.id`,
+     FROM logbook_entries e LEFT JOIN users u ON u.id = e.created_by ${machineId ? 'WHERE e.machine_id = $1' : ''} ORDER BY e.created_at, e.id`,
+    one,
   );
-  const revisions = await db.query<RevisionRow>(`${REVISION_SELECT} ORDER BY r.entry_id, r.revision`);
-  const photos = await db.query<PhotoRow>('SELECT * FROM logbook_photos ORDER BY created_at, id');
+  const ofMachine = (alias: string) => (machineId ? ` WHERE ${alias}.entry_id IN (SELECT id FROM logbook_entries WHERE machine_id = $1)` : '');
+  const revisions = await db.query<RevisionRow>(`${REVISION_SELECT}${ofMachine('r')} ORDER BY r.entry_id, r.revision`, one);
+  const photos = await db.query<PhotoRow>(`SELECT * FROM logbook_photos p${ofMachine('p')} ORDER BY created_at, id`, one);
   const acks = await db.query<{ entry_id: string; user_name: string; at: unknown }>(
-    `SELECT a.entry_id, coalesce(u.display_name, '-') AS user_name, a.at FROM handover_acks a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.at`,
+    `SELECT a.entry_id, coalesce(u.display_name, '-') AS user_name, a.at FROM handover_acks a LEFT JOIN users u ON u.id = a.user_id${ofMachine('a')} ORDER BY a.at`,
+    one,
   );
   return {
     photos: photos.rows,

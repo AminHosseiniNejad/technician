@@ -33,6 +33,12 @@ export class FileStore {
     return fs.readFile(this.pathFor(sha256));
   }
 
+  /** v0.17: delete a stored file (callers check first that no record refers to it any more). Missing files are fine. */
+  async remove(sha256: string): Promise<void> {
+    if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('bad hash');
+    await fs.rm(this.pathFor(sha256), { force: true });
+  }
+
   private pathFor(sha256: string): string {
     return path.join(this.root, sha256.slice(0, 2), sha256);
   }

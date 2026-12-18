@@ -72,6 +72,66 @@ export interface Machine {
   /** Latest program version, if any. */
   latestVersion?: VersionSummary;
   documentCount: number;
+  /** v0.17: retired (decommissioned): hidden from the machine list by default, read-only, online connection off. */
+  retired?: MachineRetirement;
+  /** v0.17: deletion requested; the machine is retired and is deleted for good at dueAt unless cancelled. */
+  deletion?: MachineDeletion;
+}
+
+export interface MachineRetirement {
+  at: string;
+  byName: string;
+  reason?: string;
+}
+
+export interface MachineDeletion {
+  requestedAt: string;
+  dueAt: string;
+  byName: string;
+  reason: string;
+  /** SHA-256 of the export the admin downloaded before asking (machines with logbook entries, annexes or written values). */
+  exportSha256?: string;
+}
+
+/**
+ * v0.17 retiring and deleting machines (admin):
+ * GET    /api/machines?retired=include|only        default: retired machines are left out
+ * POST   /api/machines/:machineId/retire           body { reason? } -> Machine. Read-only from then on: every change to
+ *        the machine and its records is refused (409 'retired'); the online connection and its automations are switched off.
+ * POST   /api/machines/:machineId/reinstate        -> Machine (409 while a deletion is pending). The online connection
+ *        and automations stay off until an admin switches them on again.
+ * GET    /api/machines/:machineId/export.zip       -> application/zip with manifest.json (SHA-256 of every file); the
+ *        zip's own SHA-256 is in the X-Technician-Export-Sha256 header and is recorded for the deletion request.
+ * POST   /api/machines/:machineId/deletion         body MachineDeletionInput -> Machine (retired, deletion pending)
+ * DELETE /api/machines/:machineId/deletion         -> Machine: cancels the deletion; the machine stays retired.
+ * GET    /api/deleted-machines                     -> DeletedMachine[] (what was deleted, by whom, why, export hash)
+ * DELETE /api/machines/:machineId still deletes at once a machine without protected records (MachineRemoval.canRemove).
+ */
+export interface MachineDeletionInput {
+  /** The machine's name, typed by the admin. */
+  confirmName: string;
+  /** Why (10..1000 characters); kept for good in the deleted-machines record and the audit log. */
+  reason: string;
+  /**
+   * SHA-256 of the export zip as the browser received it. Required when the machine has protected records: it must be
+   * an export of this machine made by the same admin within 24 hours, with no record changed since.
+   */
+  exportSha256?: string;
+}
+
+/** The permanent record left after a machine was deleted. */
+export interface DeletedMachine {
+  machineId: string;
+  name: string;
+  site?: string;
+  line?: string;
+  serial?: string;
+  requestedAt?: string;
+  requestedByName: string;
+  reason?: string;
+  exportSha256?: string;
+  deletedAt: string;
+  counts: Record<string, number>;
 }
 
 /** GET /api/machines?q= -> Machine[] (q filters name/site/line/serial) */
@@ -103,6 +163,12 @@ export interface MachineRemoval {
     uploadTokens: number;
     onlineConnection: boolean;
   };
+  /** v0.17: protected records (logbook, annexes, written values) exist: deleting needs an export first and waits graceDays. */
+  exportRequired?: boolean;
+  /** v0.17: days between the deletion request and the deletion for good (a pending deletion can be cancelled meanwhile). */
+  graceDays?: number;
+  /** v0.17: a deletion is already pending. */
+  pending?: MachineDeletion;
 }
 
 /**
@@ -361,3 +427,5 @@ export type * from './hmi.js';
 export * from './branding.js';
 export type * from './r4.js';
 export type * from './write.js';
+export type * from './alarmTree.js';
+export type * from './archiver.js';

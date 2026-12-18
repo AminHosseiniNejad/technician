@@ -81,6 +81,14 @@ interface MachineRow {
   description: string | null;
   created_at: unknown;
   document_count: number | string;
+  retired_at?: unknown;
+  retired_by_name?: string | null;
+  retired_reason?: string | null;
+  deletion_requested_at?: unknown;
+  deletion_due_at?: unknown;
+  deletion_by_name?: string | null;
+  deletion_reason?: string | null;
+  deletion_export_sha256?: string | null;
 }
 
 export async function listMachines(db: Db, q?: string, id?: string): Promise<MachineV6[]> {
@@ -110,19 +118,28 @@ export async function listMachines(db: Db, q?: string, id?: string): Promise<Mac
   );
   const byMachine = new Map(latest.rows.map((r) => [r.machine_id, toVersion(r)]));
   const states = await programStates(db, rows.map((r) => r.id));
-  return rows.map((r) => ({
-    id: r.id,
-    publicSlug: r.public_slug,
-    name: r.name,
-    site: opt(r.site),
-    line: opt(r.line),
-    serial: opt(r.serial),
-    description: opt(r.description),
-    createdAt: iso(r.created_at),
-    latestVersion: byMachine.get(r.id),
-    documentCount: Number(r.document_count),
-    programStatus: states.get(r.id),
-  }));
+  return rows.map((r) => {
+    const m: MachineV6 = {
+      id: r.id,
+      publicSlug: r.public_slug,
+      name: r.name,
+      site: opt(r.site),
+      line: opt(r.line),
+      serial: opt(r.serial),
+      description: opt(r.description),
+      createdAt: iso(r.created_at),
+      latestVersion: byMachine.get(r.id),
+      documentCount: Number(r.document_count),
+      programStatus: states.get(r.id),
+    };
+    // v0.17 retired / deletion pending
+    if (r.retired_at) m.retired = { at: iso(r.retired_at), byName: r.retired_by_name ?? '-', ...(r.retired_reason ? { reason: r.retired_reason } : {}) };
+    if (r.deletion_due_at && r.deletion_requested_at) {
+      m.deletion = { requestedAt: iso(r.deletion_requested_at), dueAt: iso(r.deletion_due_at), byName: r.deletion_by_name ?? '-', reason: r.deletion_reason ?? '' };
+      if (r.deletion_export_sha256) m.deletion.exportSha256 = r.deletion_export_sha256;
+    }
+    return m;
+  });
 }
 
 export async function getMachine(db: Db, id: string): Promise<MachineV6> {

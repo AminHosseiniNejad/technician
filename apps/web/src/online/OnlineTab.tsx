@@ -13,12 +13,16 @@ import { StatusCard } from './StatusCard';
 import { TrendsView } from './TrendsView';
 import { WatchTablesView } from './WatchTablesView';
 import { WriteView } from '../write/WriteView';
+import { AlarmTreeView } from './AlarmTreeView';
+import { ArchiveView } from './ArchiveView';
 
-type View = 'status' | 'watch' | 'trends' | 'events' | 'write' | 'admin';
+type View = 'status' | 'watch' | 'trends' | 'alarms' | 'archive' | 'events' | 'write' | 'admin';
 const VIEWS: { id: View; label: MessageKey; admin?: boolean }[] = [
   { id: 'status', label: 'online.view.status' },
   { id: 'watch', label: 'online.view.watch' },
   { id: 'trends', label: 'online.view.trends' },
+  { id: 'alarms', label: 'alarmtree.view' },
+  { id: 'archive', label: 'archive.view' },
   { id: 'events', label: 'online.view.events' },
   { id: 'write', label: 'write.view' },
   { id: 'admin', label: 'online.view.admin', admin: true },
@@ -121,7 +125,7 @@ export function OnlineTab() {
       {c && (
         <div className="seg online-views" role="group" aria-label={t('online.views')}>
           {views.map((v) => (
-            <button key={v.id} type="button" className="seg-btn" aria-pressed={view === v.id} onClick={() => set({ view: v.id, table: undefined, keys: v.id === 'trends' ? params.get('keys') ?? undefined : undefined })}>
+            <button key={v.id} type="button" className="seg-btn" aria-pressed={view === v.id} onClick={() => set({ view: v.id, table: undefined, sub: undefined, node: undefined, keys:v.id === 'trends' ? params.get('keys') ?? undefined : undefined })}>
               {t(v.label)}
             </button>
           ))}
@@ -139,6 +143,10 @@ export function OnlineTab() {
         <WatchTablesView machineId={machineId} versionId={versionId} config={c} />
       ) : view === 'trends' ? (
         <TrendsView machineId={machineId} versionId={versionId} config={c} />
+      ) : view === 'alarms' ? (
+        <AlarmTreeView machineId={machineId} versionId={versionId} />
+      ) : view === 'archive' ? (
+        <ArchiveView machineId={machineId} versionId={versionId} />
       ) : view === 'write' ? (
         <WriteView machineId={machineId} />
       ) : view === 'events' ? (
