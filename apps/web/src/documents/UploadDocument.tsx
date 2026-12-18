@@ -14,12 +14,14 @@ export function UploadDocument({ machineId }: { machineId: string }) {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<string>('manual');
   const [visibility, setVisibility] = useState<DocumentVisibility>('internal');
+  const [aiGenerated, setAiGenerated] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const upload = useMutation({
-    mutationFn: () => api.uploadDocument(machineId, { file: file!, title: title.trim(), category, visibility }, setProgress),
+    mutationFn: () => api.uploadDocument(machineId, { file: file!, title: title.trim(), category, visibility, aiGenerated }, setProgress),
     onSuccess: () => {
       setFile(null);
       setTitle('');
+      setAiGenerated(false);
       formRef.current?.reset();
       void qc.invalidateQueries({ queryKey: ['documents', machineId] });
       void qc.invalidateQueries({ queryKey: ['machine', machineId] });
@@ -78,6 +80,10 @@ export function UploadDocument({ machineId }: { machineId: string }) {
             ))}
           </div>
         </fieldset>
+        <label className="check">
+          <input type="checkbox" checked={aiGenerated} onChange={(e) => setAiGenerated(e.target.checked)} /> {t('docai.uploadAi')}
+        </label>
+        <p className="muted small">{t('docai.uploadAiHint')}</p>
         {progress !== null && (
           <div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
             <div style={{ width: `${progress * 100}%` }} />

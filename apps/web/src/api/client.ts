@@ -4,6 +4,30 @@
  * the in-memory implementation in before the first render.
  */
 import type {
+  AiCreditInput,
+  AiUsageReport,
+  AiDocumentDraft,
+  AiDocumentDraftInput,
+  AiDocumentDraftSummary,
+  AiDocumentPublishInput,
+  AnnexSignInput,
+  AnnexSummary,
+  MaintenanceAnnex,
+  AssistantActivityDetail,
+  AssistantActivityRow,
+  AssistantAutomation,
+  AssistantConversation,
+  AssistantConversationDetail,
+  AutomationInput,
+  AutomationRun,
+  WatchdogSettings,
+  AssistantQuestion,
+  AssistantRating,
+  AssistantSettingsInput,
+  AssistantStatus,
+  AssistantTurn,
+  AlarmCapture,
+  Branding,
   AlarmCard,
   AlarmCategory,
   AlarmDataset,
@@ -52,6 +76,17 @@ import type {
   Machine,
   MachineDocument,
   MachineInput,
+  MachineRemoval,
+  Passkey,
+  StepUp,
+  WriteAction,
+  WriteAllowEntry,
+  WriteAllowInput,
+  WriteLevel,
+  WriteOverview,
+  WriteRequest,
+  WriteRequestInput,
+  WriteSettingsInput,
   SaveEntryResponse,
   SearchHit,
   TagList,
@@ -68,11 +103,18 @@ import type {
   LiveValue,
   NodeMapping,
   OnlineConfig,
+  GatewayPairing,
   OnlineConfigInput,
   PlcEvent,
   SampleSeries,
   TrendDef,
   WatchTable,
+  ProgramStatus,
+  UploadToken,
+  UploadTokenCreated,
+  HmiDeviceSummary,
+  HmiScreenView,
+  HmiUsage,
 } from '@technician/api-contract';
 
 /**
@@ -132,6 +174,8 @@ export interface DocumentUpload {
   title: string;
   category: string;
   visibility: DocumentVisibility;
+  /** Made with AI outside Technician. */
+  aiGenerated?: boolean;
 }
 
 export interface LogbookQuery {
@@ -209,6 +253,28 @@ export interface Api {
   listMachines(q?: string): Promise<Machine[]>;
   getMachine(machineId: string): Promise<Machine>;
   createMachine(input: MachineInput): Promise<Machine>;
+  /** Admin: what removing the machine deletes, and what prevents it. */
+  getMachineRemoval(machineId: string): Promise<MachineRemoval>;
+  deleteMachine(machineId: string): Promise<void>;
+
+  // v0.12 writing values (exclusive: write right, password + passkey per action, four eyes)
+  listPasskeys(): Promise<Passkey[]>;
+  /** WebAuthn creation options (PublicKeyCredentialCreationOptionsJSON). */
+  passkeyOptions(): Promise<unknown>;
+  addPasskey(name: string, password: string, response: unknown): Promise<{ id: string; name: string }>;
+  removePasskey(id: string, stepUp: StepUp): Promise<void>;
+  /** WebAuthn request options for exactly this action (PublicKeyCredentialRequestOptionsJSON). */
+  writeChallenge(action: WriteAction): Promise<unknown>;
+  getWrite(machineId: string): Promise<WriteOverview>;
+  setWrite(machineId: string, input: WriteSettingsInput & { stepUp?: StepUp }): Promise<void>;
+  addWriteAllow(machineId: string, input: WriteAllowInput & { stepUp: StepUp }): Promise<WriteAllowEntry[]>;
+  removeWriteAllow(machineId: string, entryId: string): Promise<void>;
+  listWriteRequests(machineId: string): Promise<WriteRequest[]>;
+  requestWrite(machineId: string, input: WriteRequestInput): Promise<WriteRequest>;
+  decideWrite(requestId: string, approve: boolean, input: { note?: string; stepUp: StepUp }): Promise<WriteRequest>;
+  cancelWrite(requestId: string): Promise<void>;
+  /** Admin, for another user. */
+  setWriteLevel(userId: string, level: WriteLevel): Promise<void>;
   qrSvgUrl(machineId: string): string;
 
   listVersions(machineId: string): Promise<VersionSummary[]>;
@@ -266,6 +332,8 @@ export interface Api {
   machineLifecycle(machineId: string): Promise<InstalledBase>;
   reviewAdvisory(machineId: string, advisoryId: string, review: Pick<AdvisoryReview, 'state' | 'note'>): Promise<AdvisoryReview>;
   sbomUrl(machineId: string): string;
+  /** v0.9 F12 weekly digest as a printable page (last `days` days). */
+  lifecycleDigestUrl(days: number): string;
   feedStatus(): Promise<FeedStatus>;
   /** bundle: the JSON file as is; signature: base64 text of the .sig file. */
   uploadFeed(bundle: Blob, bundleName: string, signature: string, onProgress?: Progress): Promise<FeedStatus>;
@@ -273,6 +341,8 @@ export interface Api {
   // R1: I/O list and loop check
   ioList(versionId: string): Promise<IoPoint[]>;
   ioCsvUrl(versionId: string): string;
+  /** Excel workbook of the I/O list (empty in the demo mode). */
+  ioXlsxUrl(versionId: string): string;
   listLoopChecks(machineId: string): Promise<LoopCheck[]>;
   createLoopCheck(machineId: string, input: LoopCheckInput): Promise<LoopCheck>;
   getLoopCheck(checkId: string): Promise<LoopCheck>;
@@ -284,6 +354,8 @@ export interface Api {
   loopPointHistory(checkId: string, key: string): Promise<LoopPointResult[]>;
   completeLoopCheck(checkId: string): Promise<LoopCheck>;
   loopProtocolCsvUrl(checkId: string): string;
+  /** Excel workbook of the protocol (empty in the demo mode). */
+  loopProtocolXlsxUrl(checkId: string): string;
 
   // R1: compliance, bulk machines, label sheet
   getCompliance(machineId: string): Promise<MachineCompliance>;
@@ -321,6 +393,8 @@ export interface Api {
   /** versionId: program version the node mapping uses (default: latest). */
   putOnlineConfig(machineId: string, input: OnlineConfigInput & { versionId?: string }): Promise<OnlineConfig>;
   rotateGatewayToken(machineId: string): Promise<{ gatewayToken: string }>;
+  /** v0.13 Admin: a one-time pairing code (15 min) for the gateway's first-run page. */
+  createGatewayPairing(machineId: string): Promise<GatewayPairing>;
   deleteOnlineConfig(machineId: string): Promise<void>;
   /** Approve (pin) the server certificate; null revokes the approval. */
   approveCertificate(machineId: string, thumbprint: string | null): Promise<OnlineConfig>;
@@ -343,7 +417,81 @@ export interface Api {
   samplesCsvUrl(machineId: string, q: SampleQuery): string;
 
   plcEvents(machineId: string, q?: EventQuery): Promise<PlcEvent[]>;
+  /** v0.9 F1 live: samples around one alarm and its conditions at the alarm time. */
+  alarmCapture(machineId: string, seq: number): Promise<AlarmCapture>;
   deviceTree(machineId: string): Promise<DeviceNode[]>;
+
+  // v0.6 program sync. Nothing here writes to a PLC: confirm only stores the checksum already read.
+  getProgramStatus(machineId: string): Promise<ProgramStatus>;
+  /** Admin: the CPU runs this version (TIA Portal's offline/online compare showed no difference). 409 without a Good value. */
+  confirmProgram(machineId: string, versionId: string): Promise<ProgramStatus>;
+  listUploadTokens(machineId: string): Promise<UploadToken[]>;
+  /** The token text is in this answer only, once. */
+  createUploadToken(machineId: string, name: string): Promise<UploadTokenCreated>;
+  revokeUploadToken(tokenId: string): Promise<void>;
+  /** v0.14 admin: the TIA export kit (helper + launcher with a fresh upload token) as a zip. */
+  downloadTiaExportKit(machineId: string): Promise<Blob>;
+
+  // v0.8 customer branding: public read (login page), admin changes.
+  getBranding(): Promise<Branding>;
+  /** v0.9: what the login page offers (local passwords; single sign-on when configured). */
+  authMethods(): Promise<{ local: boolean; sso: { label: string; startUrl: string } | null }>;
+
+  // R4 F11 assistant (off until an admin switches it on).
+  assistantStatus(): Promise<AssistantStatus>;
+  setAssistant(input: AssistantSettingsInput): Promise<AssistantStatus>;
+  askAssistant(q: AssistantQuestion): Promise<AssistantTurn>;
+  /** v0.14: with machineId, only that machine's conversations. */
+  assistantConversations(machineId?: string): Promise<AssistantConversation[]>;
+  assistantConversation(id: string): Promise<AssistantConversationDetail>;
+  rateAssistant(conversationId: string, seq: number, rating: AssistantRating): Promise<void>;
+  saveAssistantToLogbook(conversationId: string, seq: number, machineId?: string): Promise<{ entryId: string }>;
+  /** v0.15: the HTML copy of the conversation behind an assistant note (404 for other notes). */
+  logbookConversationUrl(entryId: string): string;
+  /** v0.15 admin: AI usage, the credit left and the Console's figures. */
+  aiUsage(q: { from?: string; to?: string }): Promise<AiUsageReport>;
+  setAiCredit(input: AiCreditInput): Promise<unknown>;
+  // v0.10: watchdog holds, activity record, unattended runs
+  decideAssistantHold(conversationId: string, decision: 'continue' | 'stop'): Promise<AssistantConversation>;
+  getWatchdog(): Promise<WatchdogSettings>;
+  saveWatchdog(s: WatchdogSettings): Promise<WatchdogSettings>;
+  assistantActivity(q: { flagged?: boolean }): Promise<AssistantActivityRow[]>;
+  assistantActivityDetail(conversationId: string, seq: number): Promise<AssistantActivityDetail>;
+  listAutomations(): Promise<AssistantAutomation[]>;
+  createAutomation(input: AutomationInput): Promise<AssistantAutomation>;
+  updateAutomation(id: string, input: AutomationInput): Promise<AssistantAutomation>;
+  deleteAutomation(id: string): Promise<void>;
+  runAutomation(id: string): Promise<AutomationRun>;
+  rotateAutomationToken(id: string): Promise<{ hookToken: string }>;
+  automationRuns(id: string): Promise<AutomationRun[]>;
+
+  // R4 F6 maintenance annex
+  listAnnexes(machineId: string): Promise<AnnexSummary[]>;
+  createAnnex(machineId: string, input: { language: 'sv' | 'en'; versionId?: string }): Promise<MaintenanceAnnex>;
+  getAnnex(id: string): Promise<MaintenanceAnnex>;
+  saveAnnexSection(id: string, sectionId: string, paragraphs: { text: string; sources?: string[]; safety?: boolean }[]): Promise<MaintenanceAnnex>;
+  submitAnnex(id: string): Promise<MaintenanceAnnex>;
+  signAnnex(id: string, input: AnnexSignInput): Promise<MaintenanceAnnex>;
+  annexHtmlUrl(id: string): string;
+
+  // AI-generated documents
+  listDocumentDrafts(machineId: string): Promise<AiDocumentDraftSummary[]>;
+  createDocumentDraft(machineId: string, input: AiDocumentDraftInput): Promise<AiDocumentDraft>;
+  getDocumentDraft(id: string): Promise<AiDocumentDraft>;
+  saveDocumentDraft(id: string, input: { title?: string; body?: string }): Promise<AiDocumentDraft>;
+  publishDocumentDraft(id: string, input: AiDocumentPublishInput): Promise<MachineDocument>;
+  deleteDocumentDraft(id: string): Promise<void>;
+  /** Admin: set the company name and/or upload a logo (PNG, JPEG, SVG, WebP, GIF; at most 1 MB). */
+  saveBranding(input: { companyName?: string; logo?: File }): Promise<Branding>;
+  /** Admin: remove the logo; the company name stays. */
+  removeBrandingLogo(): Promise<Branding>;
+
+  // v0.7 HMI screens. Display only: no route accepts an HMI action.
+  /** HMI devices of a version (empty array when the version has no HMI). */
+  hmiDevices(versionId: string): Promise<HmiDeviceSummary[]>;
+  hmiScreen(versionId: string, device: string, screen: string): Promise<HmiScreenView>;
+  /** Where a PLC operand (XrefKey) appears on the HMI. */
+  hmiUsage(versionId: string, key: string): Promise<HmiUsage[]>;
 }
 
 export type { GatewayStatus };
@@ -395,10 +543,10 @@ async function request<T>(method: string, path: string, body?: unknown, opts: { 
   return (await res.json()) as T;
 }
 
-function upload<T>(path: string, form: FormData, onProgress?: Progress, opts: { auth401?: boolean } = {}): Promise<T> {
+function upload<T>(path: string, form: FormData, onProgress?: Progress, opts: { auth401?: boolean; method?: 'POST' | 'PUT' } = {}): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', BASE + path);
+    xhr.open(opts.method ?? 'POST', BASE + path);
     xhr.withCredentials = true;
     xhr.setRequestHeader('Accept', 'application/json');
     xhr.upload.onprogress = (e) => {
@@ -443,6 +591,23 @@ export const httpApi: Api = {
   listMachines: (q) => request('GET', `/machines${q ? `?q=${enc(q)}` : ''}`),
   getMachine: (id) => request('GET', `/machines/${enc(id)}`),
   createMachine: (input) => request('POST', '/machines', input),
+  getMachineRemoval: (id) => request('GET', `/machines/${enc(id)}/removal`),
+  deleteMachine: (id) => request('DELETE', `/machines/${enc(id)}`),
+
+  listPasskeys: () => request('GET', '/auth/passkeys'),
+  passkeyOptions: () => request('POST', '/auth/passkeys/options'),
+  addPasskey: (name, password, response) => request('POST', '/auth/passkeys', { name, password, response }),
+  removePasskey: (id, stepUp) => request('POST', `/auth/passkeys/${enc(id)}/remove`, { stepUp }),
+  writeChallenge: (action) => request('POST', '/write/challenge', { action }),
+  getWrite: (mid) => request('GET', `/machines/${enc(mid)}/write`),
+  setWrite: (mid, input) => request('PUT', `/machines/${enc(mid)}/write`, input),
+  addWriteAllow: (mid, input) => request('POST', `/machines/${enc(mid)}/write/allow`, input),
+  removeWriteAllow: (mid, id) => request('DELETE', `/machines/${enc(mid)}/write/allow/${enc(id)}`),
+  listWriteRequests: (mid) => request('GET', `/machines/${enc(mid)}/write/requests`),
+  requestWrite: (mid, input) => request('POST', `/machines/${enc(mid)}/write/requests`, input),
+  decideWrite: (id, approve, input) => request('POST', `/write/requests/${enc(id)}/${approve ? 'approve' : 'reject'}`, input),
+  cancelWrite: (id) => request('POST', `/write/requests/${enc(id)}/cancel`),
+  setWriteLevel: (uid, level) => request('PUT', `/users/${enc(uid)}/write-level`, { level }),
   qrSvgUrl: (id) => `${BASE}/machines/${enc(id)}/qr.svg`,
 
   listVersions: (mid) => request('GET', `/machines/${enc(mid)}/versions`),
@@ -479,6 +644,7 @@ export const httpApi: Api = {
     form.append('title', doc.title);
     form.append('category', doc.category);
     form.append('visibility', doc.visibility);
+    if (doc.aiGenerated) form.append('aiGenerated', 'true');
     form.append('file', doc.file, doc.file.name);
     return upload(`/machines/${enc(mid)}/documents`, form, onProgress);
   },
@@ -522,6 +688,7 @@ export const httpApi: Api = {
   machineLifecycle: (mid) => request('GET', `/machines/${enc(mid)}/lifecycle`),
   reviewAdvisory: (mid, aid, review) => request('PUT', `/machines/${enc(mid)}/advisories/${enc(aid)}/review`, review),
   sbomUrl: (mid) => `${BASE}/machines/${enc(mid)}/sbom`,
+  lifecycleDigestUrl: (days) => `${BASE}/lifecycle/digest?format=html&days=${days}`,
   feedStatus: () => request('GET', '/lifecycle/feed'),
   uploadFeed: (bundle, bundleName, signature, onProgress) => {
     const form = new FormData();
@@ -532,6 +699,7 @@ export const httpApi: Api = {
 
   ioList: (vid) => request('GET', `${v(vid)}/io`),
   ioCsvUrl: (vid) => `${BASE}${v(vid)}/io.csv`,
+  ioXlsxUrl: (vid) => `${BASE}${v(vid)}/io.xlsx`,
   listLoopChecks: (mid) => request('GET', `/machines/${enc(mid)}/loop-checks`),
   createLoopCheck: (mid, input) => request('POST', `/machines/${enc(mid)}/loop-checks`, input),
   getLoopCheck: (id) => request('GET', `/loop-checks/${enc(id)}`),
@@ -545,6 +713,7 @@ export const httpApi: Api = {
   loopPointHistory: (id, key) => request('GET', `/loop-checks/${enc(id)}/points/${enc(key)}/history`),
   completeLoopCheck: (id) => request('POST', `/loop-checks/${enc(id)}/complete`),
   loopProtocolCsvUrl: (id) => `${BASE}/loop-checks/${enc(id)}/protocol.csv`,
+  loopProtocolXlsxUrl: (id) => `${BASE}/loop-checks/${enc(id)}/protocol.xlsx`,
 
   getCompliance: (mid) => request('GET', `/machines/${enc(mid)}/compliance`),
   putCompliance: (mid, c) => request('PUT', `/machines/${enc(mid)}/compliance`, c),
@@ -588,6 +757,7 @@ export const httpApi: Api = {
   },
   putOnlineConfig: (mid, input) => request('PUT', `/machines/${enc(mid)}/online`, input),
   rotateGatewayToken: (mid) => request('POST', `/machines/${enc(mid)}/online/rotate-token`),
+  createGatewayPairing: (mid) => request('POST', `/machines/${enc(mid)}/online/pairing`),
   deleteOnlineConfig: (mid) => request('DELETE', `/machines/${enc(mid)}/online`),
   approveCertificate: (mid, thumbprint) => request('PUT', `/machines/${enc(mid)}/online/certificate`, { thumbprint }),
   nodeMappings: (mid) => request('GET', `/machines/${enc(mid)}/online/nodes`),
@@ -612,7 +782,77 @@ export const httpApi: Api = {
   samplesCsvUrl: (mid, q) => `${BASE}/machines/${enc(mid)}/samples.csv${sampleQueryString({ ...q, maxPoints: undefined })}`,
 
   plcEvents: (mid, q = {}) => request('GET', `/machines/${enc(mid)}/online/events${queryString(q)}`),
+  alarmCapture: (mid, seq) => request('GET', `/machines/${enc(mid)}/online/events/${seq}/capture`),
   deviceTree: (mid) => request('GET', `/machines/${enc(mid)}/online/device-tree`),
+
+  getProgramStatus: (mid) => request('GET', `/machines/${enc(mid)}/program-status`),
+  confirmProgram: (mid, versionId) => request('POST', `/machines/${enc(mid)}/program-status/confirm`, { versionId }),
+  listUploadTokens: (mid) => request('GET', `/machines/${enc(mid)}/upload-tokens`),
+  createUploadToken: (mid, name) => request('POST', `/machines/${enc(mid)}/upload-tokens`, { name }),
+  revokeUploadToken: (id) => request('DELETE', `/upload-tokens/${enc(id)}`),
+  downloadTiaExportKit: async (mid) => {
+    let res: Response;
+    try {
+      res = await fetch(`${BASE}/machines/${enc(mid)}/tia-export-kit`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/zip' } });
+    } catch {
+      throw new ApiRequestError(0, 'network', 'Network error');
+    }
+    if (!res.ok) {
+      if (res.status === 401) notifyUnauthorized();
+      throw await toError(res);
+    }
+    return res.blob();
+  },
+
+  getBranding: () => request('GET', '/public/branding', undefined, { auth401: false }),
+  authMethods: () => request('GET', '/public/auth/methods', undefined, { auth401: false }),
+  assistantStatus: () => request('GET', '/assistant/status'),
+  setAssistant: (input) => request('PUT', '/admin/assistant', input),
+  askAssistant: (q) => request('POST', '/assistant/ask', q),
+  assistantConversations: (machineId) => request('GET', `/assistant/conversations${machineId ? `?machineId=${enc(machineId)}` : ''}`),
+  assistantConversation: (id) => request('GET', `/assistant/conversations/${encodeURIComponent(id)}`),
+  rateAssistant: (id, seq, rating) => request('PUT', `/assistant/conversations/${encodeURIComponent(id)}/turns/${seq}/rating`, rating),
+  listAnnexes: (machineId) => request('GET', `/machines/${encodeURIComponent(machineId)}/annexes`),
+  createAnnex: (machineId, input) => request('POST', `/machines/${encodeURIComponent(machineId)}/annexes`, input),
+  getAnnex: (id) => request('GET', `/annexes/${encodeURIComponent(id)}`),
+  saveAnnexSection: (id, sectionId, paragraphs) => request('PUT', `/annexes/${encodeURIComponent(id)}/sections/${encodeURIComponent(sectionId)}`, { paragraphs }),
+  submitAnnex: (id) => request('POST', `/annexes/${encodeURIComponent(id)}/submit`),
+  signAnnex: (id, input) => request('POST', `/annexes/${encodeURIComponent(id)}/sign`, input),
+  annexHtmlUrl: (id) => `${BASE}/annexes/${encodeURIComponent(id)}/html`,
+
+  listDocumentDrafts: (machineId) => request('GET', `/machines/${encodeURIComponent(machineId)}/document-drafts`),
+  createDocumentDraft: (machineId, input) => request('POST', `/machines/${encodeURIComponent(machineId)}/document-drafts`, input),
+  getDocumentDraft: (id) => request('GET', `/document-drafts/${encodeURIComponent(id)}`),
+  saveDocumentDraft: (id, input) => request('PUT', `/document-drafts/${encodeURIComponent(id)}`, input),
+  publishDocumentDraft: (id, input) => request('POST', `/document-drafts/${encodeURIComponent(id)}/publish`, input),
+  deleteDocumentDraft: (id) => request('DELETE', `/document-drafts/${encodeURIComponent(id)}`),
+  saveAssistantToLogbook: (id, seq, machineId) => request('POST', `/assistant/conversations/${encodeURIComponent(id)}/turns/${seq}/logbook`, machineId ? { machineId } : {}),
+  logbookConversationUrl: (entryId) => `${BASE}/logbook/entries/${encodeURIComponent(entryId)}/conversation`,
+  aiUsage: (q) => request('GET', `/admin/ai-usage?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString()}`),
+  setAiCredit: (input) => request('PUT', '/admin/ai-credit', input),
+  decideAssistantHold: (id, decision) => request('POST', `/assistant/conversations/${encodeURIComponent(id)}/hold`, { decision }),
+  getWatchdog: () => request('GET', '/admin/assistant/watchdog'),
+  saveWatchdog: (s) => request('PUT', '/admin/assistant/watchdog', s),
+  assistantActivity: (q) => request('GET', `/admin/assistant/activity${q.flagged ? '?flagged=true' : ''}`),
+  assistantActivityDetail: (id, seq) => request('GET', `/admin/assistant/activity/${encodeURIComponent(id)}/${seq}`),
+  listAutomations: () => request('GET', '/admin/assistant/automations'),
+  createAutomation: (input) => request('POST', '/admin/assistant/automations', input),
+  updateAutomation: (id, input) => request('PUT', `/admin/assistant/automations/${encodeURIComponent(id)}`, input),
+  deleteAutomation: (id) => request('DELETE', `/admin/assistant/automations/${encodeURIComponent(id)}`),
+  runAutomation: (id) => request('POST', `/admin/assistant/automations/${encodeURIComponent(id)}/run`),
+  rotateAutomationToken: (id) => request('POST', `/admin/assistant/automations/${encodeURIComponent(id)}/rotate-token`),
+  automationRuns: (id) => request('GET', `/admin/assistant/automations/${encodeURIComponent(id)}/runs`),
+  saveBranding: ({ companyName, logo }) => {
+    const form = new FormData();
+    if (companyName !== undefined) form.append('companyName', companyName);
+    if (logo) form.append('logo', logo, logo.name);
+    return upload('/admin/branding', form, undefined, { method: 'PUT' });
+  },
+  removeBrandingLogo: () => request('DELETE', '/admin/branding/logo'),
+
+  hmiDevices: (vid) => request('GET', `${v(vid)}/hmi`),
+  hmiScreen: (vid, device, screen) => request('GET', `${v(vid)}/hmi/${enc(device)}/screens/${enc(screen)}`),
+  hmiUsage: (vid, key) => request('GET', `${v(vid)}/hmi/usage?key=${enc(key)}`),
 };
 
 /** `?keys=a,b&from=..&to=..&maxPoints=..` (keys comma-separated, each encoded). */

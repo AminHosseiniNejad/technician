@@ -276,6 +276,26 @@ describe('R1 API', () => {
     expect(audit[0]!.action).toBe('advisory.review');
   });
 
+  it('weekly digest: new advisories with their hits, reviews, feed uploads, new versions, hardware needing a plan', async () => {
+    const r = await app.inject({ url: '/api/lifecycle/digest?days=7', headers: { cookie: tech } });
+    expect(r.statusCode, r.body).toBe(200);
+    const g = r.json();
+    // the demo advisory came with a feed uploaded in this period (no earlier bundle)
+    const adv = g.newAdvisories.find((a: { id: string }) => a.id === 'SSA-000000-DEMO');
+    expect(adv).toMatchObject({ reason: expect.stringMatching(/published|new-in-feed/) });
+    expect(adv.hits.some((h: { machineName: string; reviewed: boolean }) => h.machineName === 'Pump line S7-1500' && h.reviewed)).toBe(true);
+    expect(g.reviews.map((x: { advisoryId: string }) => x.advisoryId)).toContain('SSA-000000-DEMO');
+    expect(g.feedUploads.length).toBeGreaterThanOrEqual(1);
+    expect(g.newVersions.map((v: { machineName: string }) => v.machineName).sort()).toEqual(['Conveyor S7-300', 'Pump line S7-1500']);
+    expect(g.attention.find((a: { status: string }) => a.status === 'end-of-support' || a.status === 'discontinued')?.machines).toContain('Conveyor S7-300');
+    const html = await app.inject({ url: '/api/lifecycle/digest?format=html', headers: { cookie: tech } });
+    expect(html.headers['content-type']).toContain('text/html');
+    expect(html.body).toContain('Lifecycle digest');
+    expect(html.body).toContain('SSA-000000-DEMO');
+    // everything above happened today, so a one-day digest lists the same versions
+    expect((await app.inject({ url: '/api/lifecycle/digest?days=1', headers: { cookie: tech } })).json().newVersions.length).toBe(2);
+  });
+
   it('exports a CycloneDX 1.5 hardware SBOM per machine', async () => {
     const r = await app.inject({ url: `/api/machines/${tiaMachine}/sbom`, headers: { cookie: tech } });
     expect(r.statusCode).toBe(200);
@@ -314,6 +334,21 @@ describe('R1 API', () => {
     expect(lines[0]).toBe('Station;Rack;Slot;Subslot;Channel;Module;Order number;Direction;Signal;Address;Symbol;Comment;Data type;Safety;Uses');
     expect(lines.some((l) => l.includes(';%I0.0;Start_PB;'))).toBe(true);
     expect(csv.body).toContain('Nödstopp');
+
+    // the same list as an Excel workbook: one cell per column, addresses as text
+    const book = await app.inject({ url: `/api/versions/${classicVersion}/io.xlsx`, headers: { cookie: tech } });
+    expect(book.statusCode).toBe(200);
+    expect(book.headers['content-type']).toContain('spreadsheetml.sheet');
+    expect(book.headers['content-disposition']).toMatch(/filename="io-list-v\d+\.xlsx"/);
+    const parts = unzipSync(new Uint8Array(book.rawPayload));
+    expect(Object.keys(parts).sort()).toEqual(['[Content_Types].xml', '_rels/.rels', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml']);
+    const sheet = Buffer.from(parts['xl/worksheets/sheet1.xml']!).toString('utf8');
+    expect(sheet).toContain('<c r="J1" s="1" t="inlineStr"><is><t xml:space="preserve">Address</t></is></c>');
+    expect(sheet).toContain('<t xml:space="preserve">%I0.0</t>');
+    expect(sheet).toContain('Nödstopp');
+    expect(sheet).toContain('state="frozen"');
+    expect(sheet).toMatch(/<autoFilter ref="A1:O\d+"\/>/);
+    expect(sheet.match(/<row /g)).toHaveLength(lines.filter(Boolean).length); // header + the same rows as the CSV
   });
 
   it('marks fail-safe channels as safety in the TIA fixture', async () => {
@@ -370,6 +405,9 @@ describe('R1 API', () => {
 
     const csv = await app.inject({ url: `/api/loop-checks/${lc.id}/protocol.csv`, headers: { cookie: tech } });
     expect(csv.body).toContain('Contact welded');
+    const book = await app.inject({ url: `/api/loop-checks/${lc.id}/protocol.xlsx`, headers: { cookie: tech } });
+    expect(book.headers['content-type']).toContain('spreadsheetml.sheet');
+    expect(Buffer.from(unzipSync(new Uint8Array(book.rawPayload))['xl/worksheets/sheet1.xml']!).toString('utf8')).toContain('Contact welded');
 
     const done = await app.inject({ method: 'POST', url: `/api/loop-checks/${lc.id}/complete`, headers: { cookie: tech } });
     expect(done.statusCode, done.body).toBe(200);

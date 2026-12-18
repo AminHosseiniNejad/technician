@@ -27,7 +27,26 @@ async function openPglite(opts: { dataDir: string; inMemory?: boolean }): Promis
     fs.mkdirSync(dir, { recursive: true });
     pg = new PGlite(dir);
   }
-  await pg.waitReady;
+  try {
+    await pg.waitReady;
+  } catch (e) {
+    if (opts.inMemory) throw e;
+    const dir = path.join(opts.dataDir, 'pg');
+    // PGlite only says "failed to initialize properly". The usual causes: another Technician process (API, seed,
+    // reset-password) has the folder open, or a process was killed while writing and the database log is damaged.
+    throw new Error(
+      [
+        `Could not open the embedded database in ${dir}.`,
+        '  1. Is another Technician process running (npm run dev:api, seed, reset-password)? Stop it and try again.',
+        '     Only one process can use this folder at a time.',
+        '  2. If nothing else is running, the database is probably damaged (a process was killed while writing).',
+        `     Rename the folder (e.g. to ${path.basename(opts.dataDir)}-damaged), then run "npm run seed" for a fresh one.`,
+        '     The renamed folder is kept, so nothing is deleted.',
+        `  (PGlite: ${e instanceof Error ? e.message : String(e)})`,
+      ].join('\n'),
+      { cause: e },
+    );
+  }
   type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> };
   const wrap = (q: Q): Omit<Db, 'transaction' | 'close'> => ({
     query: async <T>(sql: string, params?: unknown[]) => (await q.query(sql, params)) as { rows: T[] },

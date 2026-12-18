@@ -18,10 +18,24 @@ export interface UserInput {
   password?: string; // required on create, 8+ characters
   /** Disabled users cannot log in; their entries stay. */
   disabled?: boolean;
+  /** v0.9: limit to these sites / machine ids (both empty = all machines). Ignored for admins. */
+  scope?: UserScope;
+}
+export interface UserScope {
+  sites: string[];
+  machines: string[];
 }
 export interface UserWithStatus extends User {
   disabled: boolean;
   createdAt: string;
+  /** Always sent by the server (empty lists = all machines). */
+  scope?: UserScope;
+  /** v0.9: 'oidc' users are managed at the identity provider. */
+  authSource?: 'local' | 'oidc';
+  /** v0.12: right to request and approve writes (set by another admin, never by the user). */
+  writeLevel?: 'none' | 'plant' | 'remote';
+  /** v0.12: registered passkeys / security keys. */
+  passkeys?: number;
 }
 
 // ---------------------------------------------------------------- logbook

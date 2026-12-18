@@ -7,7 +7,7 @@ import { HttpError } from './errors.js';
 
 /**
  * Base-product login: local users with scrypt password hashes and server-side
- * sessions (only a hash of the token is stored). R0 replaces this with Keycloak;
+ * sessions (only a hash of the token is stored). v0.9 adds OIDC single sign-on next to it (oidc.ts);
  * routes only depend on request.user and the role guards below.
  */
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
@@ -63,13 +63,14 @@ export async function login(db: Db, username: string, password: string, sessionH
   dummyHash ??= await hashPassword('dummy-password');
   const ok = await verifyPassword(password, row?.password_hash ?? dummyHash);
   if (!row || !ok || row.disabled) return undefined;
+  return { user: toUser(row), token: await createSession(db, row.id, sessionHours) };
+}
+
+/** New server-side session; returns the cookie token (only its hash is stored). */
+export async function createSession(db: Db, userId: string, sessionHours: number): Promise<string> {
   const token = randomBytes(32).toString('base64url');
-  await db.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(hours => $3))", [
-    tokenHash(token),
-    row.id,
-    sessionHours,
-  ]);
-  return { user: toUser(row), token };
+  await db.query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(hours => $3))", [tokenHash(token), userId, sessionHours]);
+  return token;
 }
 
 export async function logout(db: Db, token: string): Promise<void> {

@@ -241,7 +241,9 @@ describe('R3 API: online connection, gateway sync, live values, watch tables, tr
     });
     expect(unknown.status).toBe(401);
     const instr = await syncOk();
-    expect(instr).toMatchObject({ ackSeq: 0, endpointUrl: 'opc.tcp://127.0.0.1:4999', username: 'technician-ro', samplingMs: 200, enabled: true, nodes: [] });
+    // v0.6: the fixture contains "Technician_Checksum", whose two checksum nodes are always monitored (no other interest yet).
+    expect(instr).toMatchObject({ ackSeq: 0, endpointUrl: 'opc.tcp://127.0.0.1:4999', username: 'technician-ro', samplingMs: 200, enabled: true });
+    expect(instr.nodes.map((n) => n.key)).toEqual(['db:Technician_Checksum.Standard', 'db:Technician_Checksum.Safety']);
     expect(instr.approvedThumbprint).toBeUndefined();
   });
 

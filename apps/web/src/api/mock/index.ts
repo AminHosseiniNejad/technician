@@ -10,6 +10,9 @@ import { createR0 } from './r0';
 import { createR1, HARDWARE_S7300 } from './r1';
 import { createR2 } from './r2';
 import { createR3 } from './r3';
+import { createSync } from './sync';
+import { createHmi } from './hmi';
+import { createBranding } from './branding';
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const SESSION_KEY = 'technician.mock.user';
@@ -61,6 +64,16 @@ const machines: Machine[] = [
     line: 'Utilities',
     serial: 'SN-2002',
     createdAt: '2026-10-14T08:00:00Z',
+    documentCount: 0,
+  },
+  {
+    id: 'm3',
+    publicSlug: 'r5n1c6',
+    name: 'Press PR-3',
+    site: 'Fabrik B',
+    line: 'Linje 1',
+    serial: 'SN-3003',
+    createdAt: '2026-11-20T08:00:00Z',
     documentCount: 0,
   },
 ];
@@ -122,6 +135,10 @@ addVersion(
   '2026-10-14T09:30:00Z',
   hashOf('m2-v1'),
 );
+// m3: uploaded by the export helper, nothing logged since (program status ok).
+const pressModel = buildProgram(2);
+const pressHw = pressModel.hardware.map((h) => (h.type === 'cpu' ? { ...h, name: 'CPU 1516-3 PN/DP', orderNumber: '6ES7516-3AN02-0AB0', firmware: 'V3.1' } : h));
+addVersion('m3', { ...pressModel, hardware: pressHw, plc: { ...pressModel.plc, cpuOrderNumber: '6ES7516-3AN02-0AB0', firmware: 'V3.1' } }, 'Idrifttagning', '2026-11-25T14:05:00Z', hashOf('m3-v1'));
 addDoc('m1', { title: 'Bruksanvisning transportband', category: 'manual', visibility: 'public', fileName: 'bruksanvisning.pdf', contentType: 'application/pdf', bytes: 2_400_000, createdAt: '2026-10-01T13:30:00Z' });
 addDoc('m1', { title: 'Försäkran om överensstämmelse', category: 'doc', visibility: 'public', fileName: 'forsakran.pdf', contentType: 'application/pdf', bytes: 180_000, createdAt: '2026-10-01T13:31:00Z' });
 addDoc('m1', { title: 'Elschema', category: 'circuit-diagram', visibility: 'internal', fileName: 'elschema.pdf', contentType: 'application/pdf', bytes: 5_900_000, createdAt: '2026-10-01T13:32:00Z' });
@@ -154,6 +171,7 @@ function needAdmin(): User {
 }
 
 const notFound = (what: string) => new ApiRequestError(404, 'not-found', `${what} not found`);
+const noWrite = () => new ApiRequestError(409, 'conflict', 'Writing is not available in the demo');
 
 function machineOut(m: Machine): Machine {
   const vs = [...versions.values()].filter((v) => v.summary.machineId === m.id).map((v) => v.summary);
@@ -270,11 +288,63 @@ const r3 = createR3({
   model: (versionId) => versions.get(versionId)?.model,
 });
 
+const versionsOf = (machineId: string) =>
+  [...versions.values()]
+    .filter((v) => v.summary.machineId === machineId)
+    .map((v) => v.summary)
+    .sort((a, b) => b.seq - a.seq);
+
+const sync = createSync({
+  machines,
+  needUser,
+  needAdmin,
+  delay,
+  notFound,
+  versionsOf,
+  listEntries: (machineId) => r0.api.listLogbook(machineId, { limit: 1000 }),
+  saveEntryAs: r0.saveEntryAs,
+  audit: r0.audit,
+});
+sync.seed();
+
+// v0.7: the conveyor's second version (and later uploads) carries the demo Comfort panel HMI_1; version 1 has none.
+const hmi = createHmi({
+  needUser,
+  delay,
+  notFound,
+  hasHmi: (vid) => {
+    const v = versions.get(vid);
+    return !!v && v.summary.machineId === 'm1' && v.summary.seq >= 2;
+  },
+});
+
+const branding = createBranding({ needAdmin, delay });
+
 export const mockApi: Api = {
+  ...branding.api,
   ...r0.api,
   ...r1.api,
   ...r2.api,
   ...r3.api,
+  ...sync.api,
+  ...hmi.api,
+
+  // Logbook routes carry the v0.6 flags (programChanged, detectedBy).
+  async listLogbook(machineId, q) {
+    return (await r0.api.listLogbook(machineId, q)).map(sync.decorateEntry);
+  },
+  async listOpenEntries() {
+    return (await r0.api.listOpenEntries()).map(sync.decorateEntry);
+  },
+  async getEntry(id) {
+    return sync.decorateEntry(await r0.api.getEntry(id));
+  },
+  async saveEntry(id, input) {
+    const saved = await r0.api.saveEntry(id, input);
+    sync.rememberInput(id, input);
+    return sync.decorateEntry(saved);
+  },
+
   async login(req) {
     await delay();
     const u = USERS[req.username.trim().toLowerCase()];
@@ -295,22 +365,83 @@ export const mockApi: Api = {
     await delay();
     needUser();
     const s = q?.trim().toLowerCase();
-    return machines
-      .filter((m) => !s || [m.name, m.site, m.line, m.serial].some((x) => x?.toLowerCase().includes(s)))
-      .map(machineOut);
+    const list = machines.filter((m) => !s || [m.name, m.site, m.line, m.serial].some((x) => x?.toLowerCase().includes(s))).map(machineOut);
+    return Promise.all(list.map(sync.withStatus));
   },
   async getMachine(id) {
     await delay(60);
     needUser();
     const m = machines.find((x) => x.id === id);
     if (!m) throw notFound('machine');
-    return machineOut(m);
+    return sync.withStatus(machineOut(m));
   },
   async createMachine(input) {
     await delay();
     needAdmin();
     if (!input.name?.trim()) throw new ApiRequestError(400, 'bad-request', 'name is required');
     return newMachine(input);
+  },
+  async getMachineRemoval(id) {
+    await delay();
+    needAdmin();
+    if (!machines.some((x) => x.id === id)) throw notFound('machine');
+    const logbookEntries = (await r0.api.listLogbook(id, { limit: 500 })).length;
+    return {
+      canRemove: logbookEntries === 0,
+      blockers: { logbookEntries, maintenanceAnnexes: 0 },
+      deletes: { versions: versionsOf(id).length, documents: latestDocsOf(id).length, loopChecks: 0, alarmDatasets: 0, documentDrafts: 0, automations: 0, uploadTokens: 0, onlineConnection: false },
+    };
+  },
+  // v0.12 writing values: never in the demo (no PLC, no passkeys)
+  async listPasskeys() {
+    return [];
+  },
+  async passkeyOptions() {
+    throw noWrite();
+  },
+  async addPasskey() {
+    throw noWrite();
+  },
+  async removePasskey() {
+    throw noWrite();
+  },
+  async writeChallenge() {
+    throw noWrite();
+  },
+  async getWrite() {
+    return { enabled: false, gatewayReady: false, allow: [], me: { level: 'none', origin: 'remote', passkeys: 0, blockers: ['Writing is not available in the demo'] } };
+  },
+  async setWrite() {
+    throw noWrite();
+  },
+  async addWriteAllow() {
+    throw noWrite();
+  },
+  async removeWriteAllow() {
+    throw noWrite();
+  },
+  async listWriteRequests() {
+    return [];
+  },
+  async requestWrite() {
+    throw noWrite();
+  },
+  async decideWrite() {
+    throw noWrite();
+  },
+  async cancelWrite() {
+    throw noWrite();
+  },
+  async setWriteLevel() {
+    throw noWrite();
+  },
+  async deleteMachine(id) {
+    const r = await this.getMachineRemoval(id);
+    if (!r.canRemove) throw new ApiRequestError(409, 'conflict', 'This machine has logbook entries and cannot be deleted');
+    machines.splice(
+      machines.findIndex((x) => x.id === id),
+      1,
+    );
   },
   qrSvgUrl(id) {
     const m = machines.find((x) => x.id === id);
@@ -320,16 +451,13 @@ export const mockApi: Api = {
   async listVersions(mid) {
     await delay();
     needUser();
-    return [...versions.values()]
-      .filter((v) => v.summary.machineId === mid)
-      .map((v) => v.summary)
-      .sort((a, b) => b.seq - a.seq);
+    return versionsOf(mid).map(sync.decorateVersion);
   },
   async getVersion(vid) {
     await delay();
     const m = model(vid);
     const s = versions.get(vid)!.summary;
-    const detail: VersionDetail = { ...s, files: m.source.files, diagnostics: m.diagnostics };
+    const detail: VersionDetail = sync.decorateVersion({ ...s, files: m.source.files, diagnostics: m.diagnostics });
     return detail;
   },
   async uploadVersion(mid, files, label, onProgress) {
@@ -344,7 +472,9 @@ export const mockApi: Api = {
       throw new ApiRequestError(409, 'conflict', 'This export is already stored for this machine');
     }
     // The mock cannot parse exports: the new version reuses the latest demo program.
-    return addVersion(mid, buildProgram(2), label || undefined, new Date().toISOString(), hash);
+    const v = addVersion(mid, buildProgram(2), label || undefined, new Date().toISOString(), hash);
+    sync.markManual(v.id);
+    return sync.decorateVersion(v);
   },
 
   async listBlocks(vid) {
@@ -415,6 +545,7 @@ export const mockApi: Api = {
         title: d.title,
         category: d.category,
         visibility: d.visibility,
+        ...(d.aiGenerated ? { aiGenerated: true } : {}),
         fileName: d.file.name,
         contentType: d.file.type || 'application/octet-stream',
         bytes: d.file.size,

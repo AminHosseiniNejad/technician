@@ -62,11 +62,24 @@ export const qk = {
   deviceTree: (mid: string) => ['online', mid, 'devices'] as const,
   tags: (vid: string) => ['tags', vid] as const,
   alarmCards: (vid: string) => ['alarmCards', vid] as const,
+  /** Under the logbook prefix: a synced logbook save can change it. */
+  programStatus: (mid: string) => ['logbook', 'program-status', mid] as const,
+  uploadTokens: (mid: string) => ['uploadTokens', mid] as const,
+  hmiDevices: (vid: string) => ['hmi', vid] as const,
+  hmiScreen: (vid: string, device: string, screen: string) => ['hmi', vid, 'screen', device, screen] as const,
+  hmiUsage: (vid: string, key: string) => ['hmi', vid, 'usage', key] as const,
 };
 
-export const useMachines = (q: string) => useQuery({ queryKey: qk.machines(q), queryFn: () => api.listMachines(q || undefined) });
-export const useMachine = (id: string) => useQuery({ queryKey: qk.machine(id), queryFn: () => api.getMachine(id) });
-export const useVersions = (mid: string) => useQuery({ queryKey: qk.versions(mid), queryFn: () => api.listVersions(mid) });
+/**
+ * Versions and program status can change outside this browser (the export helper uploads from PowerShell on the
+ * engineering PC; the gateway reports drift). These queries refetch when the user returns to the tab, unlike the
+ * app default, so a banner never outlives the upload that resolved it.
+ */
+const FRESH_ON_RETURN = { refetchOnWindowFocus: 'always' as const };
+
+export const useMachines = (q: string) => useQuery({ queryKey: qk.machines(q), queryFn: () => api.listMachines(q || undefined), ...FRESH_ON_RETURN });
+export const useMachine = (id: string) => useQuery({ queryKey: qk.machine(id), queryFn: () => api.getMachine(id), ...FRESH_ON_RETURN });
+export const useVersions = (mid: string) => useQuery({ queryKey: qk.versions(mid), queryFn: () => api.listVersions(mid), ...FRESH_ON_RETURN });
 export const useVersion = (vid: string, enabled = true) => useQuery({ queryKey: qk.version(vid), queryFn: () => api.getVersion(vid), enabled });
 export const useBlocks = (vid: string) => useQuery({ queryKey: qk.blocks(vid), queryFn: () => api.listBlocks(vid) });
 export const useBlock = (vid: string, bid: string | undefined) =>
@@ -151,3 +164,24 @@ export const useDeviceTree = (mid: string) =>
 export const useTags = (vid: string) => useQuery({ queryKey: qk.tags(vid), queryFn: () => api.listTags(vid), enabled: !!vid, staleTime: 5 * 60_000 });
 export const useAlarmCards = (vid: string, enabled = true) =>
   useQuery({ queryKey: qk.alarmCards(vid), queryFn: () => api.alarmCards(vid), enabled: enabled && !!vid, staleTime: 5 * 60_000 });
+
+// ---------------------------------------------------------------- v0.6 program sync
+
+export const useProgramStatus = (mid: string, enabled = true) =>
+  useQuery({ queryKey: qk.programStatus(mid), queryFn: () => api.getProgramStatus(mid), enabled: enabled && !!mid, refetchInterval: 30_000, ...FRESH_ON_RETURN });
+export const useUploadTokens = (mid: string, enabled = true) =>
+  useQuery({ queryKey: qk.uploadTokens(mid), queryFn: () => api.listUploadTokens(mid), enabled: enabled && !!mid });
+
+// ---------------------------------------------------------------- v0.7 HMI screens (display only)
+
+export const useHmiDevices = (vid: string) =>
+  useQuery({ queryKey: qk.hmiDevices(vid), queryFn: () => api.hmiDevices(vid), enabled: !!vid, staleTime: 5 * 60_000 });
+export const useHmiScreen = (vid: string, device: string | undefined, screen: string | undefined) =>
+  useQuery({
+    queryKey: qk.hmiScreen(vid, device ?? '', screen ?? ''),
+    queryFn: () => api.hmiScreen(vid, device!, screen!),
+    enabled: !!vid && !!device && !!screen,
+    staleTime: 5 * 60_000,
+  });
+export const useHmiUsage = (vid: string, key: string | undefined) =>
+  useQuery({ queryKey: qk.hmiUsage(vid, key ?? ''), queryFn: () => api.hmiUsage(vid, key!), enabled: !!vid && !!key, staleTime: 5 * 60_000 });

@@ -16,6 +16,9 @@ import { LocationList } from './LocationList';
 import { AssignmentRow } from './NetworkTextView';
 import { useOpenEntryForm } from '../logbook/EntryForm';
 import { xrefLink } from '../logbook/links';
+import { HmiUsageSection } from '../hmi/HmiUsageSection';
+import { hmiWrites } from '../hmi/hmiUtil';
+import { useHmiUsage } from '../api/hooks';
 
 /** Cross-reference side sheet (wide screens) / bottom sheet (tablet portrait), with tag card and cone. */
 export function XrefPanel({ request, onClose }: { request: XrefRequest; onClose: () => void }) {
@@ -191,12 +194,14 @@ export function XrefPanel({ request, onClose }: { request: XrefRequest; onClose:
 function TagCardView({ card }: { card: TagCard }) {
   const t = useT();
   const { machineId, versionId, blockHref } = useCode();
+  // Same query as the "På HMI" section below (shared cache): panel buttons that set or reset this operand.
+  const fromHmi = hmiWrites(useHmiUsage(versionId, card.key).data).length;
   const logHref = `/machines/${encodeURIComponent(machineId)}/versions/${encodeURIComponent(versionId)}/logbook?linked=${encodeURIComponent(card.key)}&label=${encodeURIComponent(card.label)}`;
   return (
     <section className="tag-card" aria-label={t('card.title')}>
       <h3 className="h3">{t('card.writers', { n: card.writers.length })}</h3>
       {card.writers.length === 0 ? (
-        <p className="muted small">{t('card.noWriters')}</p>
+        <p className="muted small">{fromHmi > 0 ? t('card.noWritersButHmi', { n: fromHmi }) : t('card.noWriters')}</p>
       ) : (
         <ul className="assign-list">
           {card.writers.map((a, i) => (
@@ -209,6 +214,7 @@ function TagCardView({ card }: { card: TagCard }) {
               </ul>
             </li>
           ))}
+      {card.writers.length > 0 && fromHmi > 0 && <p className="small">{t('card.alsoFromHmi', { n: fromHmi })}</p>}
         </ul>
       )}
       <h3 className="h3">{t('card.readers', { n: card.readers.length })}</h3>
@@ -235,6 +241,7 @@ function TagCardView({ card }: { card: TagCard }) {
           </ul>
         </>
       )}
+      <HmiUsageSection machineId={machineId} versionId={versionId} k={card.key} />
       <p className="small">
         <Icon name="book" />{' '}
         {card.logbookEntries > 0 ? <Link to={logHref}>{t('log.count', { n: card.logbookEntries })}</Link> : t('card.noLog')}

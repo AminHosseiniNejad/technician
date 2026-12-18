@@ -1,22 +1,77 @@
+import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { useOnlineConfig, useVersions } from '../api/hooks';
+import { useMutation } from '@tanstack/react-query';
+import { api } from '../api/client';
+import { useMachine, useOnlineConfig, useVersions } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';
-import { useT, type MessageKey } from '../i18n';
+import { useI18n, useT, type MessageKey } from '../i18n';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
-import { AdminSetup } from './AdminSetup';
+import { AdminSetup, pairingText } from './AdminSetup';
+import { downloadText, launcherScript } from './gatewayLauncher';
 import { EventsView } from './EventsView';
 import { StatusCard } from './StatusCard';
 import { TrendsView } from './TrendsView';
 import { WatchTablesView } from './WatchTablesView';
+import { WriteView } from '../write/WriteView';
 
-type View = 'status' | 'watch' | 'trends' | 'events' | 'admin';
+type View = 'status' | 'watch' | 'trends' | 'events' | 'write' | 'admin';
 const VIEWS: { id: View; label: MessageKey; admin?: boolean }[] = [
   { id: 'status', label: 'online.view.status' },
   { id: 'watch', label: 'online.view.watch' },
   { id: 'trends', label: 'online.view.trends' },
   { id: 'events', label: 'online.view.events' },
+  { id: 'write', label: 'write.view' },
   { id: 'admin', label: 'online.view.admin', admin: true },
 ];
+
+/**
+ * v0.14 admin: "Start gateway" downloads a launcher for the PC next to the PLC, with a fresh one-time pairing code
+ * (the code replaces earlier unused ones). The gateway itself stays a separate program on the plant side.
+ */
+function StartGateway({ machineId }: { machineId: string }) {
+  const { t, locale } = useI18n();
+  const machine = useMachine(machineId);
+  const [open, setOpen] = useState(false);
+  const make = useMutation({
+    mutationFn: () => api.createGatewayPairing(machineId),
+    onSuccess: (p) => {
+      const script = launcherScript({ machineName: machine.data?.name ?? 'machine', pairingText: pairingText(window.location.origin, p.code), expiresAt: p.expiresAt });
+      downloadText('start-technician-gateway.cmd', script);
+    },
+  });
+  if (!open) {
+    return (
+      <button type="button" className="btn btn-primary" onClick={() => setOpen(true)}>
+        <Icon name="sync" /> {t('online.start.button')}
+      </button>
+    );
+  }
+  return (
+    <div className="card start-gateway" role="dialog" aria-label={t('online.start.title')}>
+      <h3 className="h4">{t('online.start.title')}</h3>
+      <ol className="small">
+        <li>{t('online.start.step1')}</li>
+        <li>{t('online.start.step2')}</li>
+        <li>{t('online.start.step3')}</li>
+        <li>{t('online.start.step4')}</li>
+      </ol>
+      {make.isSuccess && (
+        <p className="small" role="status">
+          {t('online.start.downloaded', { at: new Date(make.data.expiresAt).toLocaleTimeString(locale === 'sv' ? 'sv-SE' : 'en-GB') })}
+        </p>
+      )}
+      {make.isError && <ErrorBox error={make.error} />}
+      <div className="row wrap">
+        <button type="button" className="btn btn-primary" disabled={make.isPending} onClick={() => make.mutate()}>
+          <Icon name="download" /> {t('online.start.download')}
+        </button>
+        <button type="button" className="btn" onClick={() => setOpen(false)}>
+          {t('online.start.close')}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Hook for sub-views: URL search params as a small state store. */
 export function useParamState(): [URLSearchParams, (patch: Record<string, string | undefined>) => void] {
@@ -32,7 +87,10 @@ export function useParamState(): [URLSearchParams, (patch: Record<string, string
   return [params, set];
 }
 
-/** "Online": read-only live data of an S7-1500 (status, watch tables, trends, PLC alarms, setup). */
+/**
+ * "Online": live data of an S7-1500 (status, watch tables, trends, PLC alarms, setup), read only. v0.12: writing
+ * values is the separate, locked "Write values" view (write right, password + passkey, four eyes).
+ */
 export function OnlineTab() {
   const t = useT();
   const { machineId = '', versionId: routeVersion } = useParams();
@@ -53,6 +111,7 @@ export function OnlineTab() {
     <div className="page-section online-tab">
       <div className="page-head">
         <h2>{t('online.title')}</h2>
+        {c && isAdmin && <StartGateway machineId={machineId} />}
       </div>
       <p className="notice notice-info online-banner" role="note">
         <Icon name="lock" /> <span>
@@ -80,6 +139,8 @@ export function OnlineTab() {
         <WatchTablesView machineId={machineId} versionId={versionId} config={c} />
       ) : view === 'trends' ? (
         <TrendsView machineId={machineId} versionId={versionId} config={c} />
+      ) : view === 'write' ? (
+        <WriteView machineId={machineId} />
       ) : view === 'events' ? (
         <EventsView machineId={machineId} versionId={versionId} config={c} />
       ) : (

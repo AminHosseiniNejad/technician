@@ -48,6 +48,8 @@ export const documentRoutes =
       if (!CATEGORIES.includes(category)) throw badRequest(`category must be one of ${CATEGORIES.join(', ')}`);
       const visibility = (fields.visibility || 'internal') as DocumentVisibility;
       if (!VISIBILITY.includes(visibility)) throw badRequest('visibility must be public or internal');
+      // declared by the uploader: made with AI outside Technician (AI Act Art. 50 marking in the list and QR page)
+      const aiGenerated = fields.aiGenerated === 'true';
 
       const sha256 = await files.put(file.data);
       const id = randomUUID();
@@ -57,14 +59,15 @@ export const documentRoutes =
           [req.params.id, title],
         );
         await tx.query(
-          `INSERT INTO documents (id, machine_id, title, category, visibility, file_name, content_type, bytes, sha256, version, created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-          [id, req.params.id, title, category, visibility, file.filename.replace(/^.*[\\/]/, ''), file.mimetype || 'application/octet-stream', file.data.length, sha256, rows[0]!.next, user.id],
+          `INSERT INTO documents (id, machine_id, title, category, visibility, file_name, content_type, bytes, sha256, version, created_by, ai_generated)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          [id, req.params.id, title, category, visibility, file.filename.replace(/^.*[\\/]/, ''), file.mimetype || 'application/octet-stream', file.data.length, sha256, rows[0]!.next, user.id, aiGenerated],
         );
         await audit(tx, user, 'document.upload', 'document', id, `Uploaded document "${title}" version ${rows[0]!.next}`, {
           machineId: req.params.id,
           category,
           visibility,
+          aiGenerated,
           sha256,
           bytes: file.data.length,
         });

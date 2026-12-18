@@ -39,7 +39,8 @@ export const publicRoutes =
         serial: m.serial ?? undefined,
         compliance,
         hasSbom: publicSbom === true && !!m.latest_version,
-        documents: docs.map(({ id, title, category, fileName, contentType, bytes, createdAt, version, sha256 }) => ({
+        documents: docs.map(({ id, title, category, fileName, contentType, bytes, createdAt, version, sha256, aiGenerated }) => ({
+          ...(aiGenerated ? { aiGenerated: true } : {}),
           id,
           title,
           category,

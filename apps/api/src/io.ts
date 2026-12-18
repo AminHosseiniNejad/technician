@@ -174,28 +174,28 @@ export const CSV_BOM = '﻿';
 
 export const IO_CSV_HEADER = ['Station', 'Rack', 'Slot', 'Subslot', 'Channel', 'Module', 'Order number', 'Direction', 'Signal', 'Address', 'Symbol', 'Comment', 'Data type', 'Safety', 'Uses'];
 
+/** The I/O list as table rows (IO_CSV_HEADER order), shared by the CSV and the Excel download. */
+export function ioRows(points: IoPoint[]): (string | number | undefined)[][] {
+  return points.map((p) => [
+    p.station,
+    p.rack,
+    p.slot,
+    p.subslot,
+    p.noModule ? '' : p.channel,
+    p.noModule ? '(no module)' : p.moduleName,
+    p.moduleOrderNumber,
+    p.direction,
+    p.signal,
+    p.address,
+    p.symbol,
+    p.comment,
+    p.datatype,
+    p.safety ? 'yes' : 'no',
+    p.uses,
+  ]);
+}
+
 export function ioCsv(points: IoPoint[]): string {
-  const lines = [csvLine(IO_CSV_HEADER)];
-  for (const p of points) {
-    lines.push(
-      csvLine([
-        p.station,
-        p.rack,
-        p.slot,
-        p.subslot,
-        p.noModule ? '' : p.channel,
-        p.noModule ? '(no module)' : p.moduleName,
-        p.moduleOrderNumber,
-        p.direction,
-        p.signal,
-        p.address,
-        p.symbol,
-        p.comment,
-        p.datatype,
-        p.safety ? 'yes' : 'no',
-        p.uses,
-      ]),
-    );
-  }
+  const lines = [csvLine(IO_CSV_HEADER), ...ioRows(points).map(csvLine)];
   return CSV_BOM + lines.join('\r\n') + '\r\n';
 }

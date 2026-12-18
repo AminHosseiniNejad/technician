@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Block, ConeNode, LiveValue } from '@technician/api-contract';
 import { coneSatisfaction, formatLive, isStale, keepKeys, mergeValues, STREAM_SILENCE_MS, type LiveCell } from './online/liveValues';
-import { buildKeyLookup, isLiveKey, operandKey, visibleKeys } from './code/onlineKeys';
+import { blockLiveKeys, buildKeyLookup, instanceKey, instancesOf, isLiveKey, leafPaths, MAX_DB_LIVE, operandKey, visibleKeys } from './code/onlineKeys';
 import { boolLane, downsample, isBoolSeries, seriesPaths, toPoints, valueExtent, type Frame, type Pt } from './online/trendChart';
 import { mapDisplayFormat, operandToKey, parseWatchTableXml, previewKeys } from './online/watchXml';
 import { flattenCone } from './code/coneUtil';
@@ -136,6 +136,51 @@ describe('visible keys for online mode', () => {
   });
 });
 
+describe('online values of data blocks and FB instances', () => {
+  const fb = {
+    id: 'FB10',
+    name: 'Motor_FB',
+    kind: 'FB',
+    protected: false,
+    interface: [
+      { section: 'Input', members: [{ name: 'Enable', datatype: 'Bool' }] },
+      { section: 'Static', members: [{ name: 'State', datatype: 'Struct', members: [{ name: 'Running', datatype: 'Bool' }, { name: 'Hours', datatype: 'Real' }] }] },
+      { section: 'Temp', members: [{ name: 'tmp', datatype: 'Int' }] },
+    ],
+    networks: [{ index: 1, accesses: [{ operand: { raw: '#Enable', kind: 'local', name: 'Enable' } }, { operand: { raw: '#tmp', kind: 'local', name: 'tmp' } }] }],
+  } as unknown as Block;
+  const lk = buildKeyLookup([], [{ id: 'FB10', kind: 'FB', name: 'Motor_FB' }]);
+
+  it('lists the leaf members of a data block, capped for the gateway', () => {
+    const members = Array.from({ length: MAX_DB_LIVE + 20 }, (_, i) => ({ name: `v${i}`, datatype: 'Int' }));
+    const db = { id: 'DB5', name: 'Plant_Data', kind: 'DB', protected: false, networks: [], interface: [{ section: 'Static', members }] } as unknown as Block;
+    const r = blockLiveKeys(db, lk);
+    expect(r.total).toBe(MAX_DB_LIVE + 20);
+    expect(r.keys).toHaveLength(MAX_DB_LIVE);
+    expect(r.keys[0]).toBe('db:Plant_Data.v0');
+    expect(leafPaths(fb.interface)).toEqual(['Enable', 'State.Running', 'State.Hours', 'tmp']);
+  });
+
+  it("reads an FB's inputs, outputs and statics from the chosen instance DB, never its temps", () => {
+    expect(instanceKey('local:FB10.Enable', fb, 'Motor1_DB')).toBe('db:Motor1_DB.Enable');
+    expect(instanceKey('local:FB10.State.Running', fb, 'Motor1_DB')).toBe('db:Motor1_DB.State.Running');
+    expect(instanceKey('local:FB10.tmp', fb, 'Motor1_DB')).toBe('local:FB10.tmp');
+    expect(instanceKey('local:FB10.Enable', fb, undefined)).toBe('local:FB10.Enable');
+    expect(blockLiveKeys(fb, lk, 'Motor1_DB').keys).toEqual(['db:Motor1_DB.Enable', 'db:Motor1_DB.State.Hours', 'db:Motor1_DB.State.Running']);
+    expect(blockLiveKeys(fb, lk).keys).toEqual([]);
+  });
+
+  it('finds the instance DBs of an FB by id or name', () => {
+    const blocks = [
+      { id: 'DB1', kind: 'DB' as const, name: 'Motor2_DB', instanceOf: 'Motor_FB' },
+      { id: 'DB2', kind: 'DB' as const, name: 'Motor1_DB', instanceOf: 'FB10' },
+      { id: 'DB3', kind: 'DB' as const, name: 'Other', instanceOf: 'FB11' },
+      { id: 'DB4', kind: 'DB' as const, name: 'Global' },
+    ];
+    expect(instancesOf({ id: 'FB10', name: 'Motor_FB' }, blocks)).toEqual(['Motor1_DB', 'Motor2_DB']);
+  });
+});
+
 // ---------------------------------------------------------------- trend chart
 
 const frame: Frame = { t0: 0, t1: 1000, x0: 0, x1: 100, yTop: 0, yBottom: 100, vMin: 0, vMax: 10 };
@@ -259,19 +304,38 @@ function files(dir: string): string[] {
   });
 }
 
-describe('no control writes a PLC value', () => {
-  it('UI components contain no force / modify / write-value controls (i18n texts explaining the rule are allowed)', () => {
-    const banned = [/\bforc(e|ed|ing)\b/i, /modify\s*value/i, /modifyValue/i, /forceValue/i, /skriv\s*värde/i, /\bwriteValue\b/i, /\bwrite(Node|Tag|Plc)\b/i, /tvinga/i];
+describe('no control writes a PLC value outside the locked write service', () => {
+  /** v0.12: writing single values exists only in src/write/ (write right, password + passkey, four eyes). */
+  const WRITE_DIR = join(SRC, 'write');
+  const inWriteDir = (f: string) => f.startsWith(WRITE_DIR);
+
+  it('no UI component forces or modifies values; write-value controls only in src/write/', () => {
+    const neverAnywhere = [/\bforc(e|ed|ing)\b/i, /modify\s*value/i, /modifyValue/i, /forceValue/i, /tvinga/i, /\bwrite(Node|Tag|Plc)\b/i];
+    const onlyInWrite = [/skriv\s*värde/i, /\bwriteValue\b/i, /\bWriteValue\b/];
     const ui = files(SRC).filter((f) => f.endsWith('.tsx'));
     expect(ui.length).toBeGreaterThan(50);
     const hits: string[] = [];
     for (const f of ui) {
       const text = readFileSync(f, 'utf8');
       text.split('\n').forEach((line, i) => {
-        if (banned.some((re) => re.test(line))) hits.push(`${f}:${i + 1}: ${line.trim()}`);
+        if (neverAnywhere.some((re) => re.test(line)) || (!inWriteDir(f) && onlyInWrite.some((re) => re.test(line)))) hits.push(`${f}:${i + 1}: ${line.trim()}`);
       });
     }
     expect(hits).toEqual([]);
+  });
+
+  it('only src/write/ calls the write routes, and every write action goes through the step-up dialog', () => {
+    const calls = /api\.(requestWrite|decideWrite|setWrite|addWriteAllow|writeChallenge)\(/;
+    const callers = files(SRC)
+      .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('.test.ts') && !f.includes(join('api', '')))
+      .filter((f) => calls.test(readFileSync(f, 'utf8')));
+    expect(callers.length).toBeGreaterThan(0);
+    expect(callers.filter((f) => !inWriteDir(f))).toEqual([]);
+    const view = readFileSync(join(WRITE_DIR, 'WriteView.tsx'), 'utf8');
+    // requests, decisions, switching on and allow-list entries are sent only from inside onProven (with a stepUp)
+    for (const m of view.matchAll(/await api\.(requestWrite|decideWrite|setWrite|addWriteAllow)\(([^;]*)\);/g)) expect(m[2]).toMatch(/stepUp/);
+    // switching off is the one call without proof (stopping must always be easy)
+    expect(view).toMatch(/api\.setWrite\(machineId, \{ enabled: false \}\)/);
   });
 
   it('the API client has no route that sends a value to the PLC', () => {

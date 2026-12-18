@@ -1,0 +1,128 @@
+// Technician drift check: program checksums for the read-only OPC UA gateway.
+//
+// NOT COMPILED IN TIA PORTAL YET. Import as an external source, generate the blocks, compile and test on a test
+// CPU or in PLCSIM before using it on a production CPU. See tools/plc/README.md.
+//
+// What it does: every IntervalTime (default 5 s) it reads the CPU's program checksums with GetChecksum,
+// first Scope 1 (standard blocks), then Scope 2 (safety blocks), one job at a time, and copies each finished
+// (Done) result into "Technician_Checksum". GetChecksum's STATUS is only valid in the cycle it is output, so it
+// is copied to the DB as well. 16#7001 / 16#7002 = job in progress (keep calling). 16#8091 on Scope 2 = not
+// supported / no safety program: Safety stays 16#00 and the status is recorded.
+// Nothing in this source writes anything but its own two DBs. The drift check never writes to the PLC.
+
+DATA_BLOCK "Technician_Checksum"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+   VAR
+      Standard : Array[0..7] of Byte;   // GetChecksum Scope 1 (standard blocks), last Done result
+      Safety : Array[0..7] of Byte;   // GetChecksum Scope 2 (safety blocks), last Done result; 16#00 without a safety program
+      StatusStandard : Word;   // Last GetChecksum STATUS for Scope 1
+      StatusSafety : Word;   // Last GetChecksum STATUS for Scope 2 (16#8091: no safety program)
+   END_VAR
+
+BEGIN
+
+END_DATA_BLOCK
+
+FUNCTION_BLOCK "Technician_ChecksumReader"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT
+      IntervalTime : Time := T#5S;   // Pause between two complete readings (Scope 1 + Scope 2)
+   END_VAR
+
+   VAR_OUTPUT
+      Reading : Bool;   // A GetChecksum job is in progress
+      LastError : Bool;   // The last job ended with Error (see the Status words in "Technician_Checksum")
+   END_VAR
+
+   VAR
+      Step : Int;   // 0 = wait for the interval, 1 = Scope 1 (standard), 2 = Scope 2 (safety)
+      IntervalTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      ChecksumStd {InstructionName := 'GetChecksum'; LibVersion := '1.0'} : GetChecksum;
+      ChecksumSafe {InstructionName := 'GetChecksum'; LibVersion := '1.0'} : GetChecksum;
+      Buffer : Array[0..7] of Byte;   // Result of the running job, copied to the DB only on Done
+      Done : Bool;
+      Busy : Bool;
+      Error : Bool;
+      Status : Word;
+   END_VAR
+
+   VAR_TEMP
+      i : Int;
+   END_VAR
+
+   VAR CONSTANT
+      STATUS_NO_SAFETY : Word := 16#8091;
+   END_VAR
+
+
+BEGIN
+	// ---- 0: wait for the interval
+	#IntervalTimer(IN := (#Step = 0), PT := #IntervalTime);
+	IF #Step = 0 AND #IntervalTimer.Q THEN
+	    #Step := 1;
+	END_IF;
+
+	// ---- 1: standard blocks (Scope 1)
+	IF #Step = 1 THEN
+	    #ChecksumStd(Scope := 1,
+	                 Done => #Done,
+	                 Busy => #Busy,
+	                 Error => #Error,
+	                 Status => #Status,
+	                 Checksum := #Buffer);
+	    IF #Done THEN
+	        "Technician_Checksum".Standard := #Buffer;
+	        "Technician_Checksum".StatusStandard := #Status;
+	        #LastError := FALSE;
+	        #Step := 2;
+	    ELSIF #Error THEN
+	        // Keep the last good value; the status tells why (STATUS is valid in this cycle only).
+	        "Technician_Checksum".StatusStandard := #Status;
+	        #LastError := TRUE;
+	        #Step := 2;
+	    END_IF;
+	    // otherwise Busy (16#7001 / 16#7002): call again next cycle
+	END_IF;
+
+	// ---- 2: safety blocks (Scope 2)
+	IF #Step = 2 THEN
+	    #ChecksumSafe(Scope := 2,
+	                  Done => #Done,
+	                  Busy => #Busy,
+	                  Error => #Error,
+	                  Status => #Status,
+	                  Checksum := #Buffer);
+	    IF #Done THEN
+	        "Technician_Checksum".Safety := #Buffer;
+	        "Technician_Checksum".StatusSafety := #Status;
+	        #Step := 0;
+	    ELSIF #Error THEN
+	        "Technician_Checksum".StatusSafety := #Status;
+	        IF #Status = #STATUS_NO_SAFETY THEN
+	            // Not supported / no safety program: Safety stays 16#00 (not an error for the drift check).
+	            FOR #i := 0 TO 7 DO
+	                "Technician_Checksum".Safety[#i] := 16#00;
+	            END_FOR;
+	        ELSE
+	            #LastError := TRUE;
+	        END_IF;
+	        #Step := 0;
+	    END_IF;
+	END_IF;
+
+	#Reading := #Step <> 0;
+
+END_FUNCTION_BLOCK
+
+DATA_BLOCK "Technician_ChecksumReader_DB"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+NON_RETAIN
+"Technician_ChecksumReader"
+
+BEGIN
+
+END_DATA_BLOCK

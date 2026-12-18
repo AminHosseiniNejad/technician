@@ -1,7 +1,8 @@
 /**
- * Read-only enforcement: the gateway must never be able to change a PLC value.
+ * Read-only enforcement: the gateway reads through a wrapper that cannot change a PLC value.
  * 1. Source scan of every .ts file in apps/gateway/src.
  * 2. The runtime wrapper objects expose no write / call / method / history functions.
+ * 3. v0.12: approved writes go through opcua/writer.ts only: one write line, imported only by gateway.ts.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -22,6 +23,17 @@ function tsFiles(dir: string): string[] {
 }
 
 const FORBIDDEN_CALLS = [/\.write\s*\(/, /writeSingleNode/, /\.call\s*\(/, /callMethod/, /historyUpdate/i];
+/**
+ * v0.8: the S7comm module must put bytes on its TCP socket. That single transport line is allowed; what it can send is
+ * checked below (only the frame builders for connect, setup 0xF0 and read var 0x04 exist).
+ */
+const S7_MODULE = join('s7', 's7ReadOnly.ts');
+const WRITER = join('opcua', 'writer.ts');
+const ALLOWED_LINES = new Map([
+  [S7_MODULE, /^sock\.write\(frame\); \/\/ only frames built above/],
+  [WRITER, /^const status = await session\.write\(\{ nodeId: w\.nodeId, attributeId: AttributeIds\.Value, value: \{ value: new Variant\(/],
+]);
+const WEBAPI_MODULE = join('webapi', 'webApiReadOnly.ts');
 const FORBIDDEN_KEY = /write|call|method|history/i;
 
 describe('gateway read-only enforcement', () => {
@@ -36,14 +48,65 @@ describe('gateway read-only enforcement', () => {
     const hits: string[] = [];
     for (const f of files) {
       const text = readFileSync(f, 'utf8');
+      const allowed = ALLOWED_LINES.get(relative(SRC, f));
       text.split('\n').forEach((line, i) => {
+        if (allowed?.test(line.trim())) return;
         for (const re of FORBIDDEN_CALLS) if (re.test(line)) hits.push(`${relative(SRC, f)}:${i + 1}: ${line.trim()}`);
       });
     }
     expect(hits).toEqual([]);
   });
 
-  it('only readOnlySession.ts imports node-opcua, and nothing named write/call', () => {
+  it('the S7comm module only knows the setup (0xF0) and read var (0x04) functions', () => {
+    const text = readFileSync(join(SRC, S7_MODULE), 'utf8');
+    // S7 job header 0x32 0x01 ... then the function code: only these builders exist
+    const builders = [...text.matchAll(/^export function (\w+)\(/gm)].map((m) => m[1]).sort();
+    expect(builders).toEqual(['connectionRequest', 'decodeValue', 'parseReadVarResponse', 'parseS7Address', 'planReads', 'readVarRequest', 'setupCommunication']);
+    expect(text).toMatch(/params\[0\] = 0x04;/);
+    expect(text).toMatch(/\[0xf0, 0x00, 0x00, 0x01/);
+    expect(text).not.toMatch(/0x05\s*[,;]\s*\/\/\s*write|write ?var\s*\(|0x1[ad]\b|0x28\b|0x29\b/i); // no write var, up/download, PLC control/stop
+    // only the S7 module opens TCP sockets
+    for (const f of files) {
+      if (relative(SRC, f) === S7_MODULE) continue;
+      expect(readFileSync(f, 'utf8'), relative(SRC, f)).not.toMatch(/import\s*\{[^}]*\bconnect\b[^}]*\}\s*from\s*['"]node:net['"]|createConnection\(\{ *port: *102/);
+    }
+  });
+
+  it('the Web API module names no JSON-RPC method outside its read list', () => {
+    const text = readFileSync(join(SRC, WEBAPI_MODULE), 'utf8');
+    const methods = new Set([...text.matchAll(/'((?:Api|PlcProgram|Plc|Files|WebApp|Alarms|DiagnosticBuffer|Project|Syslog|Modules|Redundancy|Tickets)\.\w+)'/g)].map((m) => m[1]));
+    expect([...methods].sort()).toEqual([
+      'Alarms.Browse',
+      'Api.Browse',
+      'Api.GetPermissions',
+      'Api.Login',
+      'Api.Logout',
+      'Api.Ping',
+      'DiagnosticBuffer.Browse',
+      'Plc.ReadOperatingMode',
+      'PlcProgram.Read',
+    ]);
+    // nothing that writes, acknowledges, changes mode or touches files
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(code).not.toMatch(/Write|Acknowledge|RequestChange|Files\.|Tickets\.|Backup|Restore/);
+    for (const f of files) {
+      if (relative(SRC, f) === WEBAPI_MODULE) continue;
+      expect(readFileSync(f, 'utf8'), relative(SRC, f)).not.toMatch(/\/api\/jsonrpc|PlcProgram\./);
+    }
+  });
+
+  it('writer.ts is the only writer: one write line, no method calls, only gateway.ts imports it', () => {
+    const text = readFileSync(join(SRC, WRITER), 'utf8');
+    expect(text.split('\n').filter((l) => /\.write\s*\(/.test(l))).toHaveLength(1);
+    expect(text).not.toMatch(/\.call\s*\(|callMethod|historyUpdate|writeSingleNode/i);
+    expect([...text.matchAll(/^export (?:async )?function (\w+)/gm)].map((m) => m[1]).sort()).toEqual(['executeWrite', 'localRefusal']);
+    // runtime imports only (config.ts may import the WriterConfig type)
+    const runtimeImport = /^import\s+(?!type\b)[^;]*?from\s+['"]\.{1,2}\/(?:opcua\/)?writer\.js['"]/m;
+    const importers = files.filter((f) => runtimeImport.test(readFileSync(f, 'utf8'))).map((f) => relative(SRC, f).split(sep).join('/'));
+    expect(importers).toEqual(['gateway.ts']);
+  });
+
+  it('only readOnlySession.ts (and writer.ts) import node-opcua, and nothing named write/call', () => {
     const hits: string[] = [];
     const importRe = /import\s+(?:type\s+)?([\s\S]*?)\s+from\s+['"](node-opcua[^'"]*)['"]/g;
     for (const f of files) {
@@ -52,7 +115,7 @@ describe('gateway read-only enforcement', () => {
       for (const m of text.matchAll(importRe)) {
         const names = m[1];
         if (/write|call/i.test(names) || /write|call/i.test(m[2])) hits.push(`${rel}: imports ${names.replace(/\s+/g, ' ')} from ${m[2]}`);
-        if (rel !== WRAPPER && rel.split(sep).join('/') !== 'opcua/readOnlySession.ts') hits.push(`${rel}: imports ${m[2]} outside the wrapper`);
+        if (rel !== WRAPPER && rel !== WRITER) hits.push(`${rel}: imports ${m[2]} outside the wrapper`);
       }
       if (/require\(\s*['"]node-opcua|import\(\s*['"]node-opcua/.test(text)) hits.push(`${rel}: dynamic node-opcua import`);
     }
@@ -76,8 +139,11 @@ describe('gateway read-only enforcement', () => {
         expect(Object.isFrozen(o)).toBe(true);
         expect(allKeys(o).filter((k) => FORBIDDEN_KEY.test(k))).toEqual([]);
       }
-      expect(allKeys(session).sort()).toEqual(['browse', 'close', 'createSubscription', 'read']);
-      expect(allKeys(sub).sort()).toEqual(['monitor', 'monitorEvents', 'terminate', 'unmonitor']);
+      expect(allKeys(session).sort()).toEqual(['browse', 'close', 'createSubscription', 'read', 'sessionTimeoutMs']);
+      expect(allKeys(sub).sort()).toEqual(['granted', 'monitor', 'monitorEvents', 'terminate', 'unmonitor']);
+      // the two non-function keys are plain values for the connection log
+      expect(typeof session.sessionTimeoutMs).toBe('number');
+      expect(Object.values(sub.granted).every((v) => typeof v === 'number')).toBe(true);
       // read works through the wrapper
       const [v] = await session.read([{ nodeId: 'ns=3;s="Motor_Run"', attribute: 'Value' }]);
       expect(v.quality).toBe('Good');

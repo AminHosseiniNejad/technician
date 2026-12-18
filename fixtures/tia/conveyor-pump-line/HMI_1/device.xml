@@ -1,0 +1,8 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by the Technician export helper (not by TIA Portal): device data Openness has outside the screen exports. -->
+<TechnicianHmiDevice>
+  <Name>HMI_1</Name>
+  <TypeName>TP700 Comfort</TypeName>
+  <OrderNumber>6AV2 124-0GC01-0AX0</OrderNumber>
+  <Firmware>V17.0.0.0</Firmware>
+</TechnicianHmiDevice>

@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.2.0",
     "@tanstack/react-query": "^5.108.7",
     "diff": "^9.0.0",
     "react": "^19.3.1",

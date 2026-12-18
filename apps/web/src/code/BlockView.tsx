@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useBlock, useBlockText, useLinkCounts, useLogbook } from '../api/hooks';
+import { useBlock, useBlocks, useBlockText, useLinkCounts, useLogbook } from '../api/hooks';
 import { useOpenEntryForm } from '../logbook/EntryForm';
 import { blockLink, matchesFilter, networkCounts, networkLink } from '../logbook/links';
 import { useT } from '../i18n';
@@ -9,12 +9,12 @@ import { LangBadge } from './Badges';
 import { parseTargetHash, useCode } from './CodeContext';
 import { InterfaceTable } from './InterfaceTable';
 import { NetworkView } from './NetworkView';
-import { useLiveRaw, useRegisterLiveKeys } from '../online/LiveContext';
-import { visibleKeys } from './onlineKeys';
+import { LiveContext, useLiveRaw, useRegisterLiveKeys, type LiveCtx } from '../online/LiveContext';
+import { blockLiveKeys, INSTANCE_SECTIONS, instanceKey, instancesOf } from './onlineKeys';
 
 export function BlockView({ blockId }: { blockId: string }) {
   const t = useT();
-  const { machineId, versionId, openOperand, blockHref } = useCode();
+  const { machineId, versionId, openOperand, openKey, blockHref } = useCode();
   const block = useBlock(versionId, blockId);
   const openForm = useOpenEntryForm();
   const counts = useLinkCounts(versionId);
@@ -25,10 +25,27 @@ export function BlockView({ blockId }: { blockId: string }) {
   const netCounts = networkCounts((recent.data ?? []).filter((e) => matchesFilter(e, { linked: blockId })), blockId);
   const logHref = (ref: string, label: string) =>
     `/machines/${encodeURIComponent(machineId)}/versions/${encodeURIComponent(versionId)}/logbook?linked=${encodeURIComponent(ref)}&label=${encodeURIComponent(label)}`;
-  // Online mode subscribes only to the keys of this block's networks.
+  // Online mode subscribes only to what this block shows: its networks' operands, a data block's members, and an
+  // FB's own members in the chosen instance DB (like TIA Portal's "monitor with instance").
   const liveRaw = useLiveRaw();
-  const keys = useMemo(() => (block.data && liveRaw?.lookup ? visibleKeys(block.data, liveRaw.lookup) : []), [block.data, liveRaw?.lookup]);
-  useRegisterLiveKeys('block', keys);
+  const blocks = useBlocks(versionId);
+  const instances = useMemo(() => (block.data?.kind === 'FB' && blocks.data ? instancesOf(block.data, blocks.data) : []), [block.data, blocks.data]);
+  const [chosenInstance, setInstance] = useState<string>();
+  const instanceDb = chosenInstance && instances.includes(chosenInstance) ? chosenInstance : instances[0];
+  const live = useMemo(
+    () => (block.data && liveRaw?.lookup ? blockLiveKeys(block.data, liveRaw.lookup, instanceDb) : { keys: [], total: 0 }),
+    [block.data, liveRaw?.lookup, instanceDb],
+  );
+  useRegisterLiveKeys('block', live.keys);
+  const subscribed = useMemo(() => new Set(live.keys), [live.keys]);
+  // the networks of an FB read its own members from the instance DB
+  const blockLive = useMemo<LiveCtx | null>(
+    () =>
+      liveRaw && block.data && instanceDb
+        ? { ...liveRaw, keyOf: (op, bid) => (bid === block.data!.id ? instanceKey(liveRaw.keyOf(op, bid), block.data!, instanceDb) : liveRaw.keyOf(op, bid)) }
+        : liveRaw,
+    [liveRaw, block.data, instanceDb],
+  );
   const { hash } = useLocation();
   const target = parseTargetHash(hash);
   // 'Som text' per network (set of Network.index); fetched once per block when first used.
@@ -59,6 +76,14 @@ export function BlockView({ blockId }: { blockId: string }) {
   if (block.isError) return <ErrorBox error={block.error} onRetry={() => block.refetch()} />;
   const b = block.data;
   const isData = b.kind === 'DB' || b.kind === 'UDT';
+  // Member names open their cross-reference: DB members everywhere they are used, UDT elements through every
+  // member declared with the type, block interface members inside the block.
+  const onMember = (path: string) =>
+    b.kind === 'DB'
+      ? openKey(`db:${b.name}.${path}`, `"${b.name}".${path}`)
+      : b.kind === 'UDT'
+        ? openKey(`udt:${b.name}.${path}`, `"${b.name}".${path}`)
+        : openKey(`local:${b.id}.${path}`, `#${path}`);
   const instanceTarget = b.instanceOf && /^(FB|SFB)\d+$/.test(b.instanceOf) ? b.instanceOf : undefined;
 
   return (
@@ -70,6 +95,11 @@ export function BlockView({ blockId }: { blockId: string }) {
         </h2>
         {b.title && <p className="block-title">{b.title}</p>}
         <div className="block-log row wrap">
+          {b.kind !== 'UDT' && (
+            <button type="button" className="btn btn-small" onClick={() => openKey(`block:${b.id}`, `${b.id} ${b.name}`)}>
+              <Icon name="link" /> {t('code.blockXref')}
+            </button>
+          )}
           <button type="button" className="btn btn-small" onClick={() => openForm({ machineId, versionId, links: [blockLink(b, versionId)] })}>
             <Icon name="book" /> {t('log.addToLog')}
           </button>
@@ -115,8 +145,43 @@ export function BlockView({ blockId }: { blockId: string }) {
           </p>
         )}
       </header>
-      {b.interface.length > 0 && <InterfaceTable sections={b.interface} defaultOpen={isData || b.protected} />}
+      {liveRaw?.on && b.kind === 'FB' && instances.length > 0 && (
+        <label className="field field-inline">
+          <span>{t('online.instance')}</span>
+          <select value={instanceDb} onChange={(e) => setInstance(e.target.value)}>
+            {instances.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {liveRaw?.on && b.kind === 'FB' && instances.length === 0 && <p className="small muted">{t('online.noInstance')}</p>}
+      {liveRaw?.on && live.total > live.keys.length && (
+        <p className="small muted">{t('online.dbCapped', { n: live.keys.length, total: live.total })}</p>
+      )}
+      {b.interface.length > 0 && (
+        <LiveContext.Provider value={blockLive}>
+          <InterfaceTable
+            sections={b.interface}
+            defaultOpen={isData || b.protected || (!!liveRaw?.on && (b.kind === 'DB' || !!instanceDb))}
+            onMember={onMember}
+            liveKeyOf={
+              // FC/OB temps and FBs without an instance DB have no memory to read
+              b.kind === 'DB' || instanceDb
+                ? (path, section) => {
+                    const p = path.replace(/\[[^\]]*\]/g, '');
+                    const k = b.kind === 'DB' ? `db:${b.name}.${p}` : INSTANCE_SECTIONS.has(section) ? `db:${instanceDb}.${p}` : undefined;
+                    return k && subscribed.has(k) ? k : undefined;
+                  }
+                : undefined
+            }
+          />
+        </LiveContext.Provider>
+      )}
       {!isData && !b.protected && (
+        <LiveContext.Provider value={blockLive}>
         <div className="networks">
           {b.networks.length === 0 && <p className="muted">{t('code.noNetworks')}</p>}
           {b.networks.map((n) => (
@@ -138,6 +203,7 @@ export function BlockView({ blockId }: { blockId: string }) {
             />
           ))}
         </div>
+        </LiveContext.Provider>
       )}
     </article>
   );

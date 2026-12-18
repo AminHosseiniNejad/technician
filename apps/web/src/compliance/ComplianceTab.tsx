@@ -132,7 +132,9 @@ function ComplianceForm({ machineId, initial }: { machineId: string; initial: Ma
   const { t } = useI18n();
   const qc = useQueryClient();
   const [c, setC] = useState<MachineCompliance>(initial);
-  useEffect(() => setC(initial), [initial]);
+  useEffect(() => {
+    setC(initial);
+  }, [initial]);
   const doc: Doc = c.doc ?? { directives: [], standards: [] };
   const setDoc = (patch: Partial<Doc>) => setC({ ...c, doc: { ...doc, ...patch } });
   const save = useMutation({

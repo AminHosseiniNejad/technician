@@ -14,6 +14,8 @@ import { useOnline } from '../util/useOnline';
 import { CountsBar } from './IoTab';
 import { countStates, latestResults, positionText, type PointState } from './ioUtil';
 import { flushSoon, loadNames, saveNames, useLoopQueue } from './useLoopQueue';
+import { useLiveValues } from '../online/useLive';
+import type { LoopLiveEvidence } from '@technician/api-contract';
 
 const MAX_PHOTO = 15 * 1024 * 1024;
 const PHOTO_TYPES = /^image\/(jpeg|png|webp)$/;
@@ -66,6 +68,8 @@ export function LoopCheckRun() {
   const [uploads, setUploads] = useState<PhotoUpload[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /** F9 live: when the live watch started, per point. */
+  const [watching, setWatching] = useState<Record<string, string>>({});
   const deviceRef = useRef<HTMLInputElement>(null);
 
   const c = check.data;
@@ -113,9 +117,12 @@ export function LoopCheckRun() {
       return;
     }
     const note = (notes[key] ?? '').trim();
+    // the server checks the stored samples since this time; only sent while online (a late queue flush would be refused)
+    const liveSince = online ? watching[key] : undefined;
     queue.enqueue(c.id, key, user?.id ?? '', {
       result,
       ...(note ? { note } : {}),
+      ...(liveSince ? { liveSince } : {}),
       checkedByName: names.checkedByName.trim(),
       witnessName: names.witnessName.trim(),
     });
@@ -272,6 +279,14 @@ export function LoopCheckRun() {
             position={curIndex >= 0 ? t('loop.position', { n: curIndex + 1, total: visible.length }) : ''}
             onPrev={() => go(-1)}
             onNext={() => go(1)}
+            machineId={machineId}
+            watchSince={watching[cur]}
+            onWatch={(on) => setWatching((w) => {
+              const n = { ...w };
+              if (on) n[cur] = new Date().toISOString();
+              else delete n[cur];
+              return n;
+            })}
           />
         ) : (
           <p className="empty">{t('loop.nothingHere')}</p>
@@ -410,6 +425,9 @@ function PointCard(props: {
   position: string;
   onPrev: () => void;
   onNext: () => void;
+  machineId: string;
+  watchSince?: string;
+  onWatch: (on: boolean) => void;
 }) {
   const { t, locale, point: p, server: s } = props;
   const noteId = `note-${props.pointKey}`;
@@ -439,6 +457,10 @@ function PointCard(props: {
         )}
       </header>
       <PointHistory checkId={props.checkId} pointKey={props.pointKey} serverAt={s?.at} />
+      {s?.liveEvidence && <p className="small live-evidence">{t('loop.live.recorded', { text: liveSummary(t, s.liveEvidence) })}</p>}
+      {p?.direction === 'input' && p.symbol && !p.safety && (
+        <LiveWatch t={t} machineId={props.machineId} tagKey={`tag:${p.symbol}`} since={props.watchSince} onWatch={props.onWatch} />
+      )}
       <ResultButtons t={t} state={props.state} onResult={props.onResult} />
       <label className="field" htmlFor={noteId}>
         <span>{t('loop.note')}</span>
@@ -477,10 +499,54 @@ function PointCard(props: {
   );
 }
 
+export function liveSummary(t: TFunction, e: LoopLiveEvidence): string {
+  if (!e.changes) return t('loop.live.none');
+  return t('loop.live.changed', { from: String(e.from), to: String(e.to), n: e.changes });
+}
+
+/**
+ * F9 live input check: the field person actuates the sensor while this is open; the tablet shows the gateway's value
+ * and counts the changes it sees. The record itself is made by the server from the stored samples.
+ */
+function LiveWatch({ t, machineId, tagKey, since, onWatch }: { t: TFunction; machineId: string; tagKey: string; since?: string; onWatch: (on: boolean) => void }) {
+  const keys = useMemo(() => [tagKey], [tagKey]);
+  const live = useLiveValues(machineId, keys, !!since);
+  const cell = live.values.get(tagKey);
+  const seen = useRef<{ key: string; values: string[] }>({ key: '', values: [] });
+  if (seen.current.key !== `${tagKey}|${since}`) seen.current = { key: `${tagKey}|${since}`, values: [] };
+  if (cell && cell.quality.startsWith('Good')) {
+    const v = JSON.stringify(cell.value);
+    const vs = seen.current.values;
+    if (vs[vs.length - 1] !== v) vs.push(v);
+  }
+  const changes = Math.max(0, seen.current.values.length - 1);
+  if (!since) {
+    return (
+      <div className="live-watch">
+        <button type="button" className="btn" onClick={() => onWatch(true)}>
+          <Icon name="sync" /> {t('loop.live.start')}
+        </button>
+        <span className="small muted">{t('loop.live.hint')}</span>
+      </div>
+    );
+  }
+  const connected = live.status?.state === 'connected';
+  return (
+    <div className={`live-watch live-watch-on${changes ? ' live-watch-changed' : ''}`} role="status" aria-live="polite">
+      <span className="mono live-watch-value">{cell ? String(cell.value) : '…'}</span>
+      <span>{!connected ? t('loop.live.noGateway') : changes ? t('loop.live.seen', { n: changes }) : t('loop.live.waiting')}</span>
+      <button type="button" className="btn btn-small" onClick={() => onWatch(false)}>
+        {t('loop.live.stop')}
+      </button>
+    </div>
+  );
+}
+
 function CompletedView({ check: c, points, machineId, justCompleted }: { check: LoopCheck; points: Map<string, IoPoint>; machineId: string; justCompleted: boolean }) {
   const { t, locale } = useI18n();
   const latest = latestResults(c.results);
   const csv = () => downloadUrl(api.loopProtocolCsvUrl(c.id), isMock ? `loop-check-${c.id}.csv` : undefined);
+  const xlsx = api.loopProtocolXlsxUrl(c.id);
   return (
     <div className="page-section loop-run">
       <Link to={`/machines/${machineId}/versions/${c.versionId}/io`} className="back-link">
@@ -508,6 +574,11 @@ function CompletedView({ check: c, points, machineId, justCompleted }: { check: 
           <Link to={`/machines/${machineId}/logbook/${c.logbookEntryId}`} className="btn">
             <Icon name="book" /> {t('loop.logEntry')}
           </Link>
+        )}
+        {xlsx && (
+          <button type="button" className="btn" onClick={() => downloadUrl(xlsx)}>
+            <Icon name="download" /> {t('loop.xlsx')}
+          </button>
         )}
         <button type="button" className="btn" onClick={csv}>
           <Icon name="download" /> {t('loop.csv')}

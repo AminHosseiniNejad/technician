@@ -230,6 +230,8 @@ function parseBlock(scope: Scope, el: XNode, kind: BlockKind): Block {
   setIf(block, 'family', kidText(attrs, 'HeaderFamily'));
   setIf(block, 'version', kidText(attrs, 'HeaderVersion'));
   setIf(block, 'instanceOf', kidText(attrs, 'InstanceOfName'));
+  const layout = kidText(attrs, 'MemoryLayout')?.toLowerCase();
+  if (layout === 'optimized' || layout === 'standard') block.memoryLayout = layout;
 
   if (isProtected) {
     scope.ctx.diag({ severity: 'info', code: 'know-how-protected', message: `${name} is know-how protected; only the interface is shown`, file: scope.file.path, block: id });

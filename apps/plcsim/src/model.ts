@@ -16,8 +16,11 @@ import type { Member, ProgramModel } from '@technician/program-model';
 
 export const S7_NAMESPACE_URI = 'http://www.siemens.com/simatic-s7-opcua';
 
-/** S7 elementary types the simulator serves. TIA Time is a 32-bit ms value, served as DInt. */
-export type SimType = 'Bool' | 'Int' | 'DInt' | 'Real' | 'Word';
+/**
+ * S7 types the simulator serves. TIA Time is a 32-bit ms value, served as DInt. ByteArray = Array[0..n] of Byte
+ * (served as one Byte[] node, like the S7-1500 does for a whole array; used by "Technician_Checksum").
+ */
+export type SimType = 'Bool' | 'Int' | 'DInt' | 'Real' | 'Word' | 'ByteArray';
 
 export type SimFolder = 'Inputs' | 'Outputs' | 'Memory' | 'DataBlocksGlobal' | 'DataBlocksInstance';
 
@@ -31,6 +34,8 @@ export interface SimVariable {
   folder: SimFolder;
   type: SimType;
   initial: boolean | number;
+  /** ByteArray only: number of bytes. */
+  length?: number;
   comment?: string;
 }
 
@@ -50,7 +55,10 @@ export function loadFixtureModel(dir = DEFAULT_FIXTURE_DIR): ProgramModel {
   return parseExport(files);
 }
 
+const BYTE_ARRAY = /^array\s*\[\s*0\s*\.\.\s*(\d+)\s*\]\s*of\s*byte$/i;
+
 function simType(datatype: string): SimType | undefined {
+  if (BYTE_ARRAY.test(datatype.trim())) return 'ByteArray';
   switch (datatype.trim().toLowerCase()) {
     case 'bool': return 'Bool';
     case 'int': return 'Int';
@@ -102,6 +110,7 @@ export function buildVariables(model: ProgramModel): SimVariable[] {
           folder,
           type,
           initial: initialValue(type, m.initial),
+          ...(type === 'ByteArray' ? { length: Number(BYTE_ARRAY.exec(m.datatype.trim())![1]) + 1 } : {}),
           comment: m.comment,
         });
       }

@@ -1,3 +1,4 @@
+import { plcAlarms, type RaisedAlarm } from '../assistant/events.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type {
   GatewayInstructions,
@@ -8,6 +9,7 @@ import type {
   NodeMapping,
   OnlineConfig,
   OnlineConfigInput,
+  OnlineProtocol,
   PlcEvent,
 } from '@technician/api-contract';
 import { alarmCards, cone } from '@technician/analysis';
@@ -16,7 +18,9 @@ import { badRequest } from '../errors.js';
 import type { VersionCache, LoadedVersion } from '../versionCache.js';
 import { latestDatasetId, loadRecords, toHmiInputs, type AlarmResults } from '../alarmStore.js';
 import { nodeMapFor } from './nodeMap.js';
+import { checksumKeysIn, trackChecksums } from '../programSync.js';
 import type { Latest, OnlineHub } from './hub.js';
+import { applyWriteResults, gatewayWrites, writeInterestKeys } from '../write/service.js';
 
 /** A gateway not heard from for this long is shown as "waiting-for-gateway". */
 export const STALE_MS = 15_000;
@@ -27,6 +31,8 @@ const ALARM_CONES = 5;
 export interface ConfigRow {
   machine_id: string;
   enabled: boolean;
+  /** v0.8; rows from before default to 'opcua'. */
+  protocol?: string | null;
   endpoint_url: string;
   username: string | null;
   sampling_ms: number;
@@ -64,13 +70,39 @@ export async function getConfigRow(db: Db, machineId: string): Promise<ConfigRow
   return rows[0];
 }
 
+const PROTOCOLS: OnlineProtocol[] = ['opcua', 'webapi', 's7'];
+export const protocolOf = (row: Pick<ConfigRow, 'protocol'> | undefined): OnlineProtocol =>
+  PROTOCOLS.includes(row?.protocol as OnlineProtocol) ? (row!.protocol as OnlineProtocol) : 'opcua';
+
+const ENDPOINT: Record<OnlineProtocol, { re: RegExp; example: string }> = {
+  opcua: { re: /^opc\.tcp:\/\/[^\s/]+(:\d+)?(\/\S*)?$/i, example: 'opc.tcp://host:4840' },
+  webapi: { re: /^https:\/\/[^\s/?#]+(:\d+)?\/?$/i, example: 'https://192.168.0.1' },
+  s7: { re: /^s7:\/\/[^\s/?#:]+(:\d+)?\/?(\?(rack=\d{1,2}|slot=\d{1,2})(&(rack=\d{1,2}|slot=\d{1,2}))?)?$/i, example: 's7://192.168.0.1?rack=0&slot=2' },
+};
+
+/** Rack and slot of an s7:// endpoint (defaults rack 0, slot 1 as on an S7-1200/1500; S7-300 CPUs sit in slot 2). */
+export function s7RackSlot(endpointUrl: string): { rack: number; slot: number } {
+  const q = new URLSearchParams(endpointUrl.split('?')[1] ?? '');
+  return { rack: Number(q.get('rack') ?? 0), slot: Number(q.get('slot') ?? 1) };
+}
+
 /** Clean an OnlineConfigInput; defaults from the contract. */
 export function cleanConfigInput(body: Partial<OnlineConfigInput> | undefined, before?: ConfigRow) {
   const b = body ?? {};
   if (typeof b.enabled !== 'boolean' && b.enabled !== undefined) throw badRequest('enabled must be true or false');
+  if (b.protocol !== undefined && !PROTOCOLS.includes(b.protocol)) throw badRequest(`protocol must be one of ${PROTOCOLS.join(', ')}`);
+  const protocol: OnlineProtocol = b.protocol ?? protocolOf(before);
+  // s7 is unencrypted and has no login: the admin must say so explicitly when choosing it.
+  if (protocol === 's7' && protocolOf(before) !== 's7' && b.acknowledgeUnencrypted !== true) {
+    throw badRequest('S7comm (PUT/GET) is unencrypted and has no login: confirm with acknowledgeUnencrypted: true');
+  }
   const endpointUrl = typeof b.endpointUrl === 'string' ? b.endpointUrl.trim() : before?.endpoint_url;
-  if (!endpointUrl || !/^opc\.tcp:\/\/[^\s/]+(:\d+)?(\/\S*)?$/i.test(endpointUrl) || endpointUrl.length > 300) {
-    throw badRequest('endpointUrl must look like opc.tcp://host:4840');
+  if (!endpointUrl || !ENDPOINT[protocol].re.test(endpointUrl) || endpointUrl.length > 300) {
+    throw badRequest(`endpointUrl must look like ${ENDPOINT[protocol].example}`);
+  }
+  if (protocol === 's7') {
+    const { rack, slot } = s7RackSlot(endpointUrl);
+    if (rack > 7 || slot < 0 || slot > 31) throw badRequest('rack must be 0..7 and slot 0..31');
   }
   const int = (v: unknown, name: string, min: number, max: number, def: number) => {
     if (v === undefined || v === null) return def;
@@ -83,8 +115,10 @@ export function cleanConfigInput(body: Partial<OnlineConfigInput> | undefined, b
     if (b.username !== null && typeof b.username !== 'string') throw badRequest('username must be text');
     username = (b.username ?? '').trim().slice(0, 200) || null;
   }
+  if (protocol === 's7') username = null;
   return {
     enabled: b.enabled ?? before?.enabled ?? false,
+    protocol,
     endpointUrl,
     username,
     samplingMs: int(b.samplingMs, 'samplingMs', 100, 60_000, before?.sampling_ms ?? 1000),
@@ -127,12 +161,13 @@ export async function toOnlineConfig(db: Db, row: ConfigRow, gatewayToken?: stri
   const out: OnlineConfig = {
     machineId: row.machine_id,
     enabled: row.enabled,
+    protocol: protocolOf(row),
     endpointUrl: row.endpoint_url,
     username: row.username ?? undefined,
     samplingMs: row.sampling_ms,
     maxItems: row.max_items,
     retentionDays: row.retention_days,
-    securityMode: 'SignAndEncrypt',
+    securityMode: protocolOf(row) === 'opcua' ? 'SignAndEncrypt' : protocolOf(row) === 'webapi' ? 'TLS' : 'None',
     versionId: await resolveVersionId(db, row),
     gatewayId: row.gateway_id,
     status: statusOf(row),
@@ -148,11 +183,11 @@ export interface MappingContext {
   map: Map<string, NodeMapping>;
 }
 
-export async function mappingFor(db: Db, versions: VersionCache, row: Pick<ConfigRow, 'machine_id' | 'version_id'>): Promise<MappingContext> {
+export async function mappingFor(db: Db, versions: VersionCache, row: Pick<ConfigRow, 'machine_id' | 'version_id'> & Partial<Pick<ConfigRow, 'protocol'>>): Promise<MappingContext> {
   const vid = await resolveVersionId(db, row);
   if (!vid) return { map: new Map() };
   const version = await versions.get(vid);
-  return { version, map: nodeMapFor(version.model) };
+  return { version, map: nodeMapFor(version.model, protocolOf(row)) };
 }
 
 /** Node mapping for a machine without an online connection (latest version). */
@@ -270,6 +305,7 @@ function cleanStatus(s: unknown): GatewayStatus {
     backlog: Number(st.backlog) || 0,
     certificateExpiresSoon: typeof st.certificateExpiresSoon === 'boolean' ? st.certificateExpiresSoon : undefined,
     error: typeof st.error === 'string' ? st.error.slice(0, 1000) : undefined,
+    warnings: Array.isArray(st.warnings) ? strings(st.warnings).slice(0, 20) : undefined,
   };
   const c = st.serverCertificate;
   if (c && typeof c === 'object' && typeof c.thumbprint === 'string') {
@@ -329,13 +365,37 @@ export async function handleSync(deps: SyncDeps, row: ConfigRow, body: GatewaySy
   });
 
   hub.publish(row.machine_id, samples);
+  for (const e of events)
+    if (e.kind === 'alarm' && e.state === 'raised')
+      plcAlarms.emit('raised', { machineId: row.machine_id, seq: e.seq, id: e.id, text: e.text, severity: e.severity, sourceTime: e.sourceTime } satisfies RaisedAlarm);
   const state = hub.recordSync(row.machine_id, status.state === 'connected', status.missingNodes);
+  // v0.6 drift check: checksum readings (the nodes sent last time are the ones the gateway monitors now).
+  try {
+    await trackChecksums(deps, row, samples, status, new Set(state.sentNodes));
+  } catch (err) {
+    // Never lose the sync (and its ack) over the drift check; the next sync tries again.
+    process.emitWarning(`drift check failed for machine ${row.machine_id}: ${(err as Error).message}`);
+  }
+  // v0.12: what the gateway's writer did since the last sync
+  try {
+    await applyWriteResults(deps.db, row.machine_id, (body as { writeResults?: unknown }).writeResults);
+  } catch (err) {
+    process.emitWarning(`write results failed for machine ${row.machine_id}: ${(err as Error).message}`);
+  }
   const instr = await buildInstructions(deps, { ...row, last_ack_seq: ack });
   state.sentNodes = new Set(instr.nodes.map((n) => n.nodeId));
   return instr;
 }
 
 // ---------------------------------------------------------------- interest -> instructions
+
+/** Alarm cards of a machine's version, with HMI alarms and occurrence counts of the latest alarm dataset when there is one. */
+export async function machineAlarmCards(deps: Pick<SyncDeps, 'db' | 'alarmResults'>, machineId: string, version: LoadedVersion) {
+  const id = await latestDatasetId(deps.db, machineId);
+  if (!id) return alarmCards(version.model);
+  const [{ hmiAlarms }, loaded] = await Promise.all([loadRecords(deps.db, id, ['hmi-alarms']), deps.alarmResults.get(id)]);
+  return alarmCards(version.model, toHmiInputs(hmiAlarms), loaded?.counts);
+}
 
 const coneCache = new Map<string, { at: number; keys: string[] }>();
 
@@ -346,20 +406,17 @@ async function alarmConeKeys(deps: SyncDeps, machineId: string, version: LoadedV
   if (hit && Date.now() - hit.at < 300_000) return hit.keys;
   let keys: string[] = [];
   try {
-    const id = await latestDatasetId(deps.db, machineId);
-    if (id) {
-      const [{ hmiAlarms }, loaded] = await Promise.all([loadRecords(deps.db, id, ['hmi-alarms']), deps.alarmResults.get(id)]);
-      const cards = alarmCards(version.model, toHmiInputs(hmiAlarms), loaded?.counts)
-        .filter((c) => c.trigger && c.occurrences > 0)
-        .sort((a, b) => b.occurrences - a.occurrences)
-        .slice(0, ALARM_CONES);
-      const set = new Set<string>();
-      for (const c of cards) {
-        set.add(c.trigger!.key);
-        for (const l of cone(version.model, c.trigger!.key, 4).leaves) set.add(l.key);
-      }
-      keys = [...set];
+    // most frequent first (latest alarm dataset); without a dataset the program's alarms in their order (v0.9)
+    const cards = (await machineAlarmCards(deps, machineId, version))
+      .filter((c) => c.trigger)
+      .sort((a, b) => b.occurrences - a.occurrences)
+      .slice(0, ALARM_CONES);
+    const set = new Set<string>();
+    for (const c of cards) {
+      set.add(c.trigger!.key);
+      for (const l of cone(version.model, c.trigger!.key, 4).leaves) set.add(l.key);
     }
+    keys = [...set];
   } catch {
     keys = [];
   }
@@ -367,7 +424,7 @@ async function alarmConeKeys(deps: SyncDeps, machineId: string, version: LoadedV
   return keys;
 }
 
-/** Keys wanted now, in priority order: open views > trends > alarm cones. */
+/** Keys wanted now, in priority order: open views > trends > alarm cones (checksum nodes come first, see buildInstructions). */
 export async function interestKeys(deps: SyncDeps, machineId: string, version?: LoadedVersion): Promise<string[]> {
   const views = deps.hub.viewKeys(machineId);
   const { rows } = await deps.db.query<{ key: string }>('SELECT key FROM trend_defs WHERE machine_id = $1 ORDER BY created_at', [machineId]);
@@ -378,6 +435,7 @@ export async function interestKeys(deps: SyncDeps, machineId: string, version?: 
 export async function buildInstructions(deps: SyncDeps, row: ConfigRow): Promise<GatewayInstructions> {
   const instr: GatewayInstructions = {
     ackSeq: Number(row.last_ack_seq) || 0,
+    protocol: protocolOf(row),
     endpointUrl: row.endpoint_url,
     samplingMs: row.sampling_ms,
     nodes: [],
@@ -388,12 +446,19 @@ export async function buildInstructions(deps: SyncDeps, row: ConfigRow): Promise
   if (!row.enabled) return instr;
   const ctx = await mappingFor(deps.db, deps.versions, row);
   const seen = new Set<string>();
-  for (const key of await interestKeys(deps, row.machine_id, ctx.version)) {
+  // v0.6: the program checksum nodes are always monitored, ahead of everything else; v0.12: then the write enable
+  // bit and the allow-listed values, so their current value is known when someone asks to write.
+  const writeKeys = await writeInterestKeys(deps.db, row.machine_id);
+  for (const key of [...checksumKeysIn(ctx.map), ...writeKeys, ...(await interestKeys(deps, row.machine_id, ctx.version))]) {
     const m = ctx.map.get(key);
     if (!m || seen.has(m.nodeId)) continue;
     seen.add(m.nodeId);
     instr.nodes.push({ nodeId: m.nodeId, key: m.key });
     if (instr.nodes.length >= row.max_items) break;
+  }
+  if (writeKeys.length) {
+    const writes = await gatewayWrites(deps, row);
+    if (writes.length) instr.writes = writes;
   }
   return instr;
 }

@@ -173,3 +173,67 @@ describe('diff', () => {
     expect(s.blocksByKind.FB).toBe(2);
   });
 });
+
+describe('DB and UDT members', () => {
+  const model = () => {
+    const m = emptyModel('tia-portal');
+    m.blocks = [
+      block({ id: 'UDT:typeMotor', kind: 'UDT', name: 'typeMotor', language: 'UDT', interface: [{ section: 'None', members: [{ name: 'Run', datatype: 'Bool' }, { name: 'Speed', datatype: 'Real' }] }] }),
+      block({
+        id: 'DB1',
+        kind: 'DB',
+        number: 1,
+        name: 'Plant',
+        language: 'DB',
+        interface: [{ section: 'Static', members: [{ name: 'M1', datatype: '"typeMotor"' }, { name: 'Pumps', datatype: 'Array[1..4] of "typeMotor"' }, { name: 'Spare', datatype: 'Int' }] }],
+      }),
+      block({
+        id: 'FB2',
+        kind: 'FB',
+        number: 2,
+        name: 'Ctl',
+        language: 'SCL',
+        interface: [{ section: 'InOut', members: [{ name: 'motor', datatype: '"typeMotor"' }] }],
+        networks: [net(1, '#motor.Run := TRUE;', [{ operand: { raw: '#motor.Run', kind: 'local', name: 'motor.Run' }, kind: 'write', line: 1 }])],
+      }),
+      block({
+        id: 'OB1',
+        kind: 'OB',
+        number: 1,
+        name: 'Main',
+        language: 'SCL',
+        networks: [
+          net(1, '"Plant".M1.Run := TRUE; "Plant".Pumps[2].Run := FALSE; x := "Plant".M1;', [
+            { operand: { raw: '"Plant".M1.Run', kind: 'db-member', db: 'Plant', name: 'M1.Run' }, kind: 'write', line: 1 },
+            { operand: { raw: '"Plant".Pumps[2].Run', kind: 'db-member', db: 'Plant', name: 'Pumps[2].Run' }, kind: 'write', line: 1 },
+            { operand: { raw: '"Plant".M1', kind: 'db-member', db: 'Plant', name: 'M1' }, kind: 'read', line: 1 },
+          ]),
+        ],
+      }),
+    ];
+    return buildIndex(m);
+  };
+
+  it('lists a structure member with the uses of its sub-members', () => {
+    const r = model().xref('db:Plant.M1')!;
+    expect(r.locations.map((l) => l.raw).sort()).toEqual(['"Plant".M1', '"Plant".M1.Run']);
+  });
+
+  it('shows whole-structure accesses on a sub-member as overlap', () => {
+    const r = model().xref('db:Plant.M1.Run')!;
+    expect(r.target.datatype).toBe('Bool');
+    expect(r.locations).toEqual(expect.arrayContaining([expect.objectContaining({ raw: '"Plant".M1', overlap: true })]));
+  });
+
+  it('answers an unused declared member with an empty list, not "not found"', () => {
+    expect(model().xref('db:Plant.Spare')).toMatchObject({ locations: [] });
+    expect(model().xref('db:Plant.Nope')).toBeUndefined();
+  });
+
+  it('cross-references a UDT element through every DB and block member of that type', () => {
+    const r = model().xref('udt:typeMotor.Run')!;
+    expect(r.target).toMatchObject({ kind: 'udt-member', label: '"typeMotor".Run', datatype: 'Bool' });
+    expect(r.locations.map((l) => `${l.blockId} ${l.raw}`).sort()).toEqual(['FB2 #motor.Run', 'OB1 "Plant".M1.Run', 'OB1 "Plant".Pumps[2].Run']);
+    expect(model().xref('udt:typeMotor.Speed')!.locations).toEqual([]);
+  });
+});

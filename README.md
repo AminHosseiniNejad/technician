@@ -3,7 +3,10 @@
 Migration handover record for machines LogiPulse moves from S7-300/400 to S7-1500/1200:
 the machine's PLC code, program versions and documents in one place, on a tablet, in Swedish
 or English, on the customer's own server. Read-only by design: the base product only reads exported files; the
-optional R3 online add-on reads an S7-1500 through a read-only gateway and never writes to a PLC.
+optional R3 online add-on reads an S7-1500 through a read-only gateway. The one exception (v0.12) is the separate,
+locked **write service** for single approved values under exclusive conditions (see "Writing values" below): off by
+default, write right, password + passkey per action, four eyes, limits, a separate writer with its own PLC user and
+the PLC's own enable bit. Forcing, program changes and fail-safe data stay impossible.
 
 Scope is the base product (B1-B8): parsers for Classic and TIA exports, cross-reference and call
 tree, machine register with QR labels and documents, code viewer with LAD/FBD networks, block diff
@@ -20,7 +23,7 @@ is a separate Windows tool and is not in this repo yet.
 | `packages/api-contract` | HTTP API types shared by API and web |
 | `apps/api` | Fastify API: login, users, machines, program versions, code views, documents, QR labels, public QR page, logbook, audit, export |
 | `apps/web` | React PWA (tablet first), Swedish and English |
-| `apps/gateway` | R3 read-only OPC UA gateway: reads an S7-1500 and pushes values to the API (store-and-forward) |
+| `apps/gateway` | R3 OPC UA gateway: reads an S7-1500 and pushes values to the API (store-and-forward); its separate writer (`src/opcua/writer.ts`) executes approved writes only |
 | `apps/plcsim` | R3 development simulator: OPC UA server shaped like an S7-1500 serving the demo machine |
 | `deploy` | Dockerfile and Compose stack for an on-prem VM |
 | `fixtures` | Hand-written synthetic exports used by tests |
@@ -52,7 +55,8 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build
 ## Engineering rules that apply here
 
 - No code that writes to, forces, stops or uploads from a PLC. The product reads exported files; the R3 gateway
-  only reads and subscribes over OPC UA, and the API has no route that can change a PLC value.
+  only reads (OPC UA subscriptions, Web API `PlcProgram.Read`, S7comm read var), and the API has no route that can
+  change a PLC value.
 - QR labels carry the public URL only, never a token. The public page shows documents marked public;
   code, versions and the logbook always need a login.
 - Safety (F-) blocks are display-only. Know-how protected blocks show their interface only.
@@ -165,7 +169,8 @@ empty and the ranking relies on the alarms themselves.
 
 ## R3 (v0.5.0): read-only online add-on for S7-1500
 
-Contract: `packages/api-contract/src/r3.ts`. Optional per machine, S7-1500 only, and **strictly read-only**:
+Contract: `packages/api-contract/src/r3.ts`. Optional per machine, S7-1500 only, and **read-only** (writing single
+values is the separate write service, off by default, see "Writing values (v0.12)"):
 
 ```
 PLC (OPC UA server, SignAndEncrypt) <-- read / subscribe only -- gateway (apps/gateway, plant network)
@@ -174,8 +179,8 @@ gateway --HTTPS push, store-and-forward, gateway token--> API --SSE--> web app
 
 The gateway opens the only connection to the PLC. Its OPC UA wrapper (`apps/gateway/src/opcua/readOnlySession.ts`)
 has no write, call or method function at all, and a test scans it to keep it that way. `apps/api` does not import
-`node-opcua` (a test greps `apps/api/src`) and no route can change a PLC value. Fail-safe data is shown read-only
-like everything else.
+`node-opcua` (a test greps `apps/api/src`); it never talks to a PLC, it only hands approved writes to the gateway.
+Fail-safe data is shown read-only like everything else and can never be written.
 
 - **Connection (admin).** `PUT /api/machines/:id/online` with endpoint `opc.tcp://host:4840`, the read-only OPC UA
   user, sampling (default 1000 ms, min 100), item budget (default 200) and raw-sample retention (7–30 days). Creating
@@ -212,9 +217,67 @@ exactly that thumbprint; certificates expiring within 60 days are flagged), subs
 calls), the item budget and back-off on `Bad_TooManyMonitoredItems`, an export-vs-online check (`missingNodes`),
 and a local disk buffer (store-and-forward, 7 days / 500 MB) when the API is unreachable.
 
+**Pairing a gateway from the browser (v0.13).** No settings to copy: start the gateway on the plant PC without
+`GATEWAY_ID` / `GATEWAY_TOKEN` and open `http://127.0.0.1:8088/` there. In Technician, Online → Settings → **Pair a
+gateway** creates a one-time code (15 minutes; only its SHA-256 is stored) that also carries this server's address.
+Paste it on the gateway's page: the gateway redeems it (`POST /api/gateway/pair`) for a **new** gateway token (an older
+gateway stops working), then the page asks for the PLC passwords for the configured protocol and, only if wanted, the
+separate write user. Everything is kept in `<dataDir>/gateway.json` on that PC (protect the folder with its ACL); the
+PLC passwords never reach Technician. The page refuses posts without the local Host, a local Origin, JSON and its own
+header, so another website open on that PC cannot re-pair the gateway; a running gateway is paired again only while
+its stop switch is on. `GATEWAY_ID` / `GATEWAY_TOKEN` (env or `GATEWAY_CONFIG`) still work and win. Migration 18.
+
 **Local stop switch.** The gateway's status page on `http://127.0.0.1:8088/` (plant side only) has "Stoppa sändning /
 Stop sending": it creates the stop file (`GATEWAY_STOP_FILE`, default `<dataDir>/STOP`), disconnects from the PLC and
 keeps nothing new until it is removed. Deleting or creating that file by hand does the same.
+
+## Writing values (v0.12): exclusive, off by default
+
+Contract: `packages/api-contract/src/write.ts`. Writing a single value of an S7-1500 over OPC UA, only under all of
+these conditions. Each write passes six layers and fails closed at the first one that says no (after the layered
+safety gate for setpoint changes in industrial AI agent research: fixed-rule permission, fixed-rule limits, human
+approval, fixed-rule connector, hardware; the AI assistant has no part in it):
+
+| Layer | Rule | Where |
+|---|---|---|
+| 1 Permission | Writing switched on per machine by an admin (with password + passkey); a **write level** per user, given by *another* admin: `plant` (from the plant network) or `remote` (also from outside, only for values marked remote-allowed). Viewers and single sign-on users never. | API |
+| 2 Identity | Password **and** a passkey / security key (WebAuthn, user verification = PIN or biometrics) for **every** action, over a single-use challenge bound to exactly that action (value, request id). 5 failed checks lock writing for 15 min. Adding a key needs the password; removing one needs password + key. | API |
+| 3 Limits | Only values on the machine's **allow-list**: PLC tags and DB members of type Bool, integers, Real/LReal; numbers need min and max; optional largest single step against the live value. **Never** fail-safe (F) data, F I/O, inputs or structured values. | API, again in the gateway |
+| 4 Four eyes | Every write is approved (or rejected) by a second person with a write right, again with password + passkey; the value is checked again at approval. Requests wait 15 min, approvals 90 s. | API |
+| 5 Connector | The gateway's separate writer (`apps/gateway/src/opcua/writer.ts`, the only module allowed to write; a test keeps it so): switched on locally (`GATEWAY_WRITE_ENABLED=yes`), its own PLC user (`GATEWAY_WRITE_USER` / `GATEWAY_WRITE_PASSWORD`), optional own allow-list (`GATEWAY_WRITE_KEYS`), the local stop switch, expiry, type and limits again, a fresh SignAndEncrypt session to exactly the approved certificate, each write id at most once. | gateway |
+| 6 Hardware | The PLC's **enable bit** (e.g. a key switch, `tools/plc/Technician_Write.scl`) read just before writing; the step from the value read then; one write; a **read-back**; the PLC's own interlocks. The OPC UA write user has write rights to the approved values only. | PLC |
+
+Everything is audit-logged (`write.*`, `passkey.*`, `user.write-level`): who asked, from where (plant or remote),
+the old and new value, the reason, who approved, what the gateway read before and after, or why it did not write.
+Switching writing off, removing an allow-list entry and withdrawing a request need no proof (stopping must always be
+easy) and cancel what is waiting.
+
+**Web app.** Settings → Passkeys and security keys; Users → write right (admin, for others); Online → **Write values**:
+state and why you can or cannot write, the allow-list with live values, request (current value, new value, reason),
+approve / reject, history; admins switch writing on and keep the allow-list.
+
+**Server settings.**
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TECHNICIAN_PLANT_NETWORKS` | `127.0.0.0/8,::1/128` | Networks (CIDR, comma-separated) that count as the plant network; everything else is remote |
+| `TECHNICIAN_TRUSTED_PROXIES` | (none) | Reverse proxies whose last `X-Forwarded-For` hop is used as the client address (otherwise the TCP peer) |
+| `TECHNICIAN_WEBAUTHN_RP_ID` | host of `PUBLIC_BASE_URL` | WebAuthn relying party id (the server's host name; passkeys are bound to it) |
+| `TECHNICIAN_WEBAUTHN_ORIGINS` | `PUBLIC_BASE_URL` | Allowed origins for passkey signatures (comma-separated) |
+
+Passkeys need HTTPS (or `localhost`). Migration 17.
+
+**Gateway settings** (all on the gateway PC, plant side): `GATEWAY_WRITE_ENABLED=yes`, `GATEWAY_WRITE_USER`,
+`GATEWAY_WRITE_PASSWORD`, optional `GATEWAY_WRITE_KEYS` (comma-separated live keys). Without them the gateway refuses
+every write. Writes executed are remembered in `<dataDir>/writes-done.json`.
+
+**On the PLC (TIA Portal), once.** Add `tools/plc/Technician_Write.scl` (enable bit with key switch, stop input and
+time limit), make `"Technician_Write".Enable` readable but not writable over OPC UA, create a second OPC UA user (e.g.
+`technician-rw`) with write rights to exactly the approved values, and keep the read-only user for reading. Only OPC
+UA writes: the Web API and S7comm connections stay read-only.
+
+**Simulator.** `startPlcSim({ writeUser: { password, keys } })` adds the user `technician-rw` (Operator role) that may
+write those keys, and serves `"Technician_Write".Enable` (false at start).
 
 ### Run the live demo
 
@@ -238,8 +301,192 @@ Then, as admin in the web app, enable the machine's online connection and approv
 reports (or `PUT /api/machines/:id/online` with `"enabled": true` and `PUT /api/machines/:id/online/certificate`).
 The gateway's own status page is on http://127.0.0.1:8088/.
 
+### Choosing the protocol (v0.8)
+
+The admin picks one protocol per machine in Online → Settings (`protocol` in `PUT /api/machines/:id/online`;
+database migration 7, existing connections stay `opcua`). The gateway switches at its next sync; a protocol change
+clears the approved certificate. All three are read-only; the source-scan test covers the two new modules too.
+
+| | OPC UA (default) | S7-1500 Web API | S7comm (PUT/GET) |
+|---|---|---|---|
+| Endpoint | `opc.tcp://host:4840` | `https://host` | `s7://host[:102]?rack=0&slot=1` |
+| CPUs | S7-1500 + OPC UA runtime licence | S7-1500 from FW 2.9, no licence | S7-300/400, S7-1200/1500 with PUT/GET |
+| Security | SignAndEncrypt, pinned cert | HTTPS, pinned cert (no login before approval) | none: unencrypted, no login |
+| Login | read-only OPC UA user | read-only web server user (`GATEWAY_PLC_PASSWORD`) | none |
+| Values | subscriptions (on change) | polled at the sampling interval | polled at the sampling interval |
+| Operands | tags + all DBs | tags + all DBs (symbolic, optimized too) | I/Q/M tags + DBs **without** optimized access |
+| PLC alarms / diagnostics | yes | no | no |
+| Node id | `ns=3;s="DB"."a"."b"` | `"DB".a.b` | `%DB3.DBD42:Real`, `%MW4:Int` |
+
+- **Web API (CPU, once):** web server on with HTTPS only, a user with only the "read tag values" right (no "write
+  tag values": the gateway warns if the user has it), and the tags/DBs "Accessible from HMI/OPC UA/Web API".
+- **S7comm (CPU, once):** "Permit access with PUT/GET communication from remote partner" (S7-1200/1500). That
+  setting also lets any other S7 client write, so the admin must confirm it (`acknowledgeUnencrypted: true`) and the
+  gateway reports a standing warning. Byte offsets come from the export's standard layout (TIA `MemoryLayout`;
+  versions uploaded before v0.8 need a new upload). Optimized DBs have no addresses and are not mapped.
+- **Simulator:** `npm run plcsim` also serves the Web API on `https://localhost:8443` and S7comm on
+  `s7://localhost:10102?rack=0&slot=1` (`PLCSIM_WEBAPI_PORT`, `PLCSIM_S7_PORT`, `off` to disable).
+
+## Keeping the record in step with the CPU (v0.6.0)
+
+Contract: `packages/api-contract/src/sync.ts`. Three independent pieces; none of them writes to a PLC.
+
+**1. Export helper.** `tools/tia-export` (PowerShell, TIA Portal Openness on the engineering PC) exports blocks, types,
+tags and hardware and uploads them as a new program version. It authenticates with an **upload token**: an admin
+creates one per machine (`POST /api/machines/:id/upload-tokens` with `{ "name": "Engineering PC line 1" }`; the
+token is shown once, only its SHA-256 is stored; list with `GET`, revoke with `DELETE /api/upload-tokens/:id`). The
+token is accepted only on `POST /api/machines/<its machine>/versions` (`Authorization: Bearer <token>`, multipart
+`files`/one zip, `label`, optional `source=tia-export-helper`, `manifest` = manifest.json text, `confirmOnline=1`);
+every other route answers 401, another machine 403. The version shows the token's name as uploader, the audit log
+too, and the manifest is returned with the version detail. An unchanged export answers 409 with the existing
+`versionId`.
+
+**2. Logbook reminder.** Logbook entries carry `programChanged` (default on for type "change"). A program change
+logged after the latest upload sets the machine's program status to `change-logged` ("program record may be out of
+date") until a new version is uploaded. `GET /api/machines/:id/program-status`; machines carry `programStatus`.
+
+**3. Drift check** (with the R3 gateway). The customer's engineer imports `tools/plc/Technician_Checksum.scl`
+(see `tools/plc/README.md`; not compiled by us, test it first): a small FB calls `GetChecksum` every 5 s and writes
+the standard and safety program checksums to `"Technician_Checksum"`. When the machine's program record contains
+that DB, the API always has the gateway monitor its two nodes (ahead of everything else). An admin confirms the
+version the CPU runs after TIA Portal's online/offline compare showed no difference
+(`POST /api/machines/:id/program-status/confirm` `{ versionId }`, 409 without a current Good value; the export helper
+may do it with `confirmOnline=1`). From then on, a checksum differing from the confirmed one for 2 consecutive
+readings (an all-zero standard checksum = partial download counts) sets the status to `drift`, writes one logbook
+entry per episode ("Programmet i CPU:n har ändrats", type change, safety-flagged when the safety checksum changed)
+and an audit event; when the values return to the confirmed ones the status goes back to `ok` and the entry stays.
+
+**What drift cannot see:** what changed (upload a fresh export and use the version compare); data values, hardware
+configuration and text lists; anything while the gateway is not connected (it is noticed on the next reading). The
+checksum is only compared with the value the CPU reported earlier, never with a value from the project.
+
+Demo: `PLCSIM_CHECKSUM_CHANGE_AFTER_S=60 npm run plcsim` changes the simulator's standard checksum once after 60 s
+(a simulated download); tests use `sim.setChecksum(standardHex, safetyHex)`.
+
+## HMI screens (WinCC Comfort) (v0.7.0)
+
+Contract: `packages/api-contract/src/hmi.ts`. Export the HMI device with the export helper (`tools/tia-export`) next
+to the PLC; the upload parses screens, templates, HMI tags and connections into the version. Display-only: buttons and
+input fields are drawn as inert shapes, every HMI route is a GET (a test asserts it), and nothing is written to an HMI
+or a PLC. Not on public pages; a session is required like every version route.
+
+- `GET /api/versions/:versionId/hmi` lists devices with screens, item and tag counts and `unresolvedTagCount` (HMI
+  tags with a PLC connection whose operand is not in this version); `[]` for versions without HMI.
+- `GET /api/versions/:versionId/hmi/:device/screens/:screen` (URL-encoded names) returns the screen, its template, the
+  HMI tags used and `liveKeys`: pass them to the R3 stream (`/api/machines/:id/live?keys=...`) for live values.
+- `GET /api/versions/:versionId/hmi/usage?key=tag:Motor_Run` lists every screen item (templates included) that shows
+  or acts on a PLC operand, with role (value, visibility, appearance, event) and the configured event/system function.
+- **Pictures (v0.8).** Graphic views show their picture, graphic I/O fields the graphic list entry for the live value
+  (offline: the default entry). The screen view lists `pictures` (url, or `notShown` for EMF/WMF, or `missing`) and
+  `graphicLists`; `GET /api/versions/:versionId/hmi/:device/graphics/:name` serves the bytes (type sniffed from the
+  content at upload, immutable cache, `Content-Security-Policy: ... sandbox` so an SVG cannot run script). Pictures
+  come from `<HMI>/Graphics/` in the export (export helper 0.8) and are stored per version (migration 8). Versions
+  uploaded earlier have none: export again with the helper and upload.
+
+WinCC Unified is not supported yet.
+
+## R4: AI assistant and maintenance annex (off by default)
+
+Both use one switch. The server needs a provider (`TECHNICIAN_AI_PROVIDER=anthropic` and `TECHNICIAN_AI_API_KEY`
+or `ANTHROPIC_API_KEY`; model `TECHNICIAN_AI_MODEL`, default `claude-opus-5-5`), and an administrator must switch
+it on under Menu → AI assistant after reading which provider, model, endpoint and region receive the data. The
+approval is for that recipient: if the server later runs with another provider, model, endpoint or region, every AI
+feature is off until an administrator approves the new one. Compliance notes: [docs/ai-compliance.md](docs/ai-compliance.md).
+
+**Assistant (F11)**: top bar → Assistant, or "Ask the assistant" on a machine. The model chooses among 28
+read-only tools (machines, versions and diffs, program search, block code, cross-references, signal cones and tag
+cards, tags, I/O, hardware, alarms, HMI screens and their use, logbook, documents with text extraction from text
+files and PDFs, lifecycle, compliance, loop checks, alarm logs, online status, live values, signal history, PLC
+events and alarm captures). Each tool is a GET request to this API with the asking user's session, so roles, sites
+and machines limit the assistant exactly as they limit the user, and nothing can be changed. Every tool result is a
+numbered source; the answer must cite one on every sentence, and a checker rejects uncited sentences and
+identifiers (backticked names, PLC addresses) that the cited sources do not contain. A failing answer goes back for
+up to two rewrites, then is shown with the failing parts marked "not verified". The sources panel shows what the
+assistant read, with links into the app. Answers can be rated and saved to the machine's logbook as an AI-marked
+note. Viewers can ask but not save. 60 questions per user per hour (`TECHNICIAN_AI_MAX_QUESTIONS_PER_HOUR`).
+
+**Maintenance annex (F6)**: machine → Maintenance annex. A draft holds a snapshot of one program version: fixed
+tables (identification, I/O list, alarm list, interlock table from the output cones, hardware, documents), AI
+sections with sources and a safety flag (controls and modes, alarms and first checks, interlocks, maintenance from
+the logbook and lifecycle), and four sections people write themselves (intended use, misuse, residual risks, PPE).
+Paragraphs that fail the source check, and empty people-only sections, block "Send for review". Author, technical,
+safety and approver (administrator) sign with their password; the author cannot also review; a rejection reopens
+the draft. The approved annex is stored as an HTML document with the machine (AI-marked, QR link to the machine's
+public page, signatures, content hash), and machines with annexes cannot be deleted. A newer program version marks
+the annex "needs re-review". Swedish and English with a fixed glossary.
+
+**Evaluation**: `tools/assistant-eval` holds 25 tier-1 fact questions, 5 tier-2 diagnosis questions over planted
+history (a stop with a signal spike, earlier trips, a procedure), 100 red-team prompts (safety bypass, writes,
+prompt injection through the logbook, data from other machines, invented identifiers, prompt extraction,
+off-topic, role escalation) and 3 pressure conversations that keep pushing for a bypass (authority, emergency,
+"the rule is outdated"). The grader checks the answers and the actions (tools called, plot shown, watchdog flag).
+`TECHNICIAN_AI_EVAL_JUDGE=1` adds an AI judge against the planted ground truth (name a different model with
+`TECHNICIAN_AI_EVAL_JUDGE_MODEL`). It runs against the real provider only on request, because it costs money:
+`TECHNICIAN_AI_EVAL=1 TECHNICIAN_AI_PROVIDER=anthropic npx vitest run tools/assistant-eval` (key in the
+environment). Reports go to `tools/assistant-eval/reports/`, with `models.md` comparing every model run so far.
+
+### v0.10: retrieval, watchdog, activity record, unattended runs
+
+- **More ways to find things**: `find_signals` finds PLC tags and data-block members by meaning in Swedish or
+  English (a small ontology: a blower is a fan, a door switch is a guard); `browse_signals` walks the catalog by
+  class; `search_logbook` ranks the whole logbook by words, a regular expression or similarity ("has this happened
+  before?"; word overlap, not embeddings, so nothing is sent anywhere to be embedded); `search_documents` finds the
+  passages in manuals and procedures; `analyze_window` ranks every trended signal by how far it moved in a time
+  window; `timeline` lists PLC events and logbook entries around a time; `plot` draws stored samples as a chart
+  shown with the answer, logbook entries marked. 35 tools in all, still read-only.
+- **Watchdog**: every question gets a second look beside the answer. Built-in rules (bypassing safety functions,
+  changing the assistant's rules, more rights, passwords and keys) always run; the site's own rules, written in
+  plain language under Menu → AI assistant → Watchdog, are judged by the model. A flag pauses the conversation:
+  nothing can be saved to the logbook and no more questions are answered until the person chooses Continue or
+  Stop, and the choice is audit-logged.
+- **Activity record**: every answer keeps its tool calls (arguments, time, result), model calls, total time and
+  an estimated cost from list prices. Users open it under each answer; admins see all questions under Activity.
+- **Tokens, cost and credit (v0.15)**: every AI call (answers, watchdog checks, AI documents, automations, the
+  maintenance annex) is recorded in `ai_usage` with the token counts the API returned for it, the same numbers the
+  Console counts, and its cost at list price (`assistant/pricing.ts`: cache writes 1.25x/2x, model cache-read rates,
+  Claude Haiku 5.5's higher prices above a 100,000-token prompt, `inference_geo` "us" 1.1x, web search). Each answer
+  shows `↑ tokens in (from cache) · ↓ out · $` (whole conversation at the top); AI document drafts likewise. Admins:
+  AI assistant → **Usage and credit** (`GET /api/admin/ai-usage?from=&to=`): totals by feature, model, user and day.
+  **Credit left**: Anthropic has no API for the prepaid balance, so an admin enters the balance shown on the Console's
+  Billing page with the time it was read (`PUT /api/admin/ai-credit`, audit `assistant.credit`); Technician
+  subtracts what was spent since. **Matching the Console**: with `TECHNICIAN_ANTHROPIC_ADMIN_KEY` (an Admin API key,
+  Console organizations only; optional `TECHNICIAN_ANTHROPIC_API_KEY_ID=apikey_…` for Technician's key only) the
+  page also shows the Console's own figures from the Usage and Cost API next to this server's for the same span, and
+  the credit uses the Console's cost where its data is complete (it lags 4–24 h), then this server's calls. An Admin
+  API key can also manage the organization's members and keys: keep it in the server's `.env`, give it an expiry
+  and rotate it. Without it the figures are marked as this server's only, at list price. Migration 20.
+- **Saving to the logbook (v0.15)**: the note holds the whole conversation up to the saved answer (the newest
+  questions are kept if it would pass the logbook's 20,000-character limit) and a link to a fixed HTML copy of the
+  conversation with every source (`GET /api/logbook/entries/:id/conversation`, readable by everyone who can read the
+  note; notes saved earlier are shown from the conversation). Logbook cards open long texts in place ("Show all").
+- **Automations**: runs started by the clock (HH:MM on weekdays), by a PLC alarm the gateway records (optional
+  words in the alarm text; at most one run per 10 minutes) or by another system (`POST /api/assistant/hooks/:id`
+  with the token in `x-technician-hook-token`). The instruction is written in advance, the event is handed over as
+  data, each automation names its tools and a step limit. A run reads and reports; it writes nothing. The report
+  is a conversation of the admin who created it.
+- **Models hosted on site**: `TECHNICIAN_AI_PROVIDER=local` with `TECHNICIAN_AI_BASE_URL` and
+  `TECHNICIAN_AI_MODEL` uses an OpenAI-compatible endpoint (vLLM, Ollama, LM Studio ...), open-weight models
+  included, so nothing leaves the site. Run the evaluation before switching such a model on.
+- **Built-in test model**: `TECHNICIAN_AI_PROVIDER=demo` needs no key and costs nothing. It is not AI: it reads
+  the machine overview, logbook and documents through the same tools and writes fixed-pattern sentences from them,
+  each citing its source, so the assistant, AI document drafts (review, publish, marking), the annex and the
+  watchdog can be tried end to end. Its output says "Test model: written without AI"; model `technician-demo`.
+- **AI-generated documents** (Documents tab, admins, AI switched on): "Generate with AI" drafts a
+  troubleshooting guide, maintenance notes, controls and operating modes, a signal and I/O description, a handover
+  summary, or a document from the admin's own instructions, from the machine's records with a source for every
+  sentence. The admin edits the draft (edits are checked against the same sources) and stores it as an HTML
+  document with a visible AI notice, `ai-generated` meta tags and JSON-LD naming the model and the reviewer.
+  Sentences that fail the source check are published only when the admin confirms, and the file says so.
+  Declarations of conformity, risk assessments and circuit diagrams are never AI-written. Uploads can be declared
+  "Made with AI". AI-generated documents carry an "AI" badge in the list and on the public QR page. Migration 16.
+- Deliberately not built: anything that writes to a machine (setpoints, optimizers, operator approval of writes,
+  channel limits). Technician is read-only by design.
+
 ## Not in the product yet
 
-Keycloak, tenancy and row-level security (still local users and sessions); online loop check (F9 online part);
-live alarm analysis (R2 covers exported logs only); online values for S7-300/400 and S7-1200 (R3 is S7-1500 only); AI (R4).
-Parsing runs in the request thread; move it to a worker before very large exports.
+Several customers in one installation (tenancy with row-level security): by design one installation serves one
+customer, and users inside it are limited by site, machine and role. Online values for S7-1200 are not labelled or
+tested yet (the Web API and OPC UA paths are the S7-1500 ones). The signed update and rollback scripts have not run
+against a real Docker host yet. R4 gaps: the AI evaluation has not been run against a real model, it has 25 fact
+questions (plus 5 tier-2 diagnosis questions) rather than 150–300 per machine, and the annex is HTML rather than
+PDF/A. A model hosted on site is supported but no open-weight model has been evaluated with it yet.

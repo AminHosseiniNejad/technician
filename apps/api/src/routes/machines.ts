@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import type { MachineInput } from '@technician/api-contract';
+import type { MachineInput, MachineRemoval } from '@technician/api-contract';
 import { requireAdmin } from '../auth.js';
 import { audit } from '../audit.js';
 import { badRequest, HttpError } from '../errors.js';
@@ -75,15 +75,60 @@ export const machineRoutes =
       return getMachine(db, req.params.id);
     });
 
+    // what removing a machine deletes, and what prevents it (the web app shows this before asking)
+    async function removal(machineId: string): Promise<MachineRemoval> {
+      const { rows } = await db.query<Record<string, number | string>>(
+        `SELECT
+           (SELECT count(*) FROM logbook_entries WHERE machine_id = $1) AS logbook,
+           (SELECT count(*) FROM maintenance_annexes WHERE machine_id = $1) AS annexes,
+           (SELECT count(*) FROM write_requests WHERE machine_id = $1) AS writes,
+           (SELECT count(*) FROM program_versions WHERE machine_id = $1) AS versions,
+           (SELECT count(*) FROM documents WHERE machine_id = $1 AND deleted_at IS NULL) AS documents,
+           (SELECT count(*) FROM loop_checks WHERE machine_id = $1) AS loop_checks,
+           (SELECT count(*) FROM alarm_datasets WHERE machine_id = $1) AS alarm_datasets,
+           (SELECT count(*) FROM document_drafts WHERE machine_id = $1) AS drafts,
+           (SELECT count(*) FROM assistant_automations WHERE machine_id = $1) AS automations,
+           (SELECT count(*) FROM upload_tokens WHERE machine_id = $1) AS tokens,
+           (SELECT count(*) FROM online_configs WHERE machine_id = $1) AS online`,
+        [machineId],
+      );
+      const n = (k: string) => Number(rows[0]?.[k] ?? 0);
+      const blockers = { logbookEntries: n('logbook'), maintenanceAnnexes: n('annexes'), writeRequests: n('writes') };
+      return {
+        canRemove: blockers.logbookEntries === 0 && blockers.maintenanceAnnexes === 0 && blockers.writeRequests === 0,
+        blockers,
+        deletes: {
+          versions: n('versions'),
+          documents: n('documents'),
+          loopChecks: n('loop_checks'),
+          alarmDatasets: n('alarm_datasets'),
+          documentDrafts: n('drafts'),
+          automations: n('automations'),
+          uploadTokens: n('tokens'),
+          onlineConnection: n('online') > 0,
+        },
+      };
+    }
+
+    app.get<{ Params: { id: string } }>('/api/machines/:id/removal', async (req) => {
+      requireAdmin(req);
+      const m = await getMachine(db, req.params.id);
+      return removal(m.id);
+    });
+
     app.delete<{ Params: { id: string } }>('/api/machines/:id', async (req, reply) => {
       const user = requireAdmin(req);
       const m = await getMachine(db, req.params.id);
+      const r = await removal(m.id);
       // Logbook entries are never deleted, so neither is a machine that has some.
-      const { rows } = await db.query('SELECT 1 FROM logbook_entries WHERE machine_id = $1 LIMIT 1', [m.id]);
-      if (rows.length) throw new HttpError(409, 'conflict', 'This machine has logbook entries and cannot be deleted');
+      if (r.blockers.logbookEntries) throw new HttpError(409, 'conflict', 'This machine has logbook entries and cannot be deleted');
+      // maintenance annexes are kept (10-year retention), so neither is their machine
+      if (r.blockers.maintenanceAnnexes) throw new HttpError(409, 'conflict', 'This machine has maintenance annexes and cannot be deleted');
+      // the record of values written to the machine is kept like the logbook
+      if (r.blockers.writeRequests) throw new HttpError(409, 'conflict', 'This machine has a record of written values and cannot be deleted');
       await db.transaction(async (tx) => {
         await tx.query('DELETE FROM machines WHERE id = $1', [m.id]);
-        await audit(tx, user, 'machine.delete', 'machine', m.id, `Deleted machine "${m.name}"`, { name: m.name, serial: m.serial ?? null });
+        await audit(tx, user, 'machine.delete', 'machine', m.id, `Deleted machine "${m.name}"`, { name: m.name, serial: m.serial ?? null, deleted: r.deletes });
       });
       return reply.status(204).send();
     });

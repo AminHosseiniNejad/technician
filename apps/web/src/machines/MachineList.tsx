@@ -9,6 +9,8 @@ import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 import { useDebounced } from '../util/useDebounced';
 import { NewMachineForm } from './NewMachineForm';
 import { BulkMachinesDialog, LabelSheetDialog } from './BulkDialogs';
+import { statusBadgeKey } from '../sync/programSync';
+import type { MachineSync } from '../sync/types';
 
 export function MachineList() {
   const { t } = useI18n();
@@ -74,9 +76,18 @@ export function MachineList() {
 function MachineCard({ m }: { m: Machine }) {
   const { t, locale } = useI18n();
   const v = m.latestVersion;
+  const state = (m as MachineSync).programStatus;
+  const badge = statusBadgeKey(state);
   return (
     <Link to={`/machines/${m.id}`} className="card machine-card">
       <h2 className="card-title">{m.name}</h2>
+      {badge && (
+        <p>
+          <span className={`badge program-badge program-badge-${state}`}>
+            <Icon name={state === 'drift' ? 'sync' : state === 'no-version' ? 'upload' : state === 'unconfirmed' ? 'help' : 'warn'} /> {t(badge)}
+          </span>
+        </p>
+      )}
       <p className="muted">{[m.site, m.line].filter(Boolean).join(' / ') || ' '}</p>
       {m.serial && (
         <p className="small">

@@ -9,6 +9,8 @@ import { readMultipart } from '../upload.js';
 import { currentFeedRow, loadFeed, parseBundle, verifyBundle } from '../lifecycle/feed.js';
 import { compareVersions } from '../lifecycle/csaf.js';
 import { cycloneDx, installedBase } from '../lifecycle/installed.js';
+import { digestHtml, lifecycleDigest, type LifecycleDigest } from '../lifecycle/digest.js';
+import { getBranding } from './branding.js';
 import type { AppDeps } from '../app.js';
 
 const REVIEW_STATES: AdvisoryReview['state'][] = ['not-applicable', 'mitigated', 'accepted', 'fixed'];
@@ -32,6 +34,15 @@ export const lifecycleRoutes =
     });
 
     app.get('/api/lifecycle/feed', async (): Promise<FeedStatus> => (await loadFeed(db)).status);
+
+    /** F12 weekly digest (?days=7, 1-92): JSON, or ?format=html for a printable page. */
+    app.get<{ Querystring: { days?: string; format?: string } }>('/api/lifecycle/digest', async (req, reply): Promise<LifecycleDigest | string> => {
+      const g = await lifecycleDigest(db, versions, Number(req.query.days ?? 7) || 7);
+      if (req.query.format !== 'html') return g;
+      const name = (await getBranding(db)).companyName;
+      reply.header('content-type', 'text/html; charset=utf-8').header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'");
+      return digestHtml(g, name || 'Technician');
+    });
 
     app.post('/api/lifecycle/feed', async (req, reply): Promise<FeedStatus> => {
       const user = requireAdmin(req);

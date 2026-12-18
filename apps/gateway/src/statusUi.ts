@@ -2,10 +2,39 @@
  * Local status page for the plant's own staff, served on 127.0.0.1 only (node:http, no dependencies).
  * Shows connection, certificate, subscribed nodes, backlog and the last rows sent upstream, and has the
  * "Stoppa sändning / Stop sending" switch (writes / removes the local stop file).
+ * v0.13: the first-run setup on /setup (pairing code, then the PLC passwords; see setup.ts). Setup posts need the
+ * local Host, a local Origin (when sent), JSON and the header X-Technician-Setup: another website open in a
+ * browser on this PC cannot send them (no CORS preflight is ever answered), so it cannot re-pair the gateway.
  */
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Gateway } from './gateway.js';
+import type { SetupController } from './setup.js';
+
+const LOCAL_ORIGIN = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/;
+
+function readJson(req: IncomingMessage, limit = 16 * 1024): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new Error('too large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        const v = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+        resolve(v && typeof v === 'object' ? v : {});
+      } catch {
+        reject(new Error('not JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
 
 export interface StatusUi {
   server: Server;
@@ -13,8 +42,9 @@ export interface StatusUi {
   close(): Promise<void>;
 }
 
-export function startStatusUi(gw: Gateway, port: number): Promise<StatusUi> {
-  const server = createServer((req, res) => {
+export function startStatusUi(target: Gateway | (() => Gateway | undefined), port: number, setup?: SetupController): Promise<StatusUi> {
+  const current = typeof target === 'function' ? target : () => target;
+  const server = createServer(async (req, res) => {
     // localhost only, and refuse other Host headers (DNS rebinding) and cross-site posts
     const host = (req.headers.host ?? '').replace(/:\d+$/, '');
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) {
@@ -22,8 +52,45 @@ export function startStatusUi(gw: Gateway, port: number): Promise<StatusUi> {
       return;
     }
     const url = new URL(req.url ?? '/', 'http://localhost');
+    const gw = current();
+    const html = (page: string) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' }).end(page);
+    const json = (code: number, v: unknown) => res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(v));
     if (req.method === 'GET' && url.pathname === '/') {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(PAGE);
+      html(gw || !setup ? PAGE : SETUP_PAGE);
+      return;
+    }
+    if (setup && req.method === 'GET' && url.pathname === '/setup') {
+      html(SETUP_PAGE);
+      return;
+    }
+    if (setup && req.method === 'GET' && url.pathname === '/setup.json') {
+      json(200, setup.state());
+      return;
+    }
+    if (setup && req.method === 'POST' && (url.pathname === '/setup/pair' || url.pathname === '/setup/finish')) {
+      const origin = req.headers.origin;
+      if ((origin && !LOCAL_ORIGIN.test(origin)) || req.headers['x-technician-setup'] !== '1' || !String(req.headers['content-type'] ?? '').startsWith('application/json')) {
+        res.writeHead(403).end('forbidden');
+        return;
+      }
+      try {
+        const b = await readJson(req);
+        const state =
+          url.pathname === '/setup/pair'
+            ? await setup.pair(String(b.pairing ?? ''), typeof b.apiUrl === 'string' ? b.apiUrl : undefined)
+            : await setup.finish({
+                opcuaPassword: typeof b.opcuaPassword === 'string' ? b.opcuaPassword : undefined,
+                plcPassword: typeof b.plcPassword === 'string' ? b.plcPassword : undefined,
+                write: b.write && typeof b.write === 'object' ? (b.write as never) : undefined,
+              });
+        json(200, state);
+      } catch (e) {
+        json(400, { error: (e as Error).message });
+      }
+      return;
+    }
+    if (!gw) {
+      json(409, { error: 'not set up yet', setup: true });
       return;
     }
     if (req.method === 'GET' && url.pathname === '/status.json') {
@@ -32,7 +99,7 @@ export function startStatusUi(gw: Gateway, port: number): Promise<StatusUi> {
     }
     if (req.method === 'POST' && (url.pathname === '/stop' || url.pathname === '/resume')) {
       const origin = req.headers.origin;
-      if (origin && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin)) {
+      if (origin && !LOCAL_ORIGIN.test(origin)) {
         res.writeHead(403).end('forbidden');
         return;
       }
@@ -69,7 +136,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}td,th{text-align:left;p
 #stop.resume{background:#1e7b34}
 code{font-size:12px}
 </style></head><body>
-<header><h1>Technician gateway (läsande / read-only)</h1><span id="ver"></span></header>
+<header><h1>Technician gateway (läsande / read-only)</h1><span><a href="/setup" style="color:#fff;margin-right:12px">Inställning / Setup</a><span id="ver"></span></span></header>
 <main>
 <section style="grid-column:1/-1">
 <button id="stop">Stoppa sändning / Stop sending</button>
@@ -120,4 +187,109 @@ document.getElementById('stop').onclick=async()=>{
   refresh();
 };
 refresh(); setInterval(refresh,1000);
+</script></body></html>`;
+
+/** First-run setup (v0.13): 1. paste the pairing code from Technician, 2. the PLC passwords, typed here only. */
+const SETUP_PAGE = `<!doctype html>
+<html lang="sv"><head><meta charset="utf-8"><title>Technician gateway: inställning / setup</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font:15px/1.45 system-ui,sans-serif;margin:0;background:#f5f6f7;color:#1c1e21}
+header{background:#1f2933;color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}
+header a{color:#fff}
+main{max-width:720px;margin:0 auto;padding:16px 20px;display:grid;gap:16px}
+section{background:#fff;border:1px solid #d8dce0;border-radius:6px;padding:14px 18px}
+h1{font-size:18px;margin:0}h2{font-size:16px;margin:0 0 8px}
+label{display:block;margin:10px 0 4px;font-weight:600}
+input[type=text],input[type=password],textarea{width:100%;box-sizing:border-box;font:14px ui-monospace,monospace;padding:8px;border:1px solid #b8bfc6;border-radius:4px}
+textarea{height:70px}
+button{font-size:15px;font-weight:600;padding:10px 20px;border-radius:6px;border:0;cursor:pointer;color:#fff;background:#1f5fa8;margin-top:12px}
+button:disabled{background:#8a96a3;cursor:default}
+.muted{color:#5f6b76;font-size:13px}.err{color:#b3261e;font-weight:600}.ok{color:#1e7b34;font-weight:600}
+.step{display:inline-block;background:#1f2933;color:#fff;border-radius:50%;width:24px;height:24px;text-align:center;line-height:24px;margin-right:6px}
+table{border-collapse:collapse;width:100%;font-size:13px}td{padding:3px 6px;border-bottom:1px solid #eee}td:first-child{color:#5f6b76;width:35%}
+fieldset{border:1px solid #e0b4b0;border-radius:6px;margin-top:14px;padding:8px 14px}legend{font-weight:600;color:#8a1f17}
+</style></head><body>
+<header><h1>Technician gateway: inställning / setup</h1><a href="/">Status</a></header>
+<main>
+<section id="managed" hidden><h2>Inställd via inställningar / Configured by settings</h2>
+<p>Gatewayen har GATEWAY_ID och GATEWAY_TOKEN i sina inställningar och ställs inte in här. / The gateway has GATEWAY_ID and GATEWAY_TOKEN in its settings and is not set up here.</p></section>
+
+<section id="info" hidden><h2>Ansluten till / Connected to</h2><table id="infotab"></table></section>
+
+<section id="pair" hidden>
+<h2><span class="step">1</span>Para ihop med Technician / Pair with Technician</h2>
+<p class="muted">I Technician: Online → Inställning → <b>Para ihop en gateway</b>. Kopiera parningskoden (giltig 15 min, en gång) och klistra in den här.<br>
+In Technician: Online → Settings → <b>Pair a gateway</b>. Copy the pairing code (valid 15 min, once) and paste it here.</p>
+<label for="pairing">Parningskod / Pairing code</label>
+<textarea id="pairing" spellcheck="false" autocomplete="off" placeholder="tpair1...."></textarea>
+<p class="muted" id="againnote" hidden>Att para ihop igen ersätter anslutningen. / Pairing again replaces the connection.</p>
+<button id="pairbtn">Para ihop / Pair</button>
+<p id="pairmsg" role="status"></p>
+</section>
+
+<section id="pw" hidden>
+<h2><span class="step">2</span>PLC-lösenord / PLC passwords</h2>
+<p class="muted">Lösenorden sparas bara på den här datorn (<code>gateway.json</code> i gatewayens datamapp) och skickas aldrig till Technician.<br>
+The passwords are kept on this PC only (<code>gateway.json</code> in the gateway's data folder) and never sent to Technician.</p>
+<div id="opcuafields" hidden>
+<label for="opcuapw">Lösenord för läsanvändaren <span id="ruser"></span> (OPC UA) / Password of the read user (OPC UA)</label>
+<input id="opcuapw" type="password" autocomplete="new-password">
+<fieldset><legend>Skriva värden (valfritt, avstängt som standard) / Writing values (optional, off by default)</legend>
+<p class="muted">Bara om kunden vill använda Technicians skrivtjänst: en egen PLC-användare med skrivrätt till de godkända värdena, aldrig läsanvändaren. Godkännanden, gränser och PLC:ns frigivningsbit gäller ändå.<br>
+Only if the customer wants Technician's write service: its own PLC user with write rights to the approved values, never the read user. Approvals, limits and the PLC enable bit still apply.</p>
+<label><input id="wen" type="checkbox"> Tillåt skrivning från den här gatewayen / Allow writing from this gateway</label>
+<label for="wuser">Skrivanvändare / Write user</label><input id="wuser" type="text" autocomplete="off" placeholder="technician-rw">
+<label for="wpw">Lösenord / Password</label><input id="wpw" type="password" autocomplete="new-password">
+<label for="wkeys">Egen lista över värden (valfritt) / Own list of values (optional)</label><input id="wkeys" type="text" placeholder="db:Plant_Data.Limits.Max_Level, db:...">
+</fieldset>
+</div>
+<div id="webapifields" hidden>
+<label for="plcpw">Lösenord för webbserveranvändaren <span id="wapiuser"></span> (Web API) / Password of the web server user (Web API)</label>
+<input id="plcpw" type="password" autocomplete="new-password">
+</div>
+<p class="muted" id="keepnote" hidden>Tomt fält = behåll sparat lösenord. / Empty field = keep the saved password.</p>
+<button id="finishbtn">Spara och starta / Save and start</button>
+<p id="finishmsg" role="status"></p>
+</section>
+
+<section id="done" hidden><h2 class="ok">Klar / Done</h2>
+<p>Gatewayen kör. Godkänn PLC:ns certifikat i Technician (Online → Inställning) om det inte är gjort. / The gateway is running. Approve the PLC certificate in Technician (Online → Settings) if not done yet.</p>
+<p><a href="/">Till statussidan / To the status page</a></p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const post=async(path,body)=>{const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json','x-technician-setup':'1'},body:JSON.stringify(body)});const j=await r.json().catch(()=>({error:'HTTP '+r.status}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;};
+const PROTO={opcua:'OPC UA',webapi:'S7-1500 Web API',s7:'S7comm'};
+function show(s){
+  for(const id of ['managed','info','pair','pw','done'])$(id).hidden=true;
+  if(s.mode==='managed'){$('managed').hidden=false;return;}
+  if(s.gatewayId){$('info').hidden=false;$('infotab').innerHTML=[['Technician',s.apiUrl],['Gateway',s.gatewayId],['Protokoll / Protocol',PROTO[s.protocol]||s.protocol],['PLC',s.endpointUrl],['Användare / User',s.username||'-'],['Parad / Paired',s.pairedAt]].map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+esc(v)+'</td></tr>').join('');}
+  if(s.mode==='unpaired'||s.canPairAgain){$('pair').hidden=false;$('againnote').hidden=s.mode==='unpaired';}
+  if(s.mode==='needs-passwords'||(s.mode==='ready'&&s.protocol!=='s7')){
+    $('pw').hidden=false;$('opcuafields').hidden=s.protocol!=='opcua';$('webapifields').hidden=s.protocol!=='webapi';
+    $('ruser').textContent=s.username?'"'+s.username+'"':'';$('wapiuser').textContent=s.username?'"'+s.username+'"':'';
+    $('keepnote').hidden=!(s.hasOpcuaPassword||s.hasPlcPassword);
+    if(s.write){$('wen').checked=s.write.enabled;$('wuser').value=s.write.username||'';$('wkeys').value=(s.write.keys||[]).join(', ');}
+  }
+  if(s.mode==='ready')$('done').hidden=false;
+}
+async function load(){show(await (await fetch('/setup.json')).json());}
+$('pairbtn').onclick=async()=>{
+  $('pairbtn').disabled=true;$('pairmsg').className='';$('pairmsg').textContent='Parar ihop … / Pairing …';
+  try{const s=await post('/setup/pair',{pairing:$('pairing').value});$('pairing').value='';$('pairmsg').textContent='';show(s);}
+  catch(e){$('pairmsg').className='err';$('pairmsg').textContent=e.message;}
+  finally{$('pairbtn').disabled=false;}
+};
+$('finishbtn').onclick=async()=>{
+  $('finishbtn').disabled=true;$('finishmsg').className='';$('finishmsg').textContent='';
+  try{
+    const s=await post('/setup/finish',{opcuaPassword:$('opcuapw').value,plcPassword:$('plcpw').value,write:{enabled:$('wen').checked,username:$('wuser').value,password:$('wpw').value,keys:$('wkeys').value}});
+    for(const id of ['opcuapw','plcpw','wpw'])$(id).value='';
+    show(s);
+  }catch(e){$('finishmsg').className='err';$('finishmsg').textContent=e.message;}
+  finally{$('finishbtn').disabled=false;}
+};
+load();
 </script></body></html>`;

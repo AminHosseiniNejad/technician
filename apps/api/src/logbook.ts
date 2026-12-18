@@ -16,6 +16,23 @@ export const ENTRY_STATUSES: EntryStatus[] = ['open', 'closed'];
 const LINK_KINDS: EntryLink['kind'][] = ['block', 'tag', 'network', 'hardware', 'alarm', 'document'];
 const MAX_LINKS = 50;
 
+/**
+ * v0.6 (sync contract): EntryInput and LogbookEntry gain `programChanged` = "this changed the PLC program"
+ * (default true for type 'change', false otherwise). Not in the frozen r0 types, hence these local extensions.
+ */
+export type EntryInputV6 = EntryInput & { programChanged?: boolean };
+/** detectedBy: 'checksum' marks the entry the drift check wrote itself (origin 'checksum-drift'). */
+export type LogbookEntryV6 = LogbookEntry & { programChanged: boolean; detectedBy?: 'checksum' };
+export type LogbookRevisionV6 = LogbookRevision & { programChanged: boolean };
+export const defaultProgramChanged = (type: EntryType) => type === 'change';
+
+/** Who wrote it when it is not a user (the drift check): shown as the author name. */
+export interface SaveOptions {
+  authorLabel?: string;
+  /** Machine-written entries, e.g. 'checksum-drift' (not counted as a logged program change). */
+  origin?: string;
+}
+
 /** The stored content of one revision, normalised so two saves can be compared. */
 export interface EntryContent {
   type: EntryType;
@@ -27,6 +44,7 @@ export interface EntryContent {
   safety: boolean;
   links: EntryLink[];
   versionId: string | null;
+  programChanged: boolean;
 }
 
 type Patch = Partial<EntryContent> & Pick<EntryContent, 'type' | 'title'>;
@@ -50,7 +68,7 @@ function cleanLinks(raw: unknown): EntryLink[] {
 }
 
 /** Validate a PUT body. Omitted optional fields are left out (an update keeps their current value). */
-export function parseInput(b: EntryInput | undefined): { machineId: string; patch: Patch; baseRevision?: number } {
+export function parseInput(b: EntryInputV6 | undefined): { machineId: string; patch: Patch; baseRevision?: number } {
   if (!b || typeof b !== 'object') throw badRequest('body expected');
   if (typeof b.machineId !== 'string' || !isUuid(b.machineId)) throw badRequest('machineId is required');
   if (!ENTRY_TYPES.includes(b.type)) throw badRequest(`type must be one of ${ENTRY_TYPES.join(', ')}`);
@@ -84,6 +102,10 @@ export function parseInput(b: EntryInput | undefined): { machineId: string; patc
     if (b.versionId !== null && (typeof b.versionId !== 'string' || !isUuid(b.versionId))) throw badRequest('versionId must be a version id');
     patch.versionId = b.versionId ?? null;
   }
+  if (b.programChanged !== undefined && b.programChanged !== null) {
+    if (typeof b.programChanged !== 'boolean') throw badRequest('programChanged must be true or false');
+    patch.programChanged = b.programChanged;
+  }
   let baseRevision: number | undefined;
   if (b.baseRevision !== undefined && b.baseRevision !== null) {
     if (!Number.isInteger(b.baseRevision) || b.baseRevision < 0) throw badRequest('baseRevision must be a revision number');
@@ -104,6 +126,8 @@ interface RevisionRow {
   safety: boolean;
   links: unknown;
   version_id: string | null;
+  program_changed: boolean | null;
+  author_label: string | null;
   base_revision: number | null;
   conflict: boolean;
   author_id: string | null;
@@ -121,11 +145,12 @@ const toContent = (r: RevisionRow): EntryContent => ({
   safety: Boolean(r.safety),
   links: json<EntryLink[]>(r.links) ?? [],
   versionId: r.version_id,
+  programChanged: r.program_changed === null || r.program_changed === undefined ? defaultProgramChanged(r.type) : Boolean(r.program_changed),
 });
 
 const sameContent = (a: EntryContent, b: EntryContent) => canonicalJson(a) === canonicalJson(b);
 
-const REVISION_SELECT = `SELECT r.*, coalesce(u.display_name, '-') AS author_name
+const REVISION_SELECT = `SELECT r.*, coalesce(u.display_name, r.author_label, '-') AS author_name
   FROM logbook_revisions r LEFT JOIN users u ON u.id = r.author_id`;
 
 export interface SaveResult {
@@ -143,7 +168,7 @@ export interface SaveResult {
  *   baseRevision, same content): nothing new is stored (idempotent offline sync).
  * - baseRevision older than the head: stored anyway as a new revision, marked conflict.
  */
-export async function saveEntry(tx: Db, actor: AuditActor, id: string, body: EntryInput): Promise<SaveResult> {
+export async function saveEntry(tx: Db, actor: AuditActor, id: string, body: EntryInputV6, opts: SaveOptions = {}): Promise<SaveResult> {
   if (!isUuid(id)) throw badRequest('Entry id must be a UUID');
   const { machineId, patch, baseRevision } = parseInput(body);
   const m = await tx.query('SELECT 1 FROM machines WHERE id = $1', [machineId]);
@@ -156,9 +181,9 @@ export async function saveEntry(tx: Db, actor: AuditActor, id: string, body: Ent
   const now = new Date().toISOString();
 
   const inserted = await tx.query<{ id: string }>(
-    `INSERT INTO logbook_entries (id, machine_id, head_revision, occurred_at, created_by) VALUES ($1, $2, 0, $3, $4)
+    `INSERT INTO logbook_entries (id, machine_id, head_revision, occurred_at, created_by, created_by_label, origin) VALUES ($1, $2, 0, $3, $4, $5, $6)
      ON CONFLICT (id) DO NOTHING RETURNING id`,
-    [id, machineId, patch.occurredAt ?? now, authorId],
+    [id, machineId, patch.occurredAt ?? now, authorId, opts.authorLabel ?? null, opts.origin ?? null],
   );
   const { rows } = await tx.query<{ machine_id: string; head_revision: number }>('SELECT machine_id, head_revision FROM logbook_entries WHERE id = $1 FOR UPDATE', [id]);
   const entry = rows[0]!;
@@ -177,10 +202,14 @@ export async function saveEntry(tx: Db, actor: AuditActor, id: string, body: Ent
       links: [],
       versionId: null,
       ...patch,
+      programChanged: patch.programChanged ?? defaultProgramChanged(patch.type),
     };
   } else {
     const headRow = (await tx.query<RevisionRow>(`${REVISION_SELECT} WHERE r.entry_id = $1 AND r.revision = $2`, [id, head])).rows[0]!;
-    content = { ...toContent(headRow), ...patch };
+    const before = toContent(headRow);
+    content = { ...before, ...patch };
+    // A changed type without an explicit choice takes the new type's default.
+    if (patch.programChanged === undefined && patch.type !== before.type) content.programChanged = defaultProgramChanged(patch.type);
     if (baseRevision !== undefined && baseRevision > head) throw badRequest(`baseRevision ${baseRevision} does not exist (latest is ${head})`);
     if (sameContent(content, toContent(headRow))) return { outcome: 'unchanged', revision: head, conflict: false, machineId, title: content.title };
     // A retry of a save that is already stored (response lost on the way back).
@@ -194,8 +223,8 @@ export async function saveEntry(tx: Db, actor: AuditActor, id: string, body: Ent
 
   const revision = head + 1;
   await tx.query(
-    `INSERT INTO logbook_revisions (entry_id, revision, type, status, title, body, occurred_at, downtime_minutes, safety, links, version_id, base_revision, conflict, author_id, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15)`,
+    `INSERT INTO logbook_revisions (entry_id, revision, type, status, title, body, occurred_at, downtime_minutes, safety, links, version_id, base_revision, conflict, author_id, created_at, program_changed, author_label)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$14,$15,$16,$17)`,
     [
       id,
       revision,
@@ -212,6 +241,8 @@ export async function saveEntry(tx: Db, actor: AuditActor, id: string, body: Ent
       conflict,
       authorId,
       now,
+      content.programChanged,
+      authorId ? null : (opts.authorLabel ?? null),
     ],
   );
   await tx.query('UPDATE logbook_entries SET head_revision = $1, occurred_at = $2 WHERE id = $3', [revision, content.occurredAt, id]);
@@ -237,9 +268,10 @@ interface EntryRow extends RevisionRow {
   entry_created_at: unknown;
   creator_name: string;
   creator_id: string | null;
+  entry_origin: string | null;
 }
 
-export async function listEntries(db: Db, changed: ChangedSince, f: EntryFilter): Promise<LogbookEntry[]> {
+export async function listEntries(db: Db, changed: ChangedSince, f: EntryFilter): Promise<LogbookEntryV6[]> {
   const params: unknown[] = [];
   const where: string[] = [];
   const add = (sql: (n: string) => string, v: unknown) => {
@@ -271,8 +303,8 @@ export async function listEntries(db: Db, changed: ChangedSince, f: EntryFilter)
   }
   params.push(Math.min(Math.max(f.limit ?? 100, 1), 500));
   const { rows } = await db.query<EntryRow>(
-    `SELECT e.id, e.machine_id, e.created_at AS entry_created_at, coalesce(cu.display_name, '-') AS creator_name, e.created_by AS creator_id,
-            r.*, coalesce(ru.display_name, '-') AS author_name
+    `SELECT e.id, e.machine_id, e.created_at AS entry_created_at, coalesce(cu.display_name, e.created_by_label, '-') AS creator_name, e.created_by AS creator_id, e.origin AS entry_origin,
+            r.*, coalesce(ru.display_name, r.author_label, '-') AS author_name
      FROM logbook_entries e
      JOIN logbook_revisions r ON r.entry_id = e.id AND r.revision = e.head_revision
      LEFT JOIN users cu ON cu.id = e.created_by
@@ -285,14 +317,14 @@ export async function listEntries(db: Db, changed: ChangedSince, f: EntryFilter)
   return hydrate(db, changed, rows);
 }
 
-export async function getEntry(db: Db, changed: ChangedSince, id: string): Promise<LogbookEntry> {
+export async function getEntry(db: Db, changed: ChangedSince, id: string): Promise<LogbookEntryV6> {
   if (!isUuid(id)) throw notFound('Logbook entry');
   const [e] = await listEntries(db, changed, { id, limit: 1 });
   if (!e) throw notFound('Logbook entry');
   return e;
 }
 
-async function hydrate(db: Db, changed: ChangedSince, rows: EntryRow[]): Promise<LogbookEntry[]> {
+async function hydrate(db: Db, changed: ChangedSince, rows: EntryRow[]): Promise<LogbookEntryV6[]> {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
   const machines = [...new Set(rows.map((r) => r.machine_id))];
@@ -318,7 +350,7 @@ async function hydrate(db: Db, changed: ChangedSince, rows: EntryRow[]): Promise
   const acksBy = group(acks.rows);
 
   return Promise.all(
-    rows.map(async (r): Promise<LogbookEntry> => {
+    rows.map(async (r): Promise<LogbookEntryV6> => {
       const c = toContent(r);
       return {
         id: r.id,
@@ -332,6 +364,8 @@ async function hydrate(db: Db, changed: ChangedSince, rows: EntryRow[]): Promise
         safety: c.safety,
         links: c.links,
         versionId: c.versionId ?? undefined,
+        programChanged: c.programChanged,
+        ...(r.entry_origin === 'checksum-drift' ? { detectedBy: 'checksum' as const } : {}),
         revision: Number(r.revision),
         authorName: r.creator_name,
         authorId: r.creator_id ?? undefined,
@@ -346,14 +380,14 @@ async function hydrate(db: Db, changed: ChangedSince, rows: EntryRow[]): Promise
   );
 }
 
-export async function listRevisions(db: Db, id: string): Promise<LogbookRevision[]> {
+export async function listRevisions(db: Db, id: string): Promise<LogbookRevisionV6[]> {
   if (!isUuid(id)) throw notFound('Logbook entry');
   const { rows } = await db.query<RevisionRow>(`${REVISION_SELECT} WHERE r.entry_id = $1 ORDER BY r.revision`, [id]);
   if (!rows.length) throw notFound('Logbook entry');
   return rows.map(toRevision);
 }
 
-export function toRevision(r: RevisionRow): LogbookRevision {
+export function toRevision(r: RevisionRow): LogbookRevisionV6 {
   const c = toContent(r);
   return {
     revision: Number(r.revision),
@@ -365,6 +399,7 @@ export function toRevision(r: RevisionRow): LogbookRevision {
     downtimeMinutes: c.downtimeMinutes ?? undefined,
     safety: c.safety,
     links: c.links,
+    programChanged: c.programChanged,
     authorName: r.author_name,
     createdAt: iso(r.created_at),
     conflict: Boolean(r.conflict),
@@ -394,7 +429,7 @@ export const toPhoto = (p: PhotoRow): EntryPhoto => ({
 /** Every entry with all revisions, photos and acknowledgements (export). */
 export async function exportLogbook(db: Db) {
   const entries = await db.query<{ id: string; machine_id: string; head_revision: number; created_at: unknown; creator_name: string }>(
-    `SELECT e.id, e.machine_id, e.head_revision, e.created_at, coalesce(u.display_name, '-') AS creator_name
+    `SELECT e.id, e.machine_id, e.head_revision, e.created_at, coalesce(u.display_name, e.created_by_label, '-') AS creator_name
      FROM logbook_entries e LEFT JOIN users u ON u.id = e.created_by ORDER BY e.created_at, e.id`,
   );
   const revisions = await db.query<RevisionRow>(`${REVISION_SELECT} ORDER BY r.entry_id, r.revision`);

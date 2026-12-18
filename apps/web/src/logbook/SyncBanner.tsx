@@ -11,7 +11,9 @@ import { logbookSync, useSyncState } from './syncManager';
 export function SyncBridge() {
   const user = useUser();
   const qc = useQueryClient();
-  useEffect(() => logbookSync.start(), []);
+  useEffect(() => {
+    return logbookSync.start(); // the stop function is the cleanup
+  }, []);
   useEffect(() => {
     logbookSync.setUser(user);
   }, [user]);
@@ -19,6 +21,8 @@ export function SyncBridge() {
     () =>
       logbookSync.onSynced(() => {
         void qc.invalidateQueries({ queryKey: qk.logbook });
+        // A synced 'program changed' entry can change the machine's program status badge.
+        void qc.invalidateQueries({ queryKey: ['machines'] });
       }),
     [qc],
   );

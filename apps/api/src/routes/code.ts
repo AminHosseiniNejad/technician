@@ -41,6 +41,17 @@ export const codeRoutes =
     });
 
     app.get<P>('/api/versions/:vid/tags', async (req) => (await versions.get(req.params.vid)).model.tags);
+
+    /** v0.10: members of global data blocks with their cross-reference keys (the assistant's signal catalog). */
+    app.get<P>('/api/versions/:vid/db-members', async (req) => {
+      const { model } = await versions.get(req.params.vid);
+      const out: { key: string; db: string; name: string; datatype: string; comment?: string }[] = [];
+      for (const b of model.blocks) {
+        if (b.kind !== 'DB' || b.instanceOf) continue;
+        for (const s of b.interface) for (const m of s.members) out.push({ key: `db:${b.name}.${m.name}`, db: b.name, name: m.name, datatype: m.datatype, ...(m.comment ? { comment: m.comment } : {}) });
+      }
+      return out;
+    });
     app.get<P>('/api/versions/:vid/hardware', async (req) => (await versions.get(req.params.vid)).model.hardware);
     app.get<P>('/api/versions/:vid/alarms', async (req) => (await versions.get(req.params.vid)).model.alarms);
 

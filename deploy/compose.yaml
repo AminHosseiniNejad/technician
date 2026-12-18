@@ -33,11 +33,52 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       TECHNICIAN_VERSION: ${TECHNICIAN_VERSION:-0.1.0}
       TECHNICIAN_FEED_KEYS: ${TECHNICIAN_FEED_KEYS:-}
+      # Malware scan of uploads (fail closed). With the "scan" profile: TECHNICIAN_CLAMD=clamav:3310
+      TECHNICIAN_CLAMD: ${TECHNICIAN_CLAMD:-}
+      # R4 AI assistant: off while the provider is empty; an admin must also switch it on in the app.
+      TECHNICIAN_AI_PROVIDER: ${TECHNICIAN_AI_PROVIDER:-}
+      TECHNICIAN_AI_API_KEY: ${TECHNICIAN_AI_API_KEY:-}
+      TECHNICIAN_AI_MODEL: ${TECHNICIAN_AI_MODEL:-claude-opus-5-5}
+      TECHNICIAN_AI_EFFORT: ${TECHNICIAN_AI_EFFORT:-high}
+      TECHNICIAN_AI_BASE_URL: ${TECHNICIAN_AI_BASE_URL:-}
+      TECHNICIAN_AI_INFERENCE_GEO: ${TECHNICIAN_AI_INFERENCE_GEO:-}
+      TECHNICIAN_AI_FALLBACK: ${TECHNICIAN_AI_FALLBACK:-}
+      TECHNICIAN_AI_MAX_QUESTIONS_PER_HOUR: ${TECHNICIAN_AI_MAX_QUESTIONS_PER_HOUR:-60}
+      TECHNICIAN_AI_PRICE: ${TECHNICIAN_AI_PRICE:-}
+      # v0.15 optional: the Console's usage and cost figures (an Admin API key, sk-ant-admin...; off when empty)
+      TECHNICIAN_ANTHROPIC_ADMIN_KEY: ${TECHNICIAN_ANTHROPIC_ADMIN_KEY:-}
+      TECHNICIAN_ANTHROPIC_API_KEY_ID: ${TECHNICIAN_ANTHROPIC_API_KEY_ID:-}
+      TECHNICIAN_AI_AUTOMATIONS: ${TECHNICIAN_AI_AUTOMATIONS:-}
+      # Single sign-on (OIDC: Keycloak, Entra ID, ...). Off while the issuer is empty.
+      TECHNICIAN_OIDC_ISSUER: ${TECHNICIAN_OIDC_ISSUER:-}
+      TECHNICIAN_OIDC_CLIENT_ID: ${TECHNICIAN_OIDC_CLIENT_ID:-}
+      TECHNICIAN_OIDC_CLIENT_SECRET: ${TECHNICIAN_OIDC_CLIENT_SECRET:-}
+      TECHNICIAN_OIDC_ROLE_CLAIM: ${TECHNICIAN_OIDC_ROLE_CLAIM:-roles}
+      TECHNICIAN_OIDC_ADMIN_ROLE: ${TECHNICIAN_OIDC_ADMIN_ROLE:-technician-admin}
+      TECHNICIAN_OIDC_USER_ROLE: ${TECHNICIAN_OIDC_USER_ROLE:-}
+      TECHNICIAN_OIDC_LABEL: ${TECHNICIAN_OIDC_LABEL:-Single sign-on}
+      # Gateway mTLS uplink (optional): a second port where gateways must show a client certificate (CN = gateway id).
+      # Mount the PEM files into /certs and publish the port below when you use it.
+      TECHNICIAN_GATEWAY_MTLS_PORT: ${TECHNICIAN_GATEWAY_MTLS_PORT:-}
+      TECHNICIAN_GATEWAY_TLS_CERT: ${TECHNICIAN_GATEWAY_TLS_CERT:-}
+      TECHNICIAN_GATEWAY_TLS_KEY: ${TECHNICIAN_GATEWAY_TLS_KEY:-}
+      TECHNICIAN_GATEWAY_CLIENT_CA: ${TECHNICIAN_GATEWAY_CLIENT_CA:-}
+      TECHNICIAN_GATEWAY_MTLS: ${TECHNICIAN_GATEWAY_MTLS:-}
     volumes:
       - files:/data
     ports:
       - "${HTTP_PORT:-3001}:3001"
 
+  # Optional ClamAV daemon for the upload scan: docker compose --profile scan ... up -d, and set
+  # TECHNICIAN_CLAMD=clamav:3310 in deploy/.env. It downloads signatures on start (needs outbound HTTPS, about 300 MB).
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["scan"]
+    restart: unless-stopped
+    volumes:
+      - clamav:/var/lib/clamav
+
 volumes:
   db:
   files:
+  clamav:

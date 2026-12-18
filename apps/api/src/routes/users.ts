@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import type { Role, UserInput, UserWithStatus } from '@technician/api-contract';
+import type { Role, UserInput, UserScope, UserWithStatus } from '@technician/api-contract';
+import { scopeOf } from '../scope.js';
 import { hashPassword, requireAdmin } from '../auth.js';
 import { audit } from '../audit.js';
 import type { Db } from '../db.js';
@@ -8,7 +9,7 @@ import { badRequest, HttpError, notFound } from '../errors.js';
 import { isUuid } from '../repo.js';
 import type { AppDeps } from '../app.js';
 
-export const ROLES: Role[] = ['admin', 'technician'];
+export const ROLES: Role[] = ['admin', 'technician', 'viewer'];
 export const LOCALES = ['sv', 'en'] as const;
 export const MIN_PASSWORD = 8;
 const USERNAME = /^[A-Za-z0-9._@-]{2,64}$/;
@@ -21,11 +22,14 @@ interface UserRow {
   locale: 'sv' | 'en';
   disabled: boolean;
   created_at: unknown;
+  auth_source?: 'local' | 'oidc';
+  write_level?: 'none' | 'plant' | 'remote';
+  passkeys?: string | number;
 }
 
-const USER_COLUMNS = 'id, username, display_name, role, locale, disabled, created_at';
+const USER_COLUMNS = 'id, username, display_name, role, locale, disabled, created_at, auth_source, write_level, (SELECT count(*) FROM passkeys p WHERE p.user_id = users.id) AS passkeys';
 
-const toUser = (r: UserRow): UserWithStatus => ({
+const toUser = (r: UserRow, scope: UserScope = { sites: [], machines: [] }): UserWithStatus => ({
   id: r.id,
   username: r.username,
   displayName: r.display_name,
@@ -33,18 +37,27 @@ const toUser = (r: UserRow): UserWithStatus => ({
   locale: r.locale,
   disabled: Boolean(r.disabled),
   createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+  scope,
+  authSource: r.auth_source ?? 'local',
+  writeLevel: r.write_level ?? 'none',
+  passkeys: Number(r.passkeys ?? 0),
 });
 
 export async function listUsers(db: Db): Promise<UserWithStatus[]> {
   const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users ORDER BY lower(username)`);
-  return rows.map(toUser);
+  const sc = await db.query<{ user_id: string; kind: string; value: string }>('SELECT user_id, kind, value FROM user_scopes ORDER BY value');
+  const of = (id: string): UserScope => ({
+    sites: sc.rows.filter((x) => x.user_id === id && x.kind === 'site').map((x) => x.value),
+    machines: sc.rows.filter((x) => x.user_id === id && x.kind === 'machine').map((x) => x.value),
+  });
+  return rows.map((r) => toUser(r, of(r.id)));
 }
 
 export async function getUser(db: Db, id: string): Promise<UserWithStatus> {
   if (!isUuid(id)) throw notFound('User');
   const { rows } = await db.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [id]);
   if (!rows[0]) throw notFound('User');
-  return toUser(rows[0]);
+  return toUser(rows[0], await scopeOf(db, id));
 }
 
 /** Validate a full (create) or partial (update) user body. */
@@ -62,7 +75,7 @@ function clean(b: Partial<UserInput> | undefined, create: boolean): Partial<User
     out.displayName = d;
   }
   if (b.role !== undefined || create) {
-    if (!ROLES.includes(b.role as Role)) throw badRequest('role must be admin or technician');
+    if (!ROLES.includes(b.role as Role)) throw badRequest('role must be admin, technician or viewer');
     out.role = b.role;
   }
   if (b.locale !== undefined) {
@@ -77,7 +90,21 @@ function clean(b: Partial<UserInput> | undefined, create: boolean): Partial<User
     if (typeof b.disabled !== 'boolean') throw badRequest('disabled must be true or false');
     out.disabled = b.disabled;
   }
+  if (b.scope !== undefined) {
+    const sc = b.scope as Partial<UserScope> | null;
+    const sites = Array.isArray(sc?.sites) ? sc!.sites : [];
+    const machines = Array.isArray(sc?.machines) ? sc!.machines : [];
+    if (sites.length > 50 || sites.some((x) => typeof x !== 'string' || !x.trim() || x.length > 100)) throw badRequest('scope.sites: up to 50 site names');
+    if (machines.length > 500 || machines.some((x) => typeof x !== 'string' || !isUuid(x))) throw badRequest('scope.machines: machine ids');
+    out.scope = { sites: [...new Set(sites.map((x) => x.trim()))], machines: [...new Set(machines.map((x) => x.toLowerCase()))] };
+  }
   return out;
+}
+
+async function saveScope(db: Db, userId: string, scope: UserScope) {
+  await db.query('DELETE FROM user_scopes WHERE user_id = $1', [userId]);
+  for (const v of scope.sites) await db.query("INSERT INTO user_scopes (user_id, kind, value) VALUES ($1, 'site', $2)", [userId, v]);
+  for (const v of scope.machines) await db.query("INSERT INTO user_scopes (user_id, kind, value) VALUES ($1, 'machine', $2)", [userId, v]);
 }
 
 async function assertUsernameFree(db: Db, username: string, exceptId?: string) {
@@ -110,7 +137,9 @@ export const userRoutes =
           hash,
           u.disabled ?? false,
         ]);
+        if (u.scope) await saveScope(tx, id, u.scope);
         await audit(tx, admin, 'user.create', 'user', id, `Created user ${u.username} (${u.role})`, {
+          scope: u.scope,
           username: u.username,
           displayName: u.displayName,
           role: u.role,
@@ -124,6 +153,10 @@ export const userRoutes =
       const admin = requireAdmin(req);
       const before = await getUser(db, req.params.id);
       const u = clean(req.body, false);
+      const src = await db.query<{ auth_source: string }>('SELECT auth_source FROM users WHERE id = $1', [before.id]);
+      if (src.rows[0]?.auth_source === 'oidc' && (u.password !== undefined || u.role !== undefined || u.username !== undefined)) {
+        throw new HttpError(409, 'conflict', 'This user signs in with single sign-on: username, role and password are managed at the identity provider (disable and language can be changed here)');
+      }
       const hash = u.password !== undefined ? await hashPassword(u.password) : undefined;
       const cols: Record<string, unknown> = {
         username: u.username,
@@ -140,12 +173,13 @@ export const userRoutes =
         params.push(v);
         sets.push(`${col} = $${params.length}`);
       }
-      if (!sets.length) return before;
+      if (!sets.length && u.scope === undefined) return before;
 
       await db.transaction(async (tx) => {
         if (u.username !== undefined) await assertUsernameFree(tx, u.username, before.id);
         params.push(before.id);
-        await tx.query(`UPDATE users SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
+        if (sets.length) await tx.query(`UPDATE users SET ${sets.join(', ')} WHERE id = $${params.length}`, params);
+        if (u.scope !== undefined) await saveScope(tx, before.id, u.scope);
         const { rows } = await tx.query<{ n: string | number }>("SELECT count(*) AS n FROM users WHERE role = 'admin' AND NOT disabled");
         if (Number(rows[0]!.n) === 0) throw new HttpError(409, 'conflict', 'At least one enabled admin must remain');
         // Disabling or a new password logs the user out everywhere.

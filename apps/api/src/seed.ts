@@ -246,7 +246,10 @@ for (const [tool, label] of [['classic', 'Before migration (S7-300)'], ['tia', '
   for (const project of fs.readdirSync(dir)) {
     try {
       const id = await storeVersion(db, machineId, readFolder(path.join(dir, project)), `${label}: ${project}`, null);
-      console.log(`stored ${tool}/${project} as version ${id}`);
+      const stored = (await db.query<{ model: ProgramModel | string }>('SELECT model FROM program_versions WHERE id = $1', [id])).rows[0]?.model;
+      const hmi = (typeof stored === 'string' ? (JSON.parse(stored) as ProgramModel) : stored)?.hmi ?? [];
+      const screens = hmi.reduce((n, d) => n + d.screens.length, 0);
+      console.log(`stored ${tool}/${project} as version ${id}${hmi.length ? ` (HMI: ${hmi.length} device(s), ${screens} screen(s))` : ''}`);
     } catch (e) {
       console.log(`skipped ${tool}/${project}: ${(e as Error).message}`);
     }

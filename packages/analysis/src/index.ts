@@ -25,6 +25,7 @@ export function networkText(model: ProgramModel, block: Block | string, index?: 
 }
 
 export { cone } from './cone.js';
+export { evaluateCone, evalBool, evalValue, type ConeEvaluation, type EvaluatedCondition, type EvaluatedWriter, type RecordedValue, type Tri } from './evaluate.js';
 export { tagCard, alarmCards, bitOfAddress, type HmiAlarmInput, type OccurrenceCounts } from './cards.js';
 export { programGraph, type ProgramGraph, type ProgramGraphNode, type ProgramGraphEdge } from './graph.js';
 export { locationKey, channelForAddress, isAnalogModule, type ChannelHit } from './io.js';

@@ -5,6 +5,8 @@ import { qk } from '../api/hooks';
 import { useUser } from '../auth/AuthContext';
 import { useI18n, type Locale } from '../i18n';
 import { ErrorBox, Icon } from '../util/Status';
+import { getTheme, setTheme, THEMES, type Theme } from '../theme';
+import { PasskeysPanel } from '../write/PasskeysPanel';
 
 export function SettingsPage() {
   const { t, locale, setLocale } = useI18n();
@@ -27,6 +29,11 @@ export function SettingsPage() {
     },
   });
 
+  const [theme, setThemeState] = useState<Theme>(getTheme);
+  const chooseTheme = (th: Theme) => {
+    setTheme(th);
+    setThemeState(th);
+  };
   const chooseLocale = (l: Locale) => {
     setLocale(l);
     saveLocale.mutate(l);
@@ -68,6 +75,17 @@ export function SettingsPage() {
         {saveLocale.isError && <ErrorBox error={saveLocale.error} />}
       </section>
       <section className="panel">
+        <h2 id="look-heading">{t('settings.look')}</h2>
+        <div className="seg" role="group" aria-labelledby="look-heading">
+          {THEMES.map((th) => (
+            <button key={th} type="button" className="seg-btn" aria-pressed={theme === th} onClick={() => chooseTheme(th)}>
+              {t(th === 'engineering' ? 'settings.look.engineering' : 'settings.look.standard')}
+            </button>
+          ))}
+        </div>
+        <p className="muted small">{t('settings.lookHint')}</p>
+      </section>
+      <section className="panel">
         <h2>{t('settings.password')}</h2>
         <form className="form narrow-form" onSubmit={submit}>
           <input type="text" autoComplete="username" value={user?.username ?? ''} readOnly hidden />
@@ -102,6 +120,7 @@ export function SettingsPage() {
           </div>
         </form>
       </section>
+      <PasskeysPanel />
     </div>
   );
 }

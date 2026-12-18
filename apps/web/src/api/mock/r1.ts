@@ -32,10 +32,12 @@ type R1Api = Pick<
   | 'machineLifecycle'
   | 'reviewAdvisory'
   | 'sbomUrl'
+  | 'lifecycleDigestUrl'
   | 'feedStatus'
   | 'uploadFeed'
   | 'ioList'
   | 'ioCsvUrl'
+  | 'ioXlsxUrl'
   | 'listLoopChecks'
   | 'createLoopCheck'
   | 'getLoopCheck'
@@ -45,6 +47,7 @@ type R1Api = Pick<
   | 'loopPointHistory'
   | 'completeLoopCheck'
   | 'loopProtocolCsvUrl'
+  | 'loopProtocolXlsxUrl'
   | 'getCompliance'
   | 'putCompliance'
   | 'compliancePackUrl'
@@ -484,6 +487,9 @@ export function createR1(d: R1Deps): { api: R1Api; publicCompliance: (machineId:
       d.audit(u.displayName, 'advisory.review', 'machine', mid, `${aid}: ${review.state}`);
       return review;
     },
+    lifecycleDigestUrl() {
+      return '';
+    },
     sbomUrl(mid) {
       const m = d.machines.find((x) => x.id === mid);
       return m ? blobUrl(JSON.stringify(sbom(m), null, 2), 'application/vnd.cyclonedx+json') : '';
@@ -522,6 +528,9 @@ export function createR1(d: R1Deps): { api: R1Api; publicCompliance: (machineId:
       d.needUser();
       return ioOf(vid);
     },
+    // the demo mode has no Excel writer: the button is hidden
+    ioXlsxUrl: () => '',
+    loopProtocolXlsxUrl: () => '',
     ioCsvUrl(vid) {
       const model = d.model(vid);
       if (!model) return '';

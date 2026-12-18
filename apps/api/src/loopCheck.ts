@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { zipSync, type Zippable } from 'fflate';
-import type { IoPoint, LocationKey, LoopCheck, LoopCheckInput, LoopPointInput, LoopPointResult, LoopResult } from '@technician/api-contract';
+import type { IoPoint, LocationKey, LoopCheck, LoopCheckInput, LoopLiveEvidence, LoopPointInput, LoopPointResult, LoopResult } from '@technician/api-contract';
 import { audit, type AuditActor } from './audit.js';
 import type { Db } from './db.js';
 import { badRequest, HttpError, notFound } from './errors.js';
@@ -48,6 +48,7 @@ interface ResultRow {
   symbol: string | null;
   address: string;
   at: unknown;
+  live_evidence?: unknown;
 }
 
 export interface LoopPhotoRow {
@@ -72,8 +73,44 @@ const toResult = (r: ResultRow, photos: string[]): LoopPointResult => {
   };
   if (r.note) out.note = r.note;
   if (r.symbol) out.symbol = r.symbol;
+  if (r.live_evidence) out.liveEvidence = json<LoopLiveEvidence>(r.live_evidence);
   return out;
 };
+
+const LIVE_WINDOW_MS = 30 * 60_000;
+
+/** F9 live: the samples of the point's tag between `since` and now, from the gateway's stored samples. */
+export async function liveEvidenceFor(db: Db, machineId: string, p: IoPoint, sinceRaw: string): Promise<LoopLiveEvidence> {
+  const since = Date.parse(sinceRaw);
+  const now = Date.now();
+  if (!Number.isFinite(since) || since > now + 5000 || now - since > LIVE_WINDOW_MS) throw badRequest('liveSince must be a time within the last 30 minutes');
+  if (!p.symbol) throw badRequest('This point has no symbol, so the gateway cannot watch it');
+  if (p.direction !== 'input') throw badRequest('The live check is for inputs; outputs are tested with the output test procedure');
+  const key = `tag:${p.symbol}`;
+  const from = new Date(since).toISOString();
+  const to = new Date(now).toISOString();
+  const base = await db.query<{ value: unknown }>('SELECT value FROM samples WHERE machine_id = $1 AND key = $2 AND t <= $3 ORDER BY t DESC LIMIT 1', [machineId, key, from]);
+  const { rows } = await db.query<{ value: unknown; t: unknown; source_time: unknown }>(
+    'SELECT value, t, source_time FROM samples WHERE machine_id = $1 AND key = $2 AND t > $3 AND t <= $4 ORDER BY t, seq LIMIT 2000',
+    [machineId, key, from, to],
+  );
+  // JSONB comes back parsed from both Postgres and PGlite
+  const val = (v: unknown) => (v === undefined ? null : (v as LoopLiveEvidence['from']));
+  let prev = base.rows[0] ? JSON.stringify(val(base.rows[0].value)) : undefined;
+  const ev: LoopLiveEvidence = { key, watchedFrom: from, watchedTo: to, changes: 0 };
+  if (base.rows[0]) ev.from = val(base.rows[0].value);
+  for (const r of rows) {
+    const v = JSON.stringify(val(r.value));
+    if (prev !== undefined && v !== prev) {
+      ev.changes++;
+      if (ev.changes === 1) ev.firstChangeAt = iso(r.source_time ?? r.t);
+    }
+    if (prev === undefined) ev.from = val(r.value);
+    prev = v;
+    ev.to = val(r.value);
+  }
+  return ev;
+}
 
 async function hydrate(db: Db, rows: CheckRow[]): Promise<LoopCheck[]> {
   if (!rows.length) return [];
@@ -216,15 +253,16 @@ export async function recordPoint(db: Db, versions: VersionCache, actor: NonNull
   if (b.result !== 'na' && (!checkedBy || !witness)) throw badRequest('checkedByName and witnessName are both required for ok and nok');
   if (b.note !== undefined && b.note !== null && (typeof b.note !== 'string' || b.note.length > 4000)) throw badRequest('note: text, max 4000 characters');
   const note = b.note?.trim() || null;
+  const live = b.liveSince !== undefined && b.liveSince !== null ? await liveEvidenceFor(db, lc.machineId, p, String(b.liveSince)) : undefined;
   await db.transaction(async (tx) => {
     // Lock the check so a completion cannot interleave.
     const { rows } = await tx.query<{ status: string }>('SELECT status FROM loop_checks WHERE id = $1 FOR UPDATE', [id]);
     if (rows[0]?.status !== 'in-progress') throw new HttpError(409, 'conflict', 'This loop check is completed and read-only');
     const prev = await tx.query('SELECT 1 FROM loop_check_results WHERE loop_check_id = $1 AND point_key = $2 LIMIT 1', [id, key]);
     await tx.query(
-      `INSERT INTO loop_check_results (loop_check_id, point_key, result, note, checked_by_name, witness_name, symbol, address, recorded_by, at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp())`,
-      [id, key, b.result, note, checkedBy, witness, p.symbol ?? null, p.address, actor.id ?? null],
+      `INSERT INTO loop_check_results (loop_check_id, point_key, result, note, checked_by_name, witness_name, symbol, address, recorded_by, at, live_evidence)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp(),$10::jsonb)`,
+      [id, key, b.result, note, checkedBy, witness, p.symbol ?? null, p.address, actor.id ?? null, live ? JSON.stringify(live) : null],
     );
     await audit(tx, actor, 'loopcheck.record', 'loop-check', id, `${prev.rows.length ? 'Re-recorded' : 'Recorded'} ${p.address}${p.symbol ? ` ${p.symbol}` : ''}: ${b.result}`, {
       key,
@@ -232,6 +270,7 @@ export async function recordPoint(db: Db, versions: VersionCache, actor: NonNull
       checkedByName: checkedBy,
       witnessName: witness,
       note: note ?? undefined,
+      live,
     });
   });
 }
@@ -260,7 +299,7 @@ export async function addPhoto(
 
 // ---------------------------------------------------------------- protocol
 
-export const PROTOCOL_HEADER = ['Station', 'Rack', 'Slot', 'Subslot', 'Channel', 'Module', 'Address', 'Symbol', 'Comment', 'Direction', 'Signal', 'Result', 'Note', 'Checked by', 'Witness', 'At', 'Photos'];
+export const PROTOCOL_HEADER = ['Station', 'Rack', 'Slot', 'Subslot', 'Channel', 'Module', 'Address', 'Symbol', 'Comment', 'Direction', 'Signal', 'Result', 'Note', 'Checked by', 'Witness', 'At', 'Photos', 'Live check'];
 
 interface ProtocolRow {
   p?: IoPoint;
@@ -274,32 +313,41 @@ async function protocolRows(versions: VersionCache, lc: LoopCheck): Promise<Prot
   return lc.pointKeys.map((key) => ({ key, p: points.get(key), r: results.get(key) }));
 }
 
+/** The protocol as table rows (PROTOCOL_HEADER order), shared by the CSV and the Excel download. */
+export async function protocolTable(versions: VersionCache, lc: LoopCheck): Promise<(string | number | undefined)[][]> {
+  return (await protocolRows(versions, lc)).map(({ p, r, key }) => [
+    p?.station,
+    p?.rack,
+    p?.slot,
+    p?.subslot,
+    p && !p.noModule ? p.channel : '',
+    p?.noModule ? '(no module)' : p?.moduleName,
+    r?.address ?? p?.address ?? key,
+    r?.symbol ?? p?.symbol,
+    p?.comment,
+    p?.direction,
+    p?.signal,
+    r?.result ?? 'open',
+    r?.note,
+    r?.checkedByName,
+    r?.witnessName,
+    r?.at,
+    r?.photos.length ?? 0,
+    liveText(r?.liveEvidence),
+  ]);
+}
+
 export async function protocolCsv(versions: VersionCache, lc: LoopCheck): Promise<string> {
-  const lines = [csvLine(PROTOCOL_HEADER)];
-  for (const { p, r, key } of await protocolRows(versions, lc)) {
-    lines.push(
-      csvLine([
-        p?.station,
-        p?.rack,
-        p?.slot,
-        p?.subslot,
-        p && !p.noModule ? p.channel : '',
-        p?.noModule ? '(no module)' : p?.moduleName,
-        r?.address ?? p?.address ?? key,
-        r?.symbol ?? p?.symbol,
-        p?.comment,
-        p?.direction,
-        p?.signal,
-        r?.result ?? 'open',
-        r?.note,
-        r?.checkedByName,
-        r?.witnessName,
-        r?.at,
-        r?.photos.length ?? 0,
-      ]),
-    );
-  }
+  const lines = [csvLine(PROTOCOL_HEADER), ...(await protocolTable(versions, lc)).map(csvLine)];
   return CSV_BOM + lines.join('\r\n') + '\r\n';
+}
+
+/** "0 -> 1 at 10:02:03 (2 changes)" / "no change seen 10:01-10:04" for the protocol. */
+export function liveText(e?: LoopLiveEvidence): string {
+  if (!e) return '';
+  const hm = (t: string) => t.slice(11, 19);
+  if (!e.changes) return `no change seen ${hm(e.watchedFrom)}-${hm(e.watchedTo)} UTC`;
+  return `${JSON.stringify(e.from)} -> ${JSON.stringify(e.to)} at ${hm(e.firstChangeAt ?? e.watchedFrom)} UTC (${e.changes} change${e.changes === 1 ? '' : 's'})`;
 }
 
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -311,7 +359,7 @@ export async function protocolHtml(versions: VersionCache, lc: LoopCheck, machin
     .map(
       ({ p, r, key }) => `<tr class="${r?.result ?? 'open'}"><td>${esc(r?.address ?? p?.address ?? key)}</td><td>${esc(r?.symbol ?? p?.symbol)}</td><td>${esc(p?.comment)}</td><td>${esc(
         p?.noModule ? '(no module)' : [p?.moduleName, p?.slot !== undefined ? `slot ${p.slot}` : '', p && !p.noModule ? `ch ${p.channel}` : ''].filter(Boolean).join(' · '),
-      )}</td><td><b>${esc(r?.result ?? 'open')}</b></td><td>${esc(r?.note)}</td><td>${esc(r?.checkedByName)}</td><td>${esc(r?.witnessName)}</td><td>${esc(r?.at?.replace('T', ' ').slice(0, 16))}</td></tr>`,
+      )}</td><td><b>${esc(r?.result ?? 'open')}</b></td><td>${esc(r?.note)}</td><td>${esc(r?.checkedByName)}</td><td>${esc(r?.witnessName)}</td><td>${esc(r?.at?.replace('T', ' ').slice(0, 16))}</td><td>${esc(liveText(r?.liveEvidence))}</td></tr>`,
     )
     .join('\n');
   return `<!DOCTYPE html>
@@ -336,7 +384,7 @@ tr.nok td{background:#fde2e2} tr.open td{background:#fff6d6}
 </table>
 <p>Safety I/O is not part of this protocol: it is checked with the safety program's own procedure.</p>
 <table>
-<thead><tr><th>Address</th><th>Symbol</th><th>Comment</th><th>Module</th><th>Result</th><th>Note</th><th>Checked by (field)</th><th>Witness (PLC/HMI)</th><th>At (UTC)</th></tr></thead>
+<thead><tr><th>Address</th><th>Symbol</th><th>Comment</th><th>Module</th><th>Result</th><th>Note</th><th>Checked by (field)</th><th>Witness (PLC/HMI)</th><th>At (UTC)</th><th>Live check (gateway)</th></tr></thead>
 <tbody>
 ${body}
 </tbody></table>

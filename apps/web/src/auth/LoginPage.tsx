@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, isApiError, isMock } from '../api/client';
 import { qk } from '../api/hooks';
 import { LanguageSwitch, useT } from '../i18n';
+import { Brand } from '../branding/Brand';
 
 /** Only same-app paths are accepted as "next" (no open redirect). */
 function safeNext(next: string | null): string {
@@ -17,8 +18,10 @@ export function LoginPage() {
   const qc = useQueryClient();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(params.get('sso_error'));
   const [busy, setBusy] = useState(false);
+  const methods = useQuery({ queryKey: ['auth-methods'], queryFn: () => api.authMethods(), staleTime: 5 * 60_000, retry: false });
+  const sso = methods.data?.sso;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -40,12 +43,20 @@ export function LoginPage() {
       <div className="login-card">
         <div className="login-head">
           <h1>
-            <img src="/icons/icon.svg" alt="" width="36" height="36" /> {t('app.name')}
+            <Brand place="login" />
           </h1>
           <LanguageSwitch />
         </div>
         <form onSubmit={submit} className="form">
           <h2>{t('login.title')}</h2>
+          {sso && (
+            <>
+              <a className="btn btn-primary btn-block" href={`${sso.startUrl}?returnTo=${encodeURIComponent(safeNext(params.get('next')))}`}>
+                {t('login.sso', { name: sso.label })}
+              </a>
+              <p className="login-or muted small">{t('login.orLocal')}</p>
+            </>
+          )}
           <label className="field">
             <span>{t('login.username')}</span>
             <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" required autoFocus />
@@ -59,7 +70,7 @@ export function LoginPage() {
               {error}
             </p>
           )}
-          <button className="btn btn-primary btn-block" disabled={busy}>
+          <button className={`btn ${sso ? '' : 'btn-primary '}btn-block`} disabled={busy}>
             {t('login.submit')}
           </button>
           {isMock && <p className="muted small">{t('login.demoHint')}</p>}

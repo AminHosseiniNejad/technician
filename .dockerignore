@@ -1,0 +1,11 @@
+# Keep local installs, dev data and keys out of the image (see deploy/Dockerfile).
+**/node_modules
+**/.data
+**/.pki
+**/dist
+deploy/.env
+*.log
+**/test/fixtures/mtls
+deploy/backups
+deploy/.previous-version
+tools/assistant-eval/reports

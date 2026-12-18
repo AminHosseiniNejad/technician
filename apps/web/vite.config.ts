@@ -44,6 +44,8 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    // No source maps in shipped builds: they would let anyone rebuild our React source in the browser.
+    // For local debugging only: TECHNICIAN_SOURCEMAP=1 npm run build --workspace @technician/web
+    sourcemap: process.env.TECHNICIAN_SOURCEMAP === '1',
   },
 }));

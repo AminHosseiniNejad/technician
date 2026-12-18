@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import type { EntryPhoto, LogbookEntry, LogbookRevision } from '@technician/api-contract';
+import type { EntryPhoto, LogbookRevision } from '@technician/api-contract';
 import { api, isApiError } from '../api/client';
-import { qk, useEntry, useRevisions, useVersions } from '../api/hooks';
+import { qk, useEntry, useProgramStatus, useRevisions, useVersions } from '../api/hooks';
+import { programChangedOf } from '../sync/programSync';
+import type { EntryInputSync, LogbookEntrySync } from '../sync/types';
 import { useUser } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
 import { formatDateTime } from '../util/format';
@@ -12,6 +14,7 @@ import { useOnline } from '../util/useOnline';
 import { useOpenEntryForm } from './EntryForm';
 import { LinkChip, SafetyFlag, StatusBadge, TypeBadge, typeKey } from './entryUi';
 import { isAckedBy } from './links';
+import { isAssistantNote, LinkedText } from './LinkedText';
 import { queuedAsEntry } from './offlineQueue';
 import { useLogbookBase } from './paths';
 import { logbookSync, useSyncState } from './syncManager';
@@ -30,11 +33,12 @@ export function EntryDetail({ entryId }: { entryId: string }) {
   const queued = sync.entries.find((q) => q.id === entryId);
   const queuedPhotos = sync.photos.filter((p) => p.entryId === entryId);
   const notOnServer = server.isError && isApiError(server.error, 404);
-  const entry: (LogbookEntry & { unsynced?: boolean }) | undefined = queued
+  const entry: (LogbookEntrySync & { unsynced?: boolean }) | undefined = queued
     ? { ...queuedAsEntry(queued, server.data), unsynced: true }
     : server.data;
   const [showHistory, setShowHistory] = useState(false);
   const revisions = useRevisions(entryId, showHistory && !!server.data);
+  const programStatus = useProgramStatus(entry?.machineId ?? machineId, !!entry && entry.type === 'change');
 
   const ack = useMutation({
     mutationFn: () => api.acknowledgeEntry(entryId),
@@ -62,8 +66,9 @@ export function EntryDetail({ entryId }: { entryId: string }) {
   const acked = isAckedBy(entry, me);
   const hasConflict = server.data && revisions.data?.some((r) => r.conflict);
 
-  const setStatus = (status: 'open' | 'closed') =>
-    void logbookSync.enqueue(entry.id, {
+  const autoDetected = entry.detectedBy === 'checksum' || (!!entry.id && programStatus.data?.drift?.logbookEntryId === entry.id);
+  const setStatus = (status: 'open' | 'closed') => {
+    const input: EntryInputSync = {
       machineId: entry.machineId,
       type: entry.type,
       status,
@@ -75,7 +80,10 @@ export function EntryDetail({ entryId }: { entryId: string }) {
       links: entry.links,
       versionId: entry.versionId,
       baseRevision: entry.revision > 0 ? entry.revision : undefined,
-    });
+      programChanged: entry.programChanged,
+    };
+    void logbookSync.enqueue(entry.id, input);
+  };
 
   return (
     <article className="page-section entry-detail" aria-labelledby="entry-title">
@@ -93,6 +101,16 @@ export function EntryDetail({ entryId }: { entryId: string }) {
           )}
         </div>
         <h2 id="entry-title">{entry.title}</h2>
+        {autoDetected && (
+          <p className="notice notice-info small">
+            <Icon name="sync" /> <strong>{t('log.autoDetected')}</strong>
+          </p>
+        )}
+        {entry.type === 'change' && (
+          <p className={`program-flag${programChangedOf(entry) ? ' is-on' : ''}`}>
+            <Icon name={programChangedOf(entry) ? 'check' : 'minus'} /> {t(programChangedOf(entry) ? 'log.programChanged' : 'log.programNotChanged')}
+          </p>
+        )}
         {entry.safety && (
           <p className="notice notice-safety">
             <SafetyFlag /> <span>{t('log.safetyHint')}</span>
@@ -132,7 +150,18 @@ export function EntryDetail({ entryId }: { entryId: string }) {
         </dl>
       </header>
 
-      {entry.body && <p className="entry-body">{entry.body}</p>}
+      {isAssistantNote(entry) && (
+        <p>
+          <a className="btn btn-small" href={api.logbookConversationUrl(entry.id)} target="_blank" rel="noreferrer noopener">
+            <Icon name="book" /> {t('log.openConversation')} ↗
+          </a>
+        </p>
+      )}
+      {entry.body && (
+        <p className="entry-body">
+          <LinkedText text={entry.body} />
+        </p>
+      )}
 
       {entry.links.length > 0 && (
         <section className="entry-section" aria-labelledby="entry-links">

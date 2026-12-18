@@ -1,8 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type {
+  AlarmCapture,
   DeviceNode,
   GatewayInstructions,
+  GatewayPairing,
+  GatewayPairRequest,
+  GatewayPairResult,
   GatewaySync,
   LiveValue,
   NodeMapping,
@@ -31,6 +35,7 @@ import {
   newGatewayId,
   newGatewayToken,
   parseKeys,
+  protocolOf,
   sameHash,
   seedLatest,
   statusOf,
@@ -39,6 +44,8 @@ import {
   type SyncDeps,
 } from '../online/service.js';
 import { formatOf, keyForEntry, parseWatchTableXml } from '../online/watchImport.js';
+import { buildCapture, eventBySeq } from '../online/capture.js';
+import { MTLS_HEADER, mtlsSecret } from '../gatewayMtls.js';
 
 type M = { Params: { machineId: string } };
 type Format = NonNullable<WatchTable['keys'][number]['format']>;
@@ -47,6 +54,7 @@ const MAX_WATCH_KEYS = 200;
 const FROM_XREF_MAX = 30;
 const VALUES_MIN_INTERVAL_MS = 250;
 const STATUS_INTERVAL_MS = 5000;
+const PAIRING_TTL_MS = 15 * 60_000;
 
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : new Date(String(d)).toISOString());
 const json = <T>(v: unknown): T => (typeof v === 'string' ? (JSON.parse(v) as T) : (v as T));
@@ -63,7 +71,7 @@ function parseTime(v: string | undefined, name: string, def: number): number {
  * PLC value. The gateway is the only party talking OPC UA; it pushes to POST /api/gateway/sync.
  */
 export const onlineRoutes =
-  ({ db, versions, hub, alarmResults }: AppDeps): FastifyPluginAsync =>
+  ({ db, versions, hub, alarmResults, config }: AppDeps): FastifyPluginAsync =>
   async (app) => {
     const deps: SyncDeps = { db, versions, hub, alarmResults };
     /** Open SSE streams, ended before the server closes (they would keep close() waiting). */
@@ -104,19 +112,21 @@ export const onlineRoutes =
         if (before) {
           await tx.query(
             `UPDATE online_configs SET enabled = $2, endpoint_url = $3, username = $4, sampling_ms = $5, max_items = $6, retention_days = $7,
-               version_id = $8, updated_at = now() WHERE machine_id = $1`,
-            [machine.id, c.enabled, c.endpointUrl, c.username, c.samplingMs, c.maxItems, c.retentionDays, versionId],
+               version_id = $8, protocol = $9,
+               approved_thumbprint = CASE WHEN protocol = $9 THEN approved_thumbprint ELSE NULL END,
+               updated_at = now() WHERE machine_id = $1`,
+            [machine.id, c.enabled, c.endpointUrl, c.username, c.samplingMs, c.maxItems, c.retentionDays, versionId, c.protocol],
           );
-          await audit(tx, user, 'online.update', 'online-config', machine.id, `Updated the online connection of "${machine.name}"${c.enabled !== before.enabled ? (c.enabled ? ' (enabled)' : ' (disabled)') : ''}`, { ...c, versionId });
+          await audit(tx, user, 'online.update', 'online-config', machine.id, `Updated the online connection of "${machine.name}"${c.enabled !== before.enabled ? (c.enabled ? ' (enabled)' : ' (disabled)') : ''}${c.protocol !== protocolOf(before) ? ` (protocol ${protocolOf(before)} -> ${c.protocol})` : ''}`, { ...c, versionId });
         } else {
           token = newGatewayToken();
           const gatewayId = newGatewayId();
           await tx.query(
-            `INSERT INTO online_configs (machine_id, enabled, endpoint_url, username, sampling_ms, max_items, retention_days, version_id, gateway_id, token_hash)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-            [machine.id, c.enabled, c.endpointUrl, c.username, c.samplingMs, c.maxItems, c.retentionDays, versionId, gatewayId, gatewayTokenHash(token)],
+            `INSERT INTO online_configs (machine_id, enabled, endpoint_url, username, sampling_ms, max_items, retention_days, version_id, gateway_id, token_hash, protocol)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+            [machine.id, c.enabled, c.endpointUrl, c.username, c.samplingMs, c.maxItems, c.retentionDays, versionId, gatewayId, gatewayTokenHash(token), c.protocol],
           );
-          await audit(tx, user, 'online.create', 'online-config', machine.id, `Created the online connection of "${machine.name}" (gateway ${gatewayId})`, { ...c, versionId, gatewayId });
+          await audit(tx, user, 'online.create', 'online-config', machine.id, `Created the online connection of "${machine.name}" (gateway ${gatewayId}, protocol ${c.protocol})`, { ...c, versionId, gatewayId });
         }
       });
       return toOnlineConfig(db, (await getConfigRow(db, machine.id))!, token);
@@ -131,6 +141,47 @@ export const onlineRoutes =
         await audit(tx, user, 'online.rotate-token', 'online-config', row.machine_id, `Rotated the gateway token of ${row.gateway_id}`, { gatewayId: row.gateway_id });
       });
       return { gatewayToken: token };
+    });
+
+    // ---------------------------------------------------------------- v0.13 pairing from the browser
+    // The admin creates a one-time code (15 min) and pastes it into the gateway's first-run page on the plant PC;
+    // the gateway redeems it for a fresh token. PLC passwords are typed on the gateway PC only, never here.
+    app.post<M>('/api/machines/:machineId/online/pairing', async (req, reply): Promise<GatewayPairing> => {
+      const user = requireAdmin(req);
+      const row = await requireConfig(req.params.machineId);
+      const code = `tpc_${randomBytes(20).toString('base64url')}`;
+      const expiresAt = new Date(Date.now() + PAIRING_TTL_MS).toISOString();
+      await db.transaction(async (tx) => {
+        await tx.query('DELETE FROM gateway_pairings WHERE machine_id = $1 AND used_at IS NULL', [row.machine_id]);
+        await tx.query('INSERT INTO gateway_pairings (code_hash, machine_id, created_by, expires_at) VALUES ($1,$2,$3,$4)', [gatewayTokenHash(code), row.machine_id, user.id, expiresAt]);
+        await audit(tx, user, 'online.pairing', 'online-config', row.machine_id, `Created a pairing code for ${row.gateway_id} (valid 15 min)`, { gatewayId: row.gateway_id, expiresAt });
+      });
+      return reply.status(201).send({ code, expiresAt });
+    });
+
+    app.post<{ Body: GatewayPairRequest }>('/api/gateway/pair', async (req): Promise<GatewayPairResult> => {
+      if (req.cookies[SESSION_COOKIE] || req.user) throw new HttpError(401, 'unauthorized', 'Pairing is for the gateway (session cookies are not accepted)');
+      const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+      const host = typeof req.body?.host === 'string' ? req.body.host.slice(0, 120) : '';
+      const refused = new HttpError(401, 'unauthorized', 'Pairing code not accepted (wrong, already used or expired): create a new one in Online → Settings');
+      if (!/^tpc_[A-Za-z0-9_-]{27}$/.test(code)) throw refused;
+      return db.transaction(async (tx) => {
+        const { rows } = await tx.query<{ machine_id: string }>(
+          'UPDATE gateway_pairings SET used_at = now(), used_by = $2 WHERE code_hash = $1 AND used_at IS NULL AND expires_at > now() RETURNING machine_id',
+          [gatewayTokenHash(code), host || null],
+        );
+        if (!rows[0]) throw refused;
+        const row = await getConfigRow(tx as never, rows[0].machine_id);
+        if (!row) throw new HttpError(409, 'conflict', 'The machine has no online connection any more');
+        const token = newGatewayToken();
+        await tx.query('UPDATE online_configs SET token_hash = $2, updated_at = now() WHERE machine_id = $1', [row.machine_id, gatewayTokenHash(token)]);
+        await audit(tx, { id: null, displayName: 'Gateway' }, 'online.pair', 'online-config', row.machine_id, `Gateway ${row.gateway_id} paired${host ? ` from ${host}` : ''} (new token)`, {
+          gatewayId: row.gateway_id,
+          host: host || null,
+          gatewayVersion: typeof req.body?.gatewayVersion === 'string' ? req.body.gatewayVersion.slice(0, 40) : null,
+        });
+        return { gatewayId: row.gateway_id, gatewayToken: token, protocol: protocolOf(row), endpointUrl: row.endpoint_url, ...(row.username ? { username: row.username } : {}) };
+      });
     });
 
     app.put<M & { Body: { thumbprint?: string | null } }>('/api/machines/:machineId/online/certificate', async (req): Promise<OnlineConfig> => {
@@ -172,6 +223,8 @@ export const onlineRoutes =
     app.post<{ Body: GatewaySync }>('/api/gateway/sync', { bodyLimit: 32 * 1024 * 1024 }, async (req): Promise<GatewayInstructions> => {
       // Gateway token only: a browser session must never reach this route, even a valid admin one.
       if (req.cookies[SESSION_COOKIE] || req.user) throw new HttpError(401, 'unauthorized', 'Gateway token required (session cookies are not accepted)');
+      // v0.9 mTLS uplink: when required, only requests forwarded by the client-certificate listener get through
+      if (config.gatewayMtls?.required && req.headers[MTLS_HEADER] !== mtlsSecret) throw new HttpError(403, 'forbidden', 'Gateways must connect over the mTLS port (client certificate required)');
       const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '');
       const gatewayId = typeof req.body?.gatewayId === 'string' ? req.body.gatewayId : '';
       const row = m && gatewayId ? (await db.query<ConfigRow>('SELECT * FROM online_configs WHERE gateway_id = $1', [gatewayId])).rows[0] : undefined;
@@ -325,6 +378,15 @@ export const onlineRoutes =
       params.push(limit);
       const { rows } = await db.query<EventRow>(`SELECT * FROM plc_events WHERE ${where.join(' AND ')} ORDER BY source_time DESC, seq DESC LIMIT $${params.length}`, params);
       return rows.map(toEvent);
+    });
+
+    /** F1 live: samples of the alarm's trigger and cone around the alarm, and the cone evaluated at the alarm time. */
+    app.get<M & { Params: { seq: string } }>('/api/machines/:machineId/online/events/:seq/capture', async (req): Promise<AlarmCapture> => {
+      requireUser(req);
+      await getMachine(db, req.params.machineId);
+      const seq = Number(req.params.seq);
+      if (!Number.isSafeInteger(seq) || seq <= 0) throw badRequest('seq must be a positive integer');
+      return buildCapture(deps, req.params.machineId, await eventBySeq(db, req.params.machineId, seq));
     });
 
     app.get<M>('/api/machines/:machineId/online/device-tree', async (req): Promise<DeviceNode[]> => {

@@ -1,6 +1,7 @@
 /**
  * Online mode of the code viewer: which keys the open views show (registry) and their live values.
- * Display only. There is deliberately no way to send a value from here (or anywhere in the app).
+ * Display only: nothing here sends a value. Writing is only the separate "Write values" service (src/write/), with
+ * a write right, password + passkey per action and a second person's approval.
  */
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import type { Operand } from '@technician/api-contract';

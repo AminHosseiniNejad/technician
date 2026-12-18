@@ -1,12 +1,20 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { MalwareScanner } from './malwareScan.js';
 
-/** Content-addressed file store: files/<aa>/<sha256>. Identical uploads are stored once. */
+/**
+ * Content-addressed file store: files/<aa>/<sha256>. Identical uploads are stored once. Every file is checked by the
+ * malware scanner first (malwareScan.ts; a no-op unless TECHNICIAN_CLAMD is set).
+ */
 export class FileStore {
-  constructor(private readonly root: string) {}
+  constructor(
+    private readonly root: string,
+    private readonly scanner?: MalwareScanner,
+  ) {}
 
   async put(data: Buffer): Promise<string> {
+    if (this.scanner) await this.scanner.check(data);
     const sha256 = createHash('sha256').update(data).digest('hex');
     const file = this.pathFor(sha256);
     await fs.mkdir(path.dirname(file), { recursive: true });

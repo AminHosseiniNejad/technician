@@ -76,10 +76,12 @@ export function StatusCard({ machineId, config }: { machineId: string; config: O
           <dd>{s.lastSeenAt ? formatDateTime(s.lastSeenAt, locale) : t('online.status.never')}</dd>
           <dt>{t('online.status.gatewayVersion')}</dt>
           <dd className="mono">{s.gatewayVersion ?? '—'}</dd>
+          <dt>{t('online.protocol.title')}</dt>
+          <dd>{t(`online.protocol.${config.protocol ?? 'opcua'}` as MessageKey)}</dd>
           <dt>{t('online.status.endpoint')}</dt>
           <dd className="mono">{config.endpointUrl}</dd>
           <dt>{t('online.status.security')}</dt>
-          <dd>{config.securityMode}</dd>
+          <dd>{config.securityMode === 'None' ? t('online.status.securityNone') : config.securityMode === 'TLS' ? t('online.status.securityTls') : config.securityMode}</dd>
           <dt>{t('online.status.items')}</dt>
           <dd>{t('online.status.itemsOf', { n: s.subscribedItems, max: config.maxItems ?? 200 })}</dd>
           <dt>{t('online.status.backlog')}</dt>
@@ -92,6 +94,11 @@ export function StatusCard({ machineId, config }: { machineId: string; config: O
             <Icon name="warn" /> {t('online.status.overload')}
           </p>
         )}
+        {(s.warnings ?? []).map((w) => (
+          <p key={w} className="notice notice-warn small">
+            <Icon name="warn" /> {w}
+          </p>
+        ))}
         <p className="small muted">{t('online.samplingNote')}</p>
       </section>
 
@@ -99,7 +106,9 @@ export function StatusCard({ machineId, config }: { machineId: string; config: O
         <h3 id="cert-h" className="h3">
           {t('online.cert.title')}
         </h3>
-        {!cert ? (
+        {config.protocol === 's7' ? (
+          <p className="small muted">{t('online.cert.noneS7')}</p>
+        ) : !cert ? (
           <p className="muted small">{t('online.cert.none')}</p>
         ) : (
           <>

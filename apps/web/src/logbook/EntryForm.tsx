@@ -4,8 +4,12 @@
  * device first (IndexedDB) and then syncs; see syncManager.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import type { EntryInput, EntryLink, EntryStatus, EntryType, LogbookEntry } from '@technician/api-contract';
+import type { EntryLink, EntryStatus, EntryType, LogbookEntry } from '@technician/api-contract';
+import { Link } from 'react-router-dom';
+import { useIsAdmin } from '../auth/AuthContext';
 import { useT } from '../i18n';
+import { programChangedOf } from '../sync/programSync';
+import type { EntryInputSync, LogbookEntrySync } from '../sync/types';
 import { Icon } from '../util/Status';
 import { ENTRY_TYPES, linkKindKey, TypeIcon, typeKey } from './entryUi';
 import { toLocalInput } from './links';
@@ -28,6 +32,8 @@ export interface EntryFormRequest {
 }
 
 type Toast = { kind: 'ok' | 'info'; text: string } | null;
+/** After saving a change that touched the PLC program: "upload the new version" (stays until dismissed). */
+type Reminder = { machineId: string; versionId?: string } | null;
 const Ctx = createContext<(r: EntryFormRequest) => void>(() => {});
 export const useOpenEntryForm = () => useContext(Ctx);
 
@@ -35,6 +41,8 @@ export function EntryFormProvider({ children }: { children: ReactNode }) {
   const t = useT();
   const [req, setReq] = useState<EntryFormRequest | null>(null);
   const [toast, setToast] = useState<Toast>(null);
+  const [reminder, setReminder] = useState<Reminder>(null);
+  const admin = useIsAdmin();
   const close = useCallback(() => setReq(null), []);
 
   useEffect(() => {
@@ -44,7 +52,8 @@ export function EntryFormProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const onSaved = useCallback(
-    async (id: string) => {
+    async (id: string, remind?: Reminder) => {
+      if (remind) setReminder(remind);
       setToast({ kind: 'info', text: t('log.savingSync') });
       await logbookSync.sync();
       const stillQueued = logbookSync.getState().entries.some((e) => e.id === id);
@@ -57,6 +66,26 @@ export function EntryFormProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={setReq}>
       {children}
       {req && <EntryForm key={req.entry?.id ?? 'new'} request={req} onClose={close} onSaved={onSaved} />}
+      {reminder && (
+        <div className="upload-reminder notice notice-warn" role="status">
+          <Icon name="upload" />
+          <p>{t(admin ? 'log.uploadReminder' : 'log.uploadReminderTech')}</p>
+          <div className="row wrap">
+            {admin && (
+              <Link
+                className="btn btn-primary btn-small"
+                to={reminder.versionId ? `/machines/${reminder.machineId}/versions/${reminder.versionId}/history?upload=1` : `/machines/${reminder.machineId}/history?upload=1`}
+                onClick={() => setReminder(null)}
+              >
+                {t('sync.banner.upload')}
+              </Link>
+            )}
+            <button type="button" className="btn btn-small" onClick={() => setReminder(null)}>
+              {t('app.close')}
+            </button>
+          </div>
+        </div>
+      )}
       <div className="toast-region" role="status" aria-live="polite">
         {toast && <div className={`toast toast-${toast.kind}`}>{toast.text}</div>}
       </div>
@@ -68,7 +97,7 @@ const MAX_PHOTO = 15 * 1024 * 1024;
 const PHOTO_TYPES = /^image\/(jpeg|png|webp)$/;
 const QUICK_MINUTES = [5, 15, 30, 60];
 
-function EntryForm({ request, onClose, onSaved }: { request: EntryFormRequest; onClose: () => void; onSaved: (id: string) => void }) {
+function EntryForm({ request, onClose, onSaved }: { request: EntryFormRequest; onClose: () => void; onSaved: (id: string, remind?: Reminder) => void }) {
   const t = useT();
   const e = request.entry;
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -78,6 +107,8 @@ function EntryForm({ request, onClose, onSaved }: { request: EntryFormRequest; o
   const [body, setBody] = useState(e?.body ?? request.body ?? '');
   const [downtime, setDowntime] = useState(e?.downtimeMinutes !== undefined ? String(e.downtimeMinutes) : '');
   const [safety, setSafety] = useState(e?.safety ?? false);
+  const wasProgramChanged = e ? programChangedOf(e as LogbookEntrySync) : false;
+  const [programChanged, setProgramChanged] = useState(e ? wasProgramChanged : true);
   const [status, setStatus] = useState<EntryStatus | undefined>(e?.status);
   const [links, setLinks] = useState<EntryLink[]>(e?.links ?? request.links ?? []);
   const [occurredAt, setOccurredAt] = useState(e ? toLocalInput(e.occurredAt) : '');
@@ -135,7 +166,8 @@ function EntryForm({ request, onClose, onSaved }: { request: EntryFormRequest; o
       return;
     }
     const minutes = downtime.trim() === '' ? undefined : Math.max(0, Math.round(Number(downtime)));
-    const input: EntryInput = {
+    const changed = type === 'change' && programChanged;
+    const input: EntryInputSync = {
       machineId: request.machineId,
       type,
       status: status ?? defaultStatus(type),
@@ -147,13 +179,14 @@ function EntryForm({ request, onClose, onSaved }: { request: EntryFormRequest; o
       links,
       versionId: e ? e.versionId : request.versionId,
       baseRevision: e && e.revision > 0 ? e.revision : undefined,
+      programChanged: type === 'change' ? programChanged : undefined,
     };
     setSaving(true);
     setError(null);
     try {
       const id = await logbookSync.enqueue(e?.id ?? newId(), input, photos.map((p) => p.file));
       onClose();
-      onSaved(id);
+      onSaved(id, changed && !wasProgramChanged ? { machineId: request.machineId, versionId: request.versionId } : undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setSaving(false);
@@ -210,6 +243,19 @@ function EntryForm({ request, onClose, onSaved }: { request: EntryFormRequest; o
             <span>{t('form.body')}</span>
             <textarea value={body} onChange={(ev) => setBody(ev.target.value)} rows={3} maxLength={10000} />
           </label>
+
+          {type === 'change' && (
+            <label className="check program-changed">
+              <input type="checkbox" checked={programChanged} onChange={(ev) => setProgramChanged(ev.target.checked)} aria-describedby="program-changed-hint" />
+              <span>
+                <strong>{t('log.programChanged')}</strong>
+                <span id="program-changed-hint" className="small muted">
+                  {' '}
+                  {t('log.programChangedHint')}
+                </span>
+              </span>
+            </label>
+          )}
 
           <div className="entry-form-row">
             <div className="field">

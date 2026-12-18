@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client';
 import { installApi, isMock } from './api/client';
 import { App } from './App';
 import './styles.css';
+import './theme-engineering.css';
+import { applyTheme } from './theme';
+
+applyTheme();
 
 async function boot() {
   if (isMock) {

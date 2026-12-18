@@ -4,14 +4,20 @@
  * the API acknowledged. Network errors back off; samples keep being buffered on disk meanwhile.
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { makeUplink, type Uplink } from './uplink.js';
 import { dirname, join } from 'node:path';
-import type { GatewayInstructions, GatewayStatus, GatewaySync, LiveSample, PlcEvent } from '@technician/api-contract';
+import type { GatewayInstructions, GatewayStatus, GatewaySync, LiveSample, OnlineProtocol, PlcEvent } from '@technician/api-contract';
 import type { GatewayConfig } from './config.js';
+import type { Link } from './link.js';
 import { PlcLink, type NodeView } from './plc.js';
+import { PollLink } from './pollLink.js';
 import { SampleStore, type Row } from './store.js';
 import type { EventFields, ReadResult } from './opcua/readOnlySession.js';
+import { executeWrite } from './opcua/writer.js';
+import type { GatewayWrite, WriteResult } from '@technician/api-contract';
+import { readFileSync } from 'node:fs';
 
-export const GATEWAY_VERSION = '0.3.0';
+export const GATEWAY_VERSION = '0.4.0';
 const MAX_ROWS_PER_SYNC = 5000;
 
 export interface GatewaySnapshot {
@@ -28,27 +34,93 @@ export interface GatewaySnapshot {
 
 export class Gateway {
   readonly store: SampleStore;
-  readonly plc: PlcLink;
+  /** The link of the protocol the API asks for (OPC UA until told otherwise). */
+  plc: Link;
+  private protocol: OnlineProtocol = 'opcua';
   private instructions?: GatewayInstructions;
   private timer?: NodeJS.Timeout;
   private flushTimer?: NodeJS.Timeout;
   private running = false;
   private backoffMs = 0;
+  private uplink?: Uplink;
   private apiError?: string;
   private lastSyncAt?: string;
   private lastSent: Row[] = [];
   private stoppedLocally = false;
+  // v0.12 writes: results not yet reported, ids already handled (kept on disk so a restart never repeats a write)
+  private writeResults: WriteResult[] = [];
+  private writing = false;
+  private writesDone = new Set<string>();
 
   constructor(readonly cfg: GatewayConfig, private readonly log: (m: string) => void = (m) => console.log(m)) {
     mkdirSync(cfg.dataDir, { recursive: true });
     this.store = new SampleStore({ dir: cfg.dataDir, maxBytes: cfg.bufferMaxBytes, maxAgeMs: cfg.bufferMaxAgeMs });
-    this.plc = new PlcLink({
-      pkiDir: cfg.pkiDir ?? join(cfg.dataDir, 'pki'),
-      password: cfg.opcuaPassword,
-      onSample: (nodeId, key, r) => this.onSample(key, r),
-      onEvent: (e) => this.onEvent(e),
-      log,
+    this.plc = this.newLink('opcua');
+    try {
+      for (const id of JSON.parse(readFileSync(this.doneFile, 'utf8')) as string[]) this.writesDone.add(id);
+    } catch {
+      // first start: nothing written yet
+    }
+  }
+
+  private get doneFile() {
+    return join(this.cfg.dataDir, 'writes-done.json');
+  }
+
+  /** Approved writes run one at a time; each id once, ever. Results go to the API with the next sync. */
+  private async runWrites(instr: GatewayInstructions) {
+    const todo = (instr.writes ?? []).filter((w) => !this.writesDone.has(w.id));
+    if (!todo.length || this.writing) return;
+    this.writing = true;
+    try {
+      for (const w of todo as GatewayWrite[]) {
+        this.writesDone.add(w.id);
+        writeFileSync(this.doneFile, JSON.stringify([...this.writesDone].slice(-1000)));
+        const r =
+          (instr.protocol ?? 'opcua') !== 'opcua'
+            ? { id: w.id, ok: false, error: 'Writing is only built for OPC UA', at: new Date().toISOString() }
+            : await executeWrite(this.cfg.write ?? { enabled: false, keys: [] }, { endpointUrl: instr.endpointUrl, approvedThumbprint: instr.approvedThumbprint, pkiDir: this.cfg.pkiDir ?? join(this.cfg.dataDir, 'pki') }, w, this.isStoppedLocally());
+        this.log(r.ok ? `write: ${w.key} ${String(r.before)} -> ${String(r.after)} (request ${w.id})` : `write refused: ${w.key}: ${r.error} (request ${w.id})`);
+        this.writeResults.push(r);
+      }
+    } finally {
+      this.writing = false;
+    }
+  }
+
+  private newLink(protocol: OnlineProtocol): Link {
+    if (protocol === 'opcua') {
+      return new PlcLink({
+        pkiDir: this.cfg.pkiDir ?? join(this.cfg.dataDir, 'pki'),
+        password: this.cfg.opcuaPassword,
+        onSample: (_nodeId, key, r) => this.onSample(key, r),
+        onEvent: (e) => this.onEvent(e),
+        log: this.log,
+      });
+    }
+    return new PollLink({
+      protocol,
+      password: this.cfg.plcPassword ?? this.cfg.opcuaPassword,
+      onSample: (_nodeId, key, r) => this.onSample(key, r),
+      onEvent: (e) => {
+        if (!this.stoppedLocally) this.store.add({ t: 'e', ...e, serverTime: new Date().toISOString() });
+      },
+      log: this.log,
     });
+  }
+
+  /** Bring the active link in line with the instructions; a new protocol closes the old link first. */
+  private reconcileLink(instr?: GatewayInstructions): Promise<void> {
+    const want: OnlineProtocol = instr?.protocol ?? this.protocol;
+    if (want !== this.protocol) {
+      const old = this.plc;
+      this.log(`protocol changed: ${this.protocol} -> ${want}`);
+      this.protocol = want;
+      this.plc = this.newLink(want);
+      this.plc.setStopped(this.stoppedLocally);
+      void old.close();
+    }
+    return this.plc.reconcile(instr);
   }
 
   start() {
@@ -78,7 +150,7 @@ export class Gateway {
     } else rmSync(this.cfg.localStopFile, { force: true });
     this.stoppedLocally = stop;
     this.plc.setStopped(stop);
-    void this.plc.reconcile(this.instructions);
+    void this.reconcileLink(this.instructions);
   }
 
   // ---------------------------------------------------------------- data in
@@ -129,6 +201,7 @@ export class Gateway {
       overload: p.overload || undefined,
       backlog: this.store.backlog(),
       error: p.error,
+      warnings: p.warnings?.length ? [...p.warnings] : undefined,
       // not in the frozen contract type; extra field the API may ignore
       droppedRows: this.store.droppedRows,
     };
@@ -157,7 +230,10 @@ export class Gateway {
       await this.tick();
       this.backoffMs = 0;
     } catch (err) {
-      this.apiError = (err as Error).message;
+      const msg = (err as Error).message;
+      // print each new API problem once (also shown on the status page), so a wrong URL or token is visible here
+      if (msg !== this.apiError) this.log(`API problem: ${msg}`);
+      this.apiError = msg;
       this.backoffMs = Math.min(this.cfg.maxBackoffMs ?? 30_000, this.backoffMs ? this.backoffMs * 2 : interval);
     }
     if (this.running) this.timer = setTimeout(() => void this.loop(), this.backoffMs || interval);
@@ -170,7 +246,7 @@ export class Gateway {
     this.stoppedLocally = stopped;
     this.plc.setStopped(stopped);
     // keep the PLC link alive even while the API is unreachable (store-and-forward)
-    void this.plc.reconcile(this.instructions);
+    void this.reconcileLink(this.instructions);
 
     const rows = stopped ? [] : this.store.unacked(MAX_ROWS_PER_SYNC);
     const samples: LiveSample[] = [];
@@ -187,22 +263,27 @@ export class Gateway {
       fromSeq: rows[0]?.seq ?? this.store.ackedSeq + 1,
       samples,
       events,
+      ...(this.writeResults.length ? { writeResults: [...this.writeResults] } : {}),
     };
-    const res = await fetch(`${this.cfg.apiUrl}/api/gateway/sync`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${this.cfg.gatewayToken}` },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) throw new Error(`API answered ${res.status}${res.status === 401 ? ' (gateway token rejected)' : ''}`);
+    const reported = this.writeResults.length;
+    this.uplink ??= makeUplink(this.cfg);
+    const res = await this.uplink(`${this.cfg.apiUrl}/api/gateway/sync`, JSON.stringify(body), { 'content-type': 'application/json', authorization: `Bearer ${this.cfg.gatewayToken}` }, 15_000);
+    if (!res.ok) {
+      throw new Error(
+        `API answered ${res.status}${res.status === 401 ? ' (gateway token rejected: the connection was removed or paired again; run a new start file from Technician, Online -> Start gateway)' : ''}`,
+      );
+    }
     const instr = (await res.json()) as GatewayInstructions;
+    if (this.apiError || !this.lastSyncAt) this.log('API connected');
     this.apiError = undefined;
     this.lastSyncAt = new Date().toISOString();
     if (rows.length) this.lastSent = [...this.lastSent, ...rows].slice(-20);
     if (typeof instr.ackSeq === 'number') this.store.ack(instr.ackSeq);
     this.instructions = instr;
+    this.writeResults.splice(0, reported); // delivered with this sync
+    void this.runWrites(instr);
     // do not block the sync loop on a slow PLC connect; the next sync reports the outcome
-    void this.plc.reconcile(instr);
+    void this.reconcileLink(instr);
   }
 }
 

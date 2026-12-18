@@ -12,14 +12,15 @@ describe('parseExport: TIA Portal project (conveyor-pump-line)', () => {
     expect(model.source.toolVersion).toBe('TIA Portal V18');
     expect(model.source.files.map((f) => f.kind).sort()).toEqual([
       'aml-hardware',
-      ...Array(8).fill('simaticml-block'),
+      ...Array(9).fill('simaticml-block'), // 8 program blocks + Technician_Checksum (v0.6 drift check DB)
       'simaticml-type',
       'tia-tag-table',
+      ...Array(7).fill('unknown'), // v0.7 synthetic HMI_1 (no HMI SourceFileKind; README.md is ignored)
     ]);
   });
 
-  it('has no error or warning diagnostics', () => {
-    expect(model.diagnostics.filter((d) => d.severity !== 'info')).toEqual([]);
+  it('has no error or warning diagnostics (except the deliberately unresolved HMI tag)', () => {
+    expect(model.diagnostics.filter((d) => d.severity !== 'info').map((d) => d.code)).toEqual(['hmi-unresolved-tag']);
   });
 
   it('lists all blocks with kinds and languages', () => {
@@ -32,6 +33,7 @@ describe('parseExport: TIA Portal project (conveyor-pump-line)', () => {
       'FC40:Alarm_FC:FBD',
       'DB1:Plant_Data:DB',
       'DB10:Motor_1_DB:DB',
+      'DB900:Technician_Checksum:DB',
       'UDT:MotorData:MotorData:UDT',
     ]);
     expect(model.blocks.filter((b) => b.safety).map((b) => b.id)).toEqual(['FB1']);

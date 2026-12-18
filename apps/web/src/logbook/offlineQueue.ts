@@ -216,7 +216,9 @@ export function queuedAsEntry(q: QueuedEntry, server?: LogbookEntry): LogbookEnt
     photos: server?.photos ?? [],
     acknowledgements: server?.acknowledgements ?? [],
     changedSince: server?.changedSince ?? [],
-  };
+    // v0.6: keep the 'program changed' flag of the queued input (not in the base type yet).
+    ...((i as { programChanged?: boolean }).programChanged !== undefined ? { programChanged: (i as { programChanged?: boolean }).programChanged } : {}),
+  } as LogbookEntry;
 }
 
 /** Faults and handovers start open; everything else is a record of something done. */

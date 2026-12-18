@@ -2,6 +2,256 @@
 
 Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 
+## Unreleased
+
+- v0.15 **Tokens, cost and credit**: every AI call is recorded (`ai_usage`, migration 20) with the token counts the
+  API reported and its cost at list price; each answer, conversation and AI document draft shows
+  `↑ in (from cache) · ↓ out · $`. Admin tab **Usage and credit**: totals by feature, model, user and day; the credit
+  left from the balance an admin copies from the Console's Billing page (Anthropic has no balance API); with an
+  optional Admin API key (`TECHNICIAN_ANTHROPIC_ADMIN_KEY`) the Console's own usage and cost figures beside this
+  server's. Prices now follow Anthropic's billing rules (1-hour cache writes, Claude Haiku 5.5 above 100,000 prompt
+  tokens, US inference, web search); costs are kept to 6 decimals. The watchdog's model calls and the maintenance
+  annex were not counted before and are now.
+- v0.15 **Assistant notes in the logbook**: the note holds the whole conversation up to the saved answer and links to
+  a fixed HTML copy with all sources (`/api/logbook/entries/:id/conversation`); links in note texts are clickable;
+  logbook cards open long texts in place.
+
+- v0.14 **Start gateway** (Online tab, admin): downloads `start-technician-gateway.cmd` with a one-time pairing code.
+  On the PC next to the PLC it finds the Technician folder and Node.js 22, starts the gateway with
+  `GATEWAY_PAIRING` (new: the gateway pairs itself on start when not yet paired) and opens its page for the PLC
+  password. The gateway stays a separate plant-side program; the API still never talks to a PLC. A fresh code from a
+  start file replaces a pairing saved on an earlier run (e.g. after the machine was removed and added again, which
+  invalidates the old gateway token); an already used code leaves the saved pairing. The 401 message now says what to do.
+- v0.14 **AI model choice**: with the Anthropic provider an admin offers a set of models (Haiku 5.5 basic, Sonnet 5.5
+  standard, Opus 5.5 premium, Fable 5.2 expert, with list prices) and a default; each user picks one per question in
+  the assistant (kept in the browser). The approval names the offered set: a new set needs the admin's confirmation
+  again (audit `assistant.models`). Automations, document drafts and the watchdog use the default. No server-side
+  refusal fallback is requested for Haiku 5.5. When no provider is configured, the admin page shows the `.env` lines,
+  the restart command and "Check again". Migration 19 (`assistant_settings.models`).
+- v0.14 **Assistant per machine**: a machine tab "Assistant" (when the AI is on; for admins also to switch it on) with
+  the same chat about that machine only: its own conversation history (`GET /api/assistant/conversations?machineId=`),
+  the version open in the tab sent as context (`versionId` in the question). "Ask about this machine" opens the tab.
+  The main Assistant page is unchanged.
+- v0.14 **TIA export kit** (Versions tab, admin, "Export from TIA Portal"): a zip with `Export-ToTechnician.ps1`, a
+  `Start-TIA-Export.cmd` menu preset with this server's `PUBLIC_BASE_URL`, the machine id and a new upload token
+  (listed under Upload tokens, revocable), and a read-me. The helper is copied next to the API bundle by
+  `build.mjs` (the Dockerfile copies `tools/tia-export`). It runs on the engineering PC next to TIA Portal (Openness
+  needs the user's Windows session: it cannot run in the server container).
+- The customer image ships no source: the API is bundled and minified by `apps/api/build.mjs` (`npm run build
+  --workspace @technician/api`, into `apps/api/dist`: `main.js`, `parseWorker.js`, `resetPassword.js`), the image
+  has only that bundle, the built web app and production dependencies (`npm ci --omit=dev`), and starts with
+  `node api/main.js`. Reset a password in the container with `docker compose exec app node api/resetPassword.js
+  <username>`. The web build no longer writes source maps (`TECHNICIAN_SOURCEMAP=1` for a local debug build).
+- Pair a gateway from the browser (v0.13): Online → Settings → "Pair a gateway" gives a one-time code (15 min); the
+  gateway, started without any settings, shows a first-run page on http://127.0.0.1:8088/ that takes the code, gets a
+  new gateway token and asks for the PLC passwords (and the optional write user) on the gateway PC only, kept in
+  `<dataDir>/gateway.json`. Local-page guards against other websites (Host, Origin, JSON, own header); pairing again
+  only while the stop switch is on. `POST /api/machines/:id/online/pairing`, `POST /api/gateway/pair`. Migration 18.
+- Writing values (v0.12), exclusive and off by default: the read-only principle now has one exception, a locked
+  service for single approved values of an S7-1500 over OPC UA. Six layers, each fails closed: permission (writing
+  on per machine; write level `plant` or `remote` per user, given by another admin; remote only for remote-allowed
+  values), identity (password + passkey / security key with user verification for every action, over a single-use
+  challenge bound to that action; lockout after 5 failures), limits (allow-list with min/max/largest step; never
+  fail-safe data, F I/O, inputs or structured values), four eyes for every write, the gateway's separate writer
+  (`apps/gateway/src/opcua/writer.ts`, own PLC user, switched on locally, checks again, certificate pin, each write
+  once) and the PLC (enable bit read just before writing, read-back). Audit-logged end to end; the AI assistant is
+  refused on every write route. Web: passkeys in Settings, write right on the Users page, Online → Write values.
+  PLC block `tools/plc/Technician_Write.scl` (not yet compiled in TIA Portal). Simulator: write user `technician-rw`
+  and `"Technician_Write".Enable`. Migration 17. New settings `TECHNICIAN_PLANT_NETWORKS`,
+  `TECHNICIAN_TRUSTED_PROXIES`, `TECHNICIAN_WEBAUTHN_RP_ID`, `TECHNICIAN_WEBAUTHN_ORIGINS`, `GATEWAY_WRITE_*`. New
+  dependencies `@simplewebauthn/server` and `@simplewebauthn/browser`.
+- Fix found by the write tests: a wrong password when adding a passkey now spends the registration challenge too.
+- Online values in data blocks and FB interfaces: with online mode on, a data block shows each member's value in
+  an "Online value" column (first 150 members, within the gateway's item limit); an FB offers its instance DBs
+  ("Values from instance DB") and then shows its inputs, outputs, in-outs and statics from that instance, in the
+  interface table and in its networks (#Enable reads "Motor1_DB".Enable). Temps and FCs have no memory to read.
+- Excel downloads (.xlsx) next to the CSV for the I/O list and the loop-check protocol: one column per field on any
+  PC (the semicolon CSV lands in one column where Windows uses a comma as list separator), bold frozen header with
+  filters, addresses kept as text, nothing evaluated as a formula. `GET /api/versions/:vid/io.xlsx`,
+  `GET /api/loop-checks/:id/protocol.xlsx`; small writer in `apps/api/src/xlsx.ts` (no new dependency).
+- Gateway connection log (OPC UA): on connect the granted session timeout, the server's session and subscription
+  counters and limits, the granted subscription settings and the number of monitored items; secure channel token
+  renewal, server aborts, timed-out requests, session keepalive failures and subscription status changes; on a drop
+  how long the connection and session lasted and when the last value came.
+- Remove machine (admin, machine page): first shows what is deleted with the machine (versions, documents, loop
+  checks, alarm analyses, AI drafts, automations, upload tokens, online connection) and what prevents removal
+  (logbook entries, maintenance annexes); the admin types the machine's name to confirm. Audit-logged with the
+  counts. `GET /api/machines/:id/removal`.
+- The AI switch is an approval of one recipient: after a change of provider, model, endpoint or region, the
+  assistant, automations, AI documents and the annex are off until an admin approves the new one (the admin screen
+  shows what was approved). `AssistantStatus.providerChanged`.
+- Test model reads the records that fit the request (I/O and tags for signals, alarms and faults for
+  troubleshooting, HMI for operating modes, hardware and loop checks for maintenance) and long, shortened lists.
+- Test timeouts: the TIA export helper tests get 2 minutes each (PowerShell start-up under full-suite load).
+- Built-in test model (`TECHNICIAN_AI_PROVIDER=demo`): no AI, no key, no cost; reads records through the
+  assistant's tools and writes cited fixed-pattern answers and documents, for trying the AI screens.
+- Fix: blank assistant page (conversations and automation reports) in current Edge/Chrome: an effect returned
+  the Promise that `scrollIntoView` now returns. A test forbids effects that return an expression or are async.
+- Fix: blank web app after the AI documents change (circular import between the Documents tab and the AI panel).
+- AI-generated documents: drafts of six kinds (or own instructions) written from the machine's records with
+  sources, reviewed and edited by an admin, stored as documents with AI Act marking (visible notice, meta tags,
+  JSON-LD, "AI" badge in the list and on the QR page); uploads can be declared "Made with AI"; approved
+  maintenance annexes with AI paragraphs are flagged too. Routes `/api/machines/:id/document-drafts` and
+  `/api/document-drafts/:id`. Migration 16.
+- v0.10 assistant: seven retrieval and analysis tools (signals by meaning with a Swedish/English ontology, catalog
+  browsing, ranked and similar logbook search, document passage search, window analysis, event timeline, plots
+  shown with the answer); a watchdog with built-in and site rules that pauses a flagged conversation until
+  Continue or Stop; an activity record per answer (tool calls, model calls, time, cost estimate) and an admin
+  Activity page; automations started by schedule, PLC alarm or webhook that read and report; a provider for
+  models hosted on site (OpenAI-compatible endpoint); the evaluation gains tiers, assertions on the tools used,
+  pressure conversations, an optional AI judge and a per-model comparison. Migration 15. New route
+  `GET /api/versions/:vid/db-members`.
+- R4 AI layer (off by default; needs a provider in the server configuration and an admin who switches it on):
+  - F11 assistant: questions answered from the installation's records through 28 read-only tools that call this
+    API as the asking user (same roles and scopes; no writes; no PLC path). Every sentence cites a source; a
+    checker rejects uncited sentences and unknown identifiers and sends the answer back for up to two rewrites.
+    Sources panel with links, ratings, save to logbook as an AI-marked note, conversation history. Claude API via
+    the official SDK (`claude-opus-5-5` by default, adaptive thinking, cached system prompt and tools, refusal
+    fallback) behind a provider interface. Migration 13. Contract `r4.ts`.
+  - F6 maintenance annex: snapshot per draft, fixed tables from the records, AI-drafted sections with sources and a
+    safety flag (structured JSON output), people-only sections (intended use, misuse, residual risks, PPE), review
+    by author, technical, safety and approver with password signatures, approved copy stored as a machine document,
+    re-review flag on a newer program version, Swedish and English. Migration 14.
+  - AI Act Art. 50 marking in the UI, the API, saved notes and annex HTML (meta tags, JSON-LD); compliance notes in
+    `docs/ai-compliance.md`.
+  - Evaluation harness `tools/assistant-eval`: 25 fact questions, 100 red-team prompts, deterministic grader; runs
+    against the real provider only with `TECHNICIAN_AI_EVAL=1`. Not run yet.
+  - Viewer role may ask the assistant and rate answers. The user role chip shows "Viewer".
+- Base to R3 gaps closed (v0.9 work):
+  - Parsing in a worker thread: uploads are parsed in `parseWorker.ts` (same result, same hash), so a large export
+    no longer blocks other requests. `TECHNICIAN_PARSE_WORKER=off` parses inline.
+  - Malware scan of every stored file (photos, documents, alarm logs, protocols) through ClamAV (clamd INSTREAM),
+    `TECHNICIAN_CLAMD=host:port`. Fails closed: infected files are refused (422), and every upload is refused while
+    the scanner cannot be reached (503). Optional `clamav` container in Compose (`--profile scan`).
+  - Single sign-on (OIDC, Keycloak / Entra ID / any provider): code flow with PKCE, ID token signature, issuer,
+    audience, expiry and nonce checked against the provider's JWKS; roles mapped from a claim
+    (`TECHNICIAN_OIDC_ROLE_CLAIM`, e.g. `realm_access.roles`) on every login. Local accounts are never taken over;
+    SSO users' role and password stay at the identity provider. Login page button. Migration 10.
+  - Scoped access (R1): users can be limited to sites and/or machines (Users → Access), and the new read-only
+    "Viewer" role suits customer staff and builder service. Enforced centrally for every route: objects outside the
+    scope answer 404, lists and the installed base are filtered, cross-machine exports are refused. Migration 12.
+  - F2 over the S7-1500 Web API: the gateway asks the CPU which methods it offers (`Api.Browse`) and reads the
+    diagnostic buffer and the alarm list every 5 s; new entries become the same events as with OPC UA. Entries
+    present at connect are not re-sent. Read-only allow-list extended by `Api.Browse`, `Plc.ReadOperatingMode`,
+    `DiagnosticBuffer.Browse` and `Alarms.Browse`; acknowledging and writing stay impossible (test). Simulator too.
+  - F9 live input check: "Watch live" on a loop-check input; the field person actuates the sensor and the value
+    changes the gateway saw are stored with the result, taken from the stored samples (not from the tablet). "No
+    change seen" is stored as well. Shown in the protocol (CSV and HTML). Migration 11.
+  - F1 live: "What happened" on a PLC alarm shows the trigger and its condition cone from 30 s before to 10 s after
+    the alarm and evaluates every condition at the alarm time (true, false, or unknown when not sampled or not
+    decidable from outside the PLC: edges, timers, calls). The cone tags of the most frequent alarms are sampled;
+    without an alarm dataset the program's alarms are used.
+  - F12 weekly digest: new advisories for the installed hardware with their hits, reviews, feed uploads, new
+    versions and hardware that needs a plan (`GET /api/lifecycle/digest`, printable page from the Lifecycle page).
+  - Gateway uplink over mutual TLS: an optional second API port where gateways must show a client certificate whose
+    CN is their gateway id (`TECHNICIAN_GATEWAY_MTLS_PORT`, `..._TLS_CERT/_KEY`, `..._CLIENT_CA`;
+    `TECHNICIAN_GATEWAY_MTLS=required` closes the plain route). Gateway: `GATEWAY_TLS_CERT/_KEY/_CA`.
+  - Signed offline updates with rollback: `tools/release/bundle.ts` builds and signs (Ed25519) an update bundle;
+    `deploy/update.sh` verifies the signature and every file hash before loading anything, backs up the database,
+    switches the version and rolls back by itself if the new version does not report healthy within 3 minutes;
+    `deploy/rollback.sh` does it by hand. Not yet run against a real Docker host.
+- Export helper 0.8.1: HMI pictures failed on TIA V20 with `Cannot find an overload for "Export"` (the 0.8.0 call used
+  the documented `Export(DirectoryInfo, ExportOptions)`, which V20 does not offer). The picture export now asks the
+  graphic object which `Export` methods it has and calls the one it can fill (DirectoryInfo, FileInfo,
+  ExportOptions); only methods named exactly `Export` are called (test). If none works, the manifest's `skipped`
+  entry lists the signatures TIA offered.
+- Customer branding: an admin uploads the customer company's logo and name (Menu → Company logo,
+  `PUT /api/admin/branding`); it replaces the Technician logo on the login page and in the top bar for every user of
+  the installation. One installation serves one customer, so the setting is per installation (migration 9, table
+  `branding`). Logo: PNG, JPEG, SVG, WebP or GIF up to 1 MB, checked by its bytes; SVGs with script or event
+  handlers are refused; served from `/api/public/branding/logo` (public: the login page needs it) with a sandbox CSP.
+  Audit-logged.
+- Web: new default look "Engineering", familiar to TIA Portal users: grey frame and menu bar, white work areas
+  with title strips, editor-style tabs, gridded tables, a project-tree style block list, teal accent and denser
+  sizes with a mouse on a wide screen (phones and tablets keep 44 px touch targets). Engineering tool conventions
+  only, no Siemens logos, icons or brand colours. Settings → Appearance switches back to "Standard" (per device;
+  Standard keeps the light/dark mode). `src/theme-engineering.css`, `src/theme.ts`.
+- Gateway: prints API problems (wrong URL, 401 token rejected) and "API connected" in its window; refuses to start
+  when `GATEWAY_ID` / `GATEWAY_TOKEN` still hold the `<id>` / `<token>` placeholders. Start-up line names all three
+  protocols.
+- Deploy: the Dockerfile copies the root tsconfig files the web build needs; new `.dockerignore` keeps
+  `node_modules`, dev databases (`.data`), simulator keys (`.pki`), build output and `deploy/.env` out of the image.
+
+- Parser: HMI events in the real TIA V1x Comfort format (`Hmi.Event.Event` with `<Name>Click</Name>` >
+  `FunctionListEventHandler` > `FunctionListEntry` > `FunctionListEntryParameter` with a `<Value>` link) are read:
+  `ActivateScreen` targets set `navigateTo`, tag arguments of other functions (SetBit, ...) become event tag uses
+  with the event name. Before, every `Hmi.Event.*` element reset the action, so no navigation was found in a real
+  export. Versions uploaded earlier need a new upload to get it.
+- HMI tab: screen-change buttons switch the shown screen on click ("Screen buttons: navigate"; "inspect" makes every
+  click open the item's details as before). View only: nothing is written to the panel or the PLC.
+- Xref: `udt:<type>.<path>` keys list a PLC data type element's uses through every DB / block member declared with
+  the type (nested types and arrays included). A `db:` / `local:` key of a structure also lists its sub-members'
+  uses; accesses of the whole enclosing structure or DB show as overlap. Declared but unused members answer with
+  an empty list instead of 404.
+- Code viewer: member names in DB, UDT and block interfaces open their cross-reference; blocks get a "Where used"
+  button; blocks with unresolved accesses get a red warning triangle in the Blocks tree.
+- Versions: "Open" on a changed / added / removed block in the comparison shows that block's differences in a
+  separate window (`/machines/:id/diff?new=&base=&block=`), one window per block, instead of below the list.
+- HMI pictures (v0.8): graphic views show the project graphic they link (template logos, overview drawings) and
+  graphic I/O fields switch pictures with the live value through their graphic list (Decimal / Binary / Bit lists,
+  default entry). Export helper 0.8 exports the used pictures from the project graphics collection to
+  `<HMI>/Graphics/` with a `graphics.json` name index and a PNG rendering of EMF/WMF. Parser: `HmiItem.picture /
+  pictureList / pictureFit`, `HmiDevice.graphics / graphicLists`, type sniffed from bytes, en-US and displayable
+  formats preferred, unused graphic-list diagnostic replaced by `hmi-graphic-missing`. API: pictures stored per
+  version (migration 8, deleted with the version), `pictures` and `graphicLists` in the screen view, image route with
+  ETag, immutable cache and a sandboxing CSP. Picture bytes count in the version hash.
+- Version hash: `memoryLayout` is now part of it, so re-uploading an unchanged TIA project after v0.8 stores a new
+  version that has the S7comm layout instead of answering 409.
+- Online (v0.8): choice of protocol per machine: OPC UA (default, unchanged), the S7-1500 Web API (HTTPS JSON-RPC,
+  pinned certificate, login only after approval, read methods only, warning if the user may write) and S7comm
+  PUT/GET (ISO-on-TCP, only connect / setup / read var frames; I/Q/M and non-optimized DBs at standard-layout
+  offsets; explicit acknowledgement because it is unencrypted and needs PUT/GET). Both new ones are polled at the
+  sampling interval and give no PLC alarms. Contract: `OnlineProtocol`, `OnlineConfig.protocol`,
+  `GatewayStatus.warnings`, `GatewayInstructions.protocol`; migration 7; gateway 0.4.0 with `GATEWAY_PLC_PASSWORD`;
+  parser reads `MemoryLayout` into `Block.memoryLayout` (not part of the export hash); plcsim serves both
+  protocols. Web: protocol chooser, rack/slot fields, S7 warning and acknowledgement, protocol and warnings on the
+  status card, events note.
+
+## v0.7.0 — HMI screens (WinCC Comfort)
+
+- API: HMI routes, all GET, session required: `GET /api/versions/:id/hmi` (devices, screen item counts, tag and
+  unresolved-tag counts; `[]` without HMI), `GET /api/versions/:id/hmi/:device/screens/:screen` (screen + template +
+  used HMI tags + sorted distinct `liveKeys` for the R3 stream; 404 for unknown device/screen) and
+  `GET /api/versions/:id/hmi/usage?key=` (every item on screens and templates whose tag resolves to the operand, with
+  role, event and action). Derived per cached version. A test asserts no mutating method is registered under /hmi.
+- Seed: the demo TIA version reports its HMI devices and screens.
+- Parser: WinCC Comfort/Advanced HMI files (`<HMI>/Screens|Templates|HMI tags|Connections/...`, detected by path
+  and root element `Hmi.*`) become `ProgramModel.hmi`: devices, connections, HMI tags with `plcKey` resolved
+  against the PLC part in the xref key format (`tag:<Name>`, `db:<DB>.<member>` without array indices; absolute
+  addresses via the PLC tag table), screens and templates (templates in `screens` with folder `@Templates`) with
+  item kinds, geometry, layers, texts (en-US else first language), colors, IO format/mode/unit, and tag uses
+  (value, visibility, appearance, events with system function; `ActivateScreen` sets `navigateTo`). Tolerant:
+  unknown element types and attributes become aggregated info diagnostics; unresolved PLC tags one warning per
+  device. HMI files are listed as source kind `unknown` (no HMI kind in the frozen model). NOT yet checked against
+  a real TIA Portal export.
+- Fixture: SYNTHETIC `fixtures/tia/conveyor-pump-line/HMI_1` (TP700 Comfort, template + 3 screens, 14 HMI tags incl.
+  one internal and one deliberately unresolved tag), written by hand in the assumed format.
+- Export helper 0.7.0: exports HMI devices (`HmiTarget`) with screens (folders kept), templates, HMI tag tables,
+  connections, text and graphic lists and `device.xml`; per-object skipped entries; WinCC Unified listed as
+  skipped; `hmis` in `manifest.json`; `-NoHmi`; `-SelfTest` counts HMI devices and screens. `-FromFolder` reads the
+  TIA version from PLC files first. Not yet run against TIA Portal.
+
+## v0.6.0 — Program sync
+
+- Contract `packages/api-contract/src/sync.ts`: keeping the stored program versions in step with the CPU.
+- API: upload tokens per machine (admin create/list/revoke, shown once, SHA-256 stored, constant-time check);
+  accepted only on `POST /api/machines/:id/versions` of their machine, recorded as uploader and audit actor with the
+  token's name. Versions store the export helper's `source` and `manifest` (returned as `manifest` in the version
+  detail); a duplicate upload answers 409 with the existing `versionId`; `confirmOnline=1` confirms the CPU's current
+  checksum for the new version.
+- API: logbook entries and revisions carry `programChanged` (default true for type "change"); program status per
+  machine (`GET /api/machines/:id/program-status`, `programStatus` on machines): no-version, change-logged,
+  unconfirmed, drift, ok.
+- API: drift check. Node mapping finds `"Technician_Checksum"."Standard"/"Safety"`; the gateway is always told to
+  monitor them first; the sync route feeds them into a drift tracker (Byte arrays normalised to hex; 2 consecutive
+  differing Good readings, all-zero = difference; one logbook entry + audit event per episode, safety flag for the
+  safety checksum; back to ok at the baseline). Baseline confirmed by an admin
+  (`POST /api/machines/:id/program-status/confirm`, 409 without a current Good value). Migration 6.
+- PLC block `tools/plc/Technician_Checksum.scl` (DB + reader FB calling GetChecksum for Scope 1 and 2 every 5 s) with
+  import instructions; not compiled in TIA Portal by us, test it on a test CPU or PLCSIM first.
+- Simulator: the demo fixture has the `Technician_Checksum` DB (DB900); plcsim serves it as Byte[8] arrays with fixed
+  checksums, `sim.setChecksum()` simulates a download, `PLCSIM_CHECKSUM_CHANGE_AFTER_S` changes it once for demos.
+
 ## v0.5.1 — R3 fix
 
 - Web app hosting: the not-found handler no longer returns the reply object; doing so made Fastify await it and

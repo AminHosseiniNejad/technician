@@ -7,6 +7,8 @@ import { EntryFormProvider } from '../logbook/EntryForm';
 import { SyncBanner, SyncBridge } from '../logbook/SyncBanner';
 import { Icon } from '../util/Status';
 import { OfflineBanner } from './OfflineBanner';
+import { Brand } from '../branding/Brand';
+import { useAssistantStatus } from '../assistant/AssistantPage';
 
 export function AppShell() {
   const t = useT();
@@ -16,6 +18,7 @@ export function AppShell() {
   const loc = useLocation();
   const menuRef = useRef<HTMLDetailsElement>(null);
   const admin = user?.role === 'admin';
+  const ai = useAssistantStatus();
 
   // Close the menu after navigating and on outside taps.
   useEffect(() => {
@@ -38,9 +41,8 @@ export function AppShell() {
           {t('app.skip')}
         </a>
         <header className="topbar">
-          <Link to="/" className="brand">
-            <img src="/icons/icon.svg" alt="" width="28" height="28" />
-            <span>{t('app.name')}</span>
+          <Link to="/" className="brand" aria-label={t('app.name')}>
+            <Brand place="topbar" />
           </Link>
           <nav aria-label={t('nav.main')} className="topnav">
             <NavLink to="/" end className="topnav-link">
@@ -52,6 +54,11 @@ export function AppShell() {
             <NavLink to="/lifecycle" className="topnav-link">
               {t('nav.lifecycle')}
             </NavLink>
+            {ai.data?.enabled && (
+              <NavLink to="/assistant" className="topnav-link">
+                {t('nav.assistant')}
+              </NavLink>
+            )}
           </nav>
           <div className="topbar-right">
             <LanguageSwitch />
@@ -61,7 +68,7 @@ export function AppShell() {
                 {user && (
                   <span className="user-chip" title={user.username}>
                     {user.displayName}
-                    <span className="muted small"> · {t(user.role === 'admin' ? 'nav.role.admin' : 'nav.role.technician')}</span>
+                    <span className="muted small"> · {t(user.role === 'admin' ? 'nav.role.admin' : user.role === 'viewer' ? 'nav.role.viewer' : 'nav.role.technician')}</span>
                   </span>
                 )}
                 <Icon name="chevron" />
@@ -83,6 +90,12 @@ export function AppShell() {
                     </Link>
                     <Link to="/admin/export" className="menu-item">
                       {t('nav.export')}
+                    </Link>
+                    <Link to="/admin/branding" className="menu-item">
+                      {t('nav.branding')}
+                    </Link>
+                    <Link to="/admin/assistant" className="menu-item">
+                      {t('nav.assistantAdmin')}
                     </Link>
                   </>
                 )}

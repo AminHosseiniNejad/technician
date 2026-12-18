@@ -1,21 +1,29 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useMachine, useVersions } from '../api/hooks';
+import { useHmiDevices, useMachine, useVersions } from '../api/hooks';
 import { useI18n, type MessageKey } from '../i18n';
 import { formatDate } from '../util/format';
 import { ErrorBox, Icon, Loading } from '../util/Status';
+import { ProgramStatusBanner } from '../sync/ProgramStatusBanner';
+import { useAssistantStatus } from '../assistant/AssistantPage';
+import { useUser } from '../auth/AuthContext';
+import { RemoveMachineDialog } from './RemoveMachineDialog';
 
-type TabId = 'blocks' | 'logbook' | 'alarms' | 'online' | 'history' | 'documents' | 'hardware' | 'io' | 'compliance';
+type TabId = 'blocks' | 'hmi' | 'logbook' | 'alarms' | 'online' | 'history' | 'documents' | 'annex' | 'hardware' | 'io' | 'compliance' | 'assistant';
 const TABS: { id: TabId; label: MessageKey; needsVersion: boolean }[] = [
   { id: 'blocks', label: 'machine.tab.code', needsVersion: true },
+  { id: 'hmi', label: 'machine.tab.hmi', needsVersion: true },
   { id: 'logbook', label: 'machine.tab.logbook', needsVersion: false },
   { id: 'alarms', label: 'machine.tab.alarms', needsVersion: false },
   { id: 'online', label: 'machine.tab.online', needsVersion: false },
   { id: 'history', label: 'machine.tab.versions', needsVersion: false },
   { id: 'documents', label: 'machine.tab.documents', needsVersion: false },
+  { id: 'annex', label: 'machine.tab.annex', needsVersion: false },
   { id: 'hardware', label: 'machine.tab.hardware', needsVersion: true },
   { id: 'io', label: 'machine.tab.io', needsVersion: true },
   { id: 'compliance', label: 'machine.tab.compliance', needsVersion: false },
+  // v0.14: the assistant about this machine (offered when the AI is on, and to admins to switch it on)
+  { id: 'assistant', label: 'ai.title', needsVersion: false },
 ];
 
 function activeTab(pathname: string): TabId {
@@ -24,20 +32,28 @@ function activeTab(pathname: string): TabId {
   if (/\/online$/.test(pathname)) return 'online';
   if (/\/hardware$/.test(pathname)) return 'hardware';
   if (/\/versions\/[^/]+\/io(\/|$)/.test(pathname)) return 'io';
+  if (/\/versions\/[^/]+\/hmi$/.test(pathname)) return 'hmi';
   if (/\/compliance$/.test(pathname)) return 'compliance';
   if (/\/documents$/.test(pathname)) return 'documents';
+  if (/\/annex(\/|$)/.test(pathname)) return 'annex';
   if (/\/history$/.test(pathname)) return 'history';
+  if (/\/assistant$/.test(pathname)) return 'assistant';
   return 'blocks';
 }
 
 export function MachinePage() {
   const { t, locale } = useI18n();
   const { machineId = '', versionId } = useParams();
+  const ai = useAssistantStatus();
+  const user = useUser();
+  const [removing, setRemoving] = useState(false);
   const machine = useMachine(machineId);
   const versions = useVersions(machineId);
   const loc = useLocation();
   const navigate = useNavigate();
   const tabsRef = useRef<HTMLDivElement>(null);
+  // The HMI tab is only offered for versions with HMI devices (v0.7).
+  const hmi = useHmiDevices(versionId ?? versions.data?.[0]?.id ?? '');
 
   if (machine.isPending) return <Loading />;
   if (machine.isError) return <ErrorBox error={machine.error} onRetry={() => machine.refetch()} />;
@@ -92,10 +108,26 @@ export function MachinePage() {
           <Link to={`/machines/${machineId}/qr`} target="_blank" rel="noopener" className="btn">
             <Icon name="print" /> {t('machine.printQr')}
           </Link>
+          {ai.data?.enabled && (
+            <Link to={href('assistant')} className="btn">
+              <Icon name="help" /> {t('ai.askAbout')}
+            </Link>
+          )}
+          {user?.role === 'admin' && (
+            <button type="button" className="btn" onClick={() => setRemoving(true)}>
+              <Icon name="cross" /> {t('machine.remove')}
+            </button>
+          )}
         </div>
       </header>
+      {removing && <RemoveMachineDialog machine={m} onClose={() => setRemoving(false)} />}
+      <ProgramStatusBanner machineId={machineId} />
       <div className="tabs" role="tablist" aria-label={t('machine.tabs')} ref={tabsRef} onKeyDown={onTabKey}>
-        {TABS.map((tab) => {
+        {TABS.filter(
+          (tab) =>
+            (tab.id !== 'hmi' || (hmi.data?.length ?? 0) > 0 || current === 'hmi') &&
+            (tab.id !== 'assistant' || ai.data?.enabled || (user?.role === 'admin' && ai.data?.available) || current === 'assistant'),
+        ).map((tab) => {
           const disabled = tab.needsVersion && !vid;
           const selected = current === tab.id;
           if (disabled)

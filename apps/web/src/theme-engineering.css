@@ -1,0 +1,397 @@
+/*
+ * "Engineering" theme: a look familiar to TIA Portal users (grey frame, white work areas with title strips,
+ * dense grids, editor-style tabs, project-tree sidebar, teal accent). It uses the conventions of engineering
+ * tools only: no Siemens logos, icons or brand colours. Active when <html data-theme="engineering">
+ * (src/theme.ts); styles.css stays the "standard" theme. Light only, like the engineering tools it follows.
+ * Dense sizes apply only with a mouse on a wide screen: phones and tablets keep 44 px touch targets.
+ */
+
+html[data-theme='engineering'] {
+  --bg: #d5dbe1;
+  --surface: #ffffff;
+  --surface-2: #eef1f4;
+  --border: #a7b1bc;
+  --text: #1b2229;
+  --muted: #4f5a66;
+  --accent: #00727c;
+  --accent-strong: #005860;
+  --accent-soft: #d6ecee;
+  --on-accent: #ffffff;
+  --focus: #e07b00;
+  --read: #2f5f8a;
+  --read-bg: #e3edf6;
+  --write: #8a5300;
+  --write-bg: #fff1d6;
+  --write-line: #d48a00;
+  --danger: #c0281c;
+  --danger-bg: #fdeceb;
+  --ok: #1d7a32;
+  --ok-bg: #e3f3e6;
+  --safety: #c0281c;
+  --warn-bg: #fff6e0;
+  --tok-kw: #00508c;
+  --tok-comment: #3c7a3c;
+  --tok-string: #8a3c00;
+  --tok-number: #7a2a8a;
+  --tok-symbol: #00646e;
+  --tok-local: #3a3a8a;
+  --tok-address: #6b2f00;
+  --diag-line: #1b2229;
+  --diag-box: #ffffff;
+  --radius: 2px;
+  --strip: linear-gradient(#f7f8fa, #dfe4e9);
+  --strip-border: #b7c0c9;
+  --select: #cce8eb;
+  --font: 'Segoe UI', Tahoma, system-ui, -apple-system, Roboto, Arial, sans-serif;
+  --mono: Consolas, 'Courier New', ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+
+html[data-theme='engineering'] body {
+  background: var(--bg);
+}
+html[data-theme='engineering'] :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+html[data-theme='engineering'] h1 {
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+html[data-theme='engineering'] h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+html[data-theme='engineering'] h3 {
+  font-size: 0.95rem;
+}
+
+/* ---------------------------------------------------------------- frame: menu bar */
+
+html[data-theme='engineering'] .topbar {
+  background: var(--strip);
+  color: var(--text);
+  border-bottom: 1px solid var(--strip-border);
+  box-shadow: 0 1px 0 #ffffff inset;
+  min-height: 44px;
+}
+html[data-theme='engineering'] .topbar a,
+html[data-theme='engineering'] .topbar .btn {
+  color: var(--text);
+}
+html[data-theme='engineering'] .brand {
+  color: var(--accent-strong);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+html[data-theme='engineering'] .topnav-link {
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  margin: 4px 0;
+}
+html[data-theme='engineering'] .topnav-link:hover {
+  background: #ffffff;
+  border-color: var(--strip-border);
+}
+html[data-theme='engineering'] .topnav-link.active {
+  background: var(--select);
+  border-color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+html[data-theme='engineering'] .topbar .btn-ghost:hover {
+  background: #ffffff;
+  border-color: var(--strip-border);
+}
+html[data-theme='engineering'] .topbar .muted {
+  color: var(--muted);
+  opacity: 1;
+}
+html[data-theme='engineering'] .lang-switch .btn[aria-pressed='true'] {
+  text-decoration: none;
+  background: var(--select);
+  border-color: var(--accent);
+}
+html[data-theme='engineering'] .menu-list {
+  border-radius: var(--radius);
+  box-shadow: 2px 3px 10px rgba(0, 0, 0, 0.25);
+  padding: 2px;
+}
+html[data-theme='engineering'] .menu-item {
+  border-radius: 0;
+}
+html[data-theme='engineering'] .menu-item:hover {
+  background: var(--select);
+}
+html[data-theme='engineering'] .demo-banner {
+  background: #fff6e0;
+  border-bottom: 1px solid var(--write-line);
+}
+
+/* ---------------------------------------------------------------- work areas: panels with title strips */
+
+html[data-theme='engineering'] .panel,
+html[data-theme='engineering'] .card,
+html[data-theme='engineering'] .login-card,
+html[data-theme='engineering'] .code-side {
+  border-color: var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+html[data-theme='engineering'] .panel > h2:first-child,
+html[data-theme='engineering'] .panel > h3:first-child,
+html[data-theme='engineering'] details.panel > summary {
+  margin: -1rem -1rem 0.75rem;
+  padding: 0.35rem 1rem;
+  min-height: 0;
+  background: var(--strip);
+  border-bottom: 1px solid var(--strip-border);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+html[data-theme='engineering'] details.panel:not([open]) > summary {
+  margin-bottom: -1rem;
+  border-bottom: 0;
+}
+html[data-theme='engineering'] details.panel > summary:not(:has(.icon))::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 5px 0 5px 7px;
+  border-color: transparent transparent transparent var(--muted);
+  transition: transform 0.1s;
+}
+html[data-theme='engineering'] details.panel[open] > summary:not(:has(.icon))::before {
+  transform: rotate(90deg);
+}
+html[data-theme='engineering'] details.upload > summary::before {
+  border-radius: 0;
+  background: none;
+}
+html[data-theme='engineering'] a.card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+html[data-theme='engineering'] .card-title {
+  color: var(--accent-strong);
+}
+html[data-theme='engineering'] .login-page {
+  background: linear-gradient(#e9edf1, var(--bg));
+}
+html[data-theme='engineering'] .login-card {
+  border-top: 4px solid var(--accent);
+}
+
+/* ---------------------------------------------------------------- editor tabs */
+
+html[data-theme='engineering'] .tabs {
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  padding-left: 2px;
+}
+html[data-theme='engineering'] .tab {
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  margin-bottom: -1px;
+  background: linear-gradient(#eef1f4, #d9dfe5);
+  color: var(--text);
+  font-weight: 500;
+}
+html[data-theme='engineering'] .tab:hover {
+  background: #f7f9fa;
+}
+html[data-theme='engineering'] .tab-active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 0 3px 0 var(--accent);
+  border-bottom: 1px solid var(--surface);
+}
+
+/* ---------------------------------------------------------------- buttons and fields */
+
+html[data-theme='engineering'] .btn {
+  border-radius: var(--radius);
+  border-color: #98a3ae;
+  background: linear-gradient(#fbfcfd, #e3e8ed);
+  font-weight: 500;
+}
+html[data-theme='engineering'] .btn:hover {
+  border-color: var(--accent);
+  background: linear-gradient(#ffffff, #e8f4f5);
+}
+html[data-theme='engineering'] .btn:active {
+  background: #d8e0e6;
+}
+html[data-theme='engineering'] .btn-primary {
+  background: linear-gradient(#0a8590, var(--accent));
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
+}
+html[data-theme='engineering'] .btn-primary:hover {
+  background: var(--accent-strong);
+}
+html[data-theme='engineering'] .btn-ghost {
+  background: transparent;
+  border-color: transparent;
+}
+html[data-theme='engineering'] .btn-ghost:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+html[data-theme='engineering'] input,
+html[data-theme='engineering'] select,
+html[data-theme='engineering'] textarea,
+html[data-theme='engineering'] .search-field {
+  border-color: #98a3ae;
+  border-radius: var(--radius);
+}
+html[data-theme='engineering'] input:focus,
+html[data-theme='engineering'] select:focus,
+html[data-theme='engineering'] textarea:focus {
+  border-color: var(--accent);
+}
+html[data-theme='engineering'] .field > span,
+html[data-theme='engineering'] .field > legend {
+  font-weight: 500;
+}
+html[data-theme='engineering'] .seg {
+  border-radius: var(--radius);
+  border-color: #98a3ae;
+  background: linear-gradient(#fbfcfd, #e3e8ed);
+}
+html[data-theme='engineering'] .seg-btn[aria-pressed='true'],
+html[data-theme='engineering'] .seg-btn:has(input:checked) {
+  background: var(--select);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* ---------------------------------------------------------------- notices and badges */
+
+html[data-theme='engineering'] .notice {
+  border-radius: var(--radius);
+  border-left-width: 4px;
+}
+html[data-theme='engineering'] .badge {
+  border-radius: 2px;
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------- grids (tag tables, lists) */
+
+html[data-theme='engineering'] .table {
+  border: 1px solid var(--border);
+}
+html[data-theme='engineering'] .table th,
+html[data-theme='engineering'] .table td {
+  border: 1px solid #d3d9df;
+}
+html[data-theme='engineering'] .table thead th {
+  background: var(--strip);
+  border-color: var(--strip-border);
+  font-weight: 600;
+  color: var(--text);
+}
+html[data-theme='engineering'] .table tbody tr:hover td {
+  background: #f1f7f8;
+}
+html[data-theme='engineering'] .table tr.is-selected td {
+  background: var(--select);
+}
+html[data-theme='engineering'] .table .section-row th {
+  background: #e4e9ee;
+}
+
+/* ---------------------------------------------------------------- project tree */
+
+html[data-theme='engineering'] .code-side {
+  padding: 0 0 0.5rem;
+}
+html[data-theme='engineering'] .code-side .seg {
+  width: 100%;
+  margin: 0 0 0.25rem;
+  border-width: 0 0 1px;
+  border-color: var(--strip-border);
+  background: var(--strip);
+}
+html[data-theme='engineering'] .code-side > :not(.seg) {
+  margin-left: 0.5rem;
+  margin-right: 0.5rem;
+}
+html[data-theme='engineering'] .side-heading {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+html[data-theme='engineering'] .tree-group-head,
+html[data-theme='engineering'] .tree-item {
+  border-radius: 0;
+}
+html[data-theme='engineering'] .tree-group-head:hover,
+html[data-theme='engineering'] .tree-item:hover {
+  background: #e6f2f3;
+}
+html[data-theme='engineering'] .tree-item.is-active {
+  background: var(--select);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+html[data-theme='engineering'] .tree-item.is-active .badge-lock {
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- dense sizes with a mouse on a wide screen */
+
+@media (min-width: 900px) and (pointer: fine) {
+  html[data-theme='engineering'] {
+    --tap: 30px;
+    font-size: 14px;
+  }
+  html[data-theme='engineering'] .main {
+    padding: 0.75rem;
+  }
+  html[data-theme='engineering'] .panel {
+    padding: 0.75rem;
+  }
+  html[data-theme='engineering'] .panel > h2:first-child,
+  html[data-theme='engineering'] .panel > h3:first-child,
+  html[data-theme='engineering'] details.panel > summary {
+    margin: -0.75rem -0.75rem 0.6rem;
+    padding: 0.3rem 0.75rem;
+  }
+  html[data-theme='engineering'] details.panel:not([open]) > summary {
+    margin-bottom: -0.75rem;
+  }
+  html[data-theme='engineering'] .btn {
+    padding: 0.2rem 0.75rem;
+  }
+  html[data-theme='engineering'] .btn-small {
+    min-height: 24px;
+    padding: 0.1rem 0.5rem;
+  }
+  html[data-theme='engineering'] input,
+  html[data-theme='engineering'] select,
+  html[data-theme='engineering'] textarea {
+    padding: 0.2rem 0.45rem;
+  }
+  html[data-theme='engineering'] .table th,
+  html[data-theme='engineering'] .table td {
+    padding: 0.25rem 0.5rem;
+  }
+  html[data-theme='engineering'] .tree-group-head,
+  html[data-theme='engineering'] .tree-item {
+    min-height: 24px;
+  }
+  html[data-theme='engineering'] .tree-item {
+    padding-top: 0.05rem;
+    padding-bottom: 0.05rem;
+  }
+  html[data-theme='engineering'] .tab {
+    padding: 0.25rem 0.9rem;
+  }
+  html[data-theme='engineering'] .code-layout {
+    gap: 0.6rem;
+  }
+}

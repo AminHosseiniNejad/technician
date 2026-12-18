@@ -1,0 +1,471 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <DocumentInfo>
+    <Created>2026-12-01T09:12:44.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <Hmi.Screen.Screen ID="0">
+    <AttributeList>
+      <BackColor>182, 182, 182</BackColor>
+      <Height>480</Height>
+      <Name>Start</Name>
+      <Number>1</Number>
+      <Width>800</Width>
+    </AttributeList>
+    <LinkList>
+      <Template TargetID="@OpenLink">
+        <Name>Template_1</Name>
+      </Template>
+    </LinkList>
+    <ObjectList>
+      <Hmi.Screen.ScreenLayer ID="1" CompositionName="Layers">
+        <AttributeList>
+          <Index>0</Index>
+          <Name>Layer_0</Name>
+        </AttributeList>
+        <ObjectList>
+          <Hmi.Screen.TextField ID="4" CompositionName="ScreenItems">
+            <AttributeList>
+              <Font>Tahoma, 13px, style=Bold</Font>
+              <ForeColor>0, 0, 0</ForeColor>
+              <Height>24</Height>
+              <Left>20</Left>
+              <ObjectName>Conveyor_Label</ObjectName>
+              <Top>70</Top>
+              <Width>200</Width>
+            </AttributeList>
+            <ObjectList>
+              <MultilingualText ID="3" CompositionName="Text">
+                <ObjectList>
+                  <MultilingualTextItem ID="2" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text><body><p>Conveyor motor</p></body></Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+            </ObjectList>
+          </Hmi.Screen.TextField>
+          <Hmi.Screen.Circle ID="6" CompositionName="ScreenItems">
+            <AttributeList>
+              <BackColor>128, 128, 128</BackColor>
+              <ForeColor>0, 0, 0</ForeColor>
+              <Height>32</Height>
+              <Left>230</Left>
+              <ObjectName>Motor_Lamp</ObjectName>
+              <Top>66</Top>
+              <Width>32</Width>
+            </AttributeList>
+            <ObjectList>
+              <Hmi.Dynamic.AppearanceAnimation ID="5" CompositionName="Animations">
+                <LinkList>
+                  <Tag TargetID="@OpenLink">
+                    <Name>Motor_Running</Name>
+                  </Tag>
+                </LinkList>
+              </Hmi.Dynamic.AppearanceAnimation>
+            </ObjectList>
+          </Hmi.Screen.Circle>
+          <Hmi.Screen.TextField ID="A" CompositionName="ScreenItems">
+            <AttributeList>
+              <Font>Tahoma, 13px, style=Bold</Font>
+              <ForeColor>255, 0, 0</ForeColor>
+              <Height>24</Height>
+              <Left>280</Left>
+              <ObjectName>Fault_Text</ObjectName>
+              <Top>70</Top>
+              <Width>160</Width>
+            </AttributeList>
+            <ObjectList>
+              <MultilingualText ID="8" CompositionName="Text">
+                <ObjectList>
+                  <MultilingualTextItem ID="7" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text><body><p>MOTOR FAULT</p></body></Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+              <Hmi.Dynamic.VisibilityAnimation ID="9" CompositionName="Animations">
+                <LinkList>
+                  <Tag TargetID="@OpenLink">
+                    <Name>Motor_Fault</Name>
+                  </Tag>
+                </LinkList>
+              </Hmi.Dynamic.VisibilityAnimation>
+            </ObjectList>
+          </Hmi.Screen.TextField>
+          <Hmi.Screen.TextField ID="D" CompositionName="ScreenItems">
+            <AttributeList>
+              <Font>Tahoma, 13px, style=Bold</Font>
+              <ForeColor>0, 0, 0</ForeColor>
+              <Height>24</Height>
+              <Left>20</Left>
+              <ObjectName>Pump_Label</ObjectName>
+              <Top>120</Top>
+              <Width>200</Width>
+            </AttributeList>
+            <ObjectList>
+              <MultilingualText ID="C" CompositionName="Text">
+                <ObjectList>
+                  <MultilingualTextItem ID="B" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text><body><p>Pump speed</p></body></Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+            </ObjectList>
+          </Hmi.Screen.TextField>
+          <Hmi.Screen.IOField ID="12" CompositionName="ScreenItems">
+            <AttributeList>
+              <BackColor>255, 255, 255</BackColor>
+              <Font>Tahoma, 15px</Font>
+              <ForeColor>0, 0, 0</ForeColor>
+              <FormatPattern>s999.9</FormatPattern>
+              <Height>28</Height>
+              <Left>230</Left>
+              <Mode>Output</Mode>
+              <ObjectName>Pump_Speed_IO</ObjectName>
+              <Top>118</Top>
+              <Width>120</Width>
+            </AttributeList>
+            <ObjectList>
+              <Hmi.Screen.Property ID="E" CompositionName="Properties">
+                <AttributeList>
+                  <Name>ProcessValue</Name>
+                </AttributeList>
+                <ObjectList>
+                  <Hmi.Dynamic.TagConnectionDynamic ID="F" CompositionName="Dynamic">
+                    <AttributeList>
+                      <Indirect>false</Indirect>
+                    </AttributeList>
+                    <LinkList>
+                      <Tag TargetID="@OpenLink">
+                        <Name>Pump_Speed</Name>
+                      </Tag>
+                    </LinkList>
+                  </Hmi.Dynamic.TagConnectionDynamic>
+                </ObjectList>
+              </Hmi.Screen.Property>
+              <MultilingualText ID="11" CompositionName="Unit">
+                <ObjectList>
+                  <MultilingualTextItem ID="10" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text>%</Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+            </ObjectList>
+          </Hmi.Screen.IOField>
+          <Hmi.Screen.Bar ID="15" CompositionName="ScreenItems">
+            <AttributeList>
+              <BackColor>255, 255, 255</BackColor>
+              <ForeColor>0, 102, 204</ForeColor>
+              <Height>200</Height>
+              <Left>420</Left>
+              <ObjectName>Level_Bar</ObjectName>
+              <Top>70</Top>
+              <Width>40</Width>
+            </AttributeList>
+            <ObjectList>
+              <Hmi.Screen.Property ID="13" CompositionName="Properties">
+                <AttributeList>
+                  <Name>ProcessValue</Name>
+                </AttributeList>
+                <ObjectList>
+                  <Hmi.Dynamic.TagConnectionDynamic ID="14" CompositionName="Dynamic">
+                    <AttributeList>
+                      <Indirect>false</Indirect>
+                    </AttributeList>
+                    <LinkList>
+                      <Tag TargetID="@OpenLink">
+                        <Name>Tank_Level</Name>
+                      </Tag>
+                    </LinkList>
+                  </Hmi.Dynamic.TagConnectionDynamic>
+                </ObjectList>
+              </Hmi.Screen.Property>
+            </ObjectList>
+          </Hmi.Screen.Bar>
+          <Hmi.Screen.Button ID="20" CompositionName="ScreenItems">
+            <AttributeList>
+              <BackColor>0, 153, 0</BackColor>
+              <Font>Tahoma, 13px, style=Bold</Font>
+              <ForeColor>255, 255, 255</ForeColor>
+              <Height>60</Height>
+              <Left>20</Left>
+              <ObjectName>Start_Button</ObjectName>
+              <Top>380</Top>
+              <Width>140</Width>
+            </AttributeList>
+            <ObjectList>
+              <MultilingualText ID="17" CompositionName="TextOff">
+                <ObjectList>
+                  <MultilingualTextItem ID="16" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text>Start</Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+              <Hmi.Event.EventHandler ID="19" CompositionName="EventHandlers">
+                <AttributeList>
+                  <EventType>Press</EventType>
+                </AttributeList>
+                <ObjectList>
+                  <Hmi.Dynamic.FunctionList ID="1A" CompositionName="FunctionList">
+                    <ObjectList>
+                      <Hmi.Dynamic.SystemFunctionCall ID="1B" CompositionName="FunctionCalls">
+                        <AttributeList>
+                          <Name>SetBit</Name>
+                        </AttributeList>
+                        <ObjectList>
+                          <Hmi.Dynamic.Parameter ID="18" CompositionName="Parameters">
+                            <AttributeList>
+                              <Name>Tag</Name>
+                            </AttributeList>
+                            <LinkList>
+                              <Tag TargetID="@OpenLink">
+                                <Name>HMI_Start_PB</Name>
+                              </Tag>
+                            </LinkList>
+                          </Hmi.Dynamic.Parameter>
+                        </ObjectList>
+                      </Hmi.Dynamic.SystemFunctionCall>
+                    </ObjectList>
+                  </Hmi.Dynamic.FunctionList>
+                </ObjectList>
+              </Hmi.Event.EventHandler>
+              <Hmi.Event.EventHandler ID="1D" CompositionName="EventHandlers">
+                <AttributeList>
+                  <EventType>Release</EventType>
+                </AttributeList>
+                <ObjectList>
+                  <Hmi.Dynamic.FunctionList ID="1E" CompositionName="FunctionList">
+                    <ObjectList>
+                      <Hmi.Dynamic.SystemFunctionCall ID="1F" CompositionName="FunctionCalls">
+                        <AttributeList>
+                          <Name>ResetBit</Name>
+                        </AttributeList>
+                        <ObjectList>
+                          <Hmi.Dynamic.Parameter ID="1C" CompositionName="Parameters">
+                            <AttributeList>
+                              <Name>Tag</Name>
+                            </AttributeList>
+                            <LinkList>
+                              <Tag TargetID="@OpenLink">
+                                <Name>HMI_Start_PB</Name>
+                              </Tag>
+                            </LinkList>
+                          </Hmi.Dynamic.Parameter>
+                        </ObjectList>
+                      </Hmi.Dynamic.SystemFunctionCall>
+                    </ObjectList>
+                  </Hmi.Dynamic.FunctionList>
+                </ObjectList>
+              </Hmi.Event.EventHandler>
+            </ObjectList>
+          </Hmi.Screen.Button>
+          <Hmi.Screen.Button ID="2B" CompositionName="ScreenItems">
+            <AttributeList>
+              <BackColor>204, 0, 0</BackColor>
+              <Font>Tahoma, 13px, style=Bold</Font>
+              <ForeColor>255, 255, 255</ForeColor>
+              <Height>60</Height>
+              <Left>180</Left>
+              <ObjectName>Stop_Button</ObjectName>
+              <Top>380</Top>
+              <Width>140</Width>
+            </AttributeList>
+            <ObjectList>
+              <MultilingualText ID="22" CompositionName="TextOff">
+                <ObjectList>
+                  <MultilingualTextItem ID="21" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text>Stop</Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+              <Hmi.Event.EventHandler ID="24" CompositionName="EventHandlers">
+                <AttributeList>
+                  <EventType>Press</EventType>
+                </AttributeList>
+                <ObjectList>
+                  <Hmi.Dynamic.FunctionList ID="25" CompositionName="FunctionList">
+                    <ObjectList>
+                      <Hmi.Dynamic.SystemFunctionCall ID="26" CompositionName="FunctionCalls">
+                        <AttributeList>
+                          <Name>SetBit</Name>
+                        </AttributeList>
+                        <ObjectList>
+                          <Hmi.Dynamic.Parameter ID="23" CompositionName="Parameters">
+                            <AttributeList>
+                              <Name>Tag</Name>
+                            </AttributeList>
+                            <LinkList>
+                              <Tag TargetID="@OpenLink">
+                                <Name>HMI_Stop_PB</Name>
+                              </Tag>
+                            </LinkList>
+                          </Hmi.Dynamic.Parameter>
+                        </ObjectList>
+                      </Hmi.Dynamic.SystemFunctionCall>
+                    </ObjectList>
+                  </Hmi.Dynamic.FunctionList>
+                </ObjectList>
+              </Hmi.Event.EventHandler>
+              <Hmi.Event.EventHandler ID="28" CompositionName="EventHandlers">
+                <AttributeList>
+                  <EventType>Release</EventType>
+                </AttributeList>
+                <ObjectList>
+                  <Hmi.Dynamic.FunctionList ID="29" CompositionName="FunctionList">
+                    <ObjectList>
+                      <Hmi.Dynamic.SystemFunctionCall ID="2A" CompositionName="FunctionCalls">
+                        <AttributeList>
+                          <Name>ResetBit</Name>
+                        </AttributeList>
+                        <ObjectList>
+                          <Hmi.Dynamic.Parameter ID="27" CompositionName="Parameters">
+                            <AttributeList>
+                              <Name>Tag</Name>
+                            </AttributeList>
+                            <LinkList>
+                              <Tag TargetID="@OpenLink">
+                                <Name>HMI_Stop_PB</Name>
+                              </Tag>
+                            </LinkList>
+                          </Hmi.Dynamic.Parameter>
+                        </ObjectList>
+                      </Hmi.Dynamic.SystemFunctionCall>
+                    </ObjectList>
+                  </Hmi.Dynamic.FunctionList>
+                </ObjectList>
+              </Hmi.Event.EventHandler>
+            </ObjectList>
+          </Hmi.Screen.Button>
+          <Hmi.Screen.Button ID="33" CompositionName="ScreenItems">
+            <AttributeList>
+              <Font>Tahoma, 13px, style=Bold</Font>
+              <Height>60</Height>
+              <Left>500</Left>
+              <ObjectName>To_Pump</ObjectName>
+              <Top>380</Top>
+              <Width>130</Width>
+            </AttributeList>
+            <ObjectList>
+              <MultilingualText ID="2D" CompositionName="TextOff">
+                <ObjectList>
+                  <MultilingualTextItem ID="2C" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text>Pump &gt;</Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+              <Hmi.Event.EventHandler ID="30" CompositionName="EventHandlers">
+                <AttributeList>
+                  <EventType>Click</EventType>
+                </AttributeList>
+                <ObjectList>
+                  <Hmi.Dynamic.FunctionList ID="31" CompositionName="FunctionList">
+                    <ObjectList>
+                      <Hmi.Dynamic.SystemFunctionCall ID="32" CompositionName="FunctionCalls">
+                        <AttributeList>
+                          <Name>ActivateScreen</Name>
+                        </AttributeList>
+                        <ObjectList>
+                          <Hmi.Dynamic.Parameter ID="2E" CompositionName="Parameters">
+                            <AttributeList>
+                              <Name>Screen name</Name>
+                            </AttributeList>
+                            <LinkList>
+                              <Screen TargetID="@OpenLink">
+                                <Name>Pump</Name>
+                              </Screen>
+                            </LinkList>
+                          </Hmi.Dynamic.Parameter>
+                          <Hmi.Dynamic.Parameter ID="2F" CompositionName="Parameters">
+                            <AttributeList>
+                              <Name>Object number</Name>
+                              <Value>0</Value>
+                            </AttributeList>
+                          </Hmi.Dynamic.Parameter>
+                        </ObjectList>
+                      </Hmi.Dynamic.SystemFunctionCall>
+                    </ObjectList>
+                  </Hmi.Dynamic.FunctionList>
+                </ObjectList>
+              </Hmi.Event.EventHandler>
+            </ObjectList>
+          </Hmi.Screen.Button>
+        </ObjectList>
+      </Hmi.Screen.ScreenLayer>
+      <Hmi.Screen.ScreenLayer ID="34" CompositionName="Layers">
+        <AttributeList>
+          <Index>1</Index>
+          <Name>Layer_1</Name>
+        </AttributeList>
+        <ObjectList>
+          <Hmi.Screen.Button ID="3B" CompositionName="ScreenItems">
+            <AttributeList>
+              <Font>Tahoma, 13px, style=Bold</Font>
+              <Height>60</Height>
+              <Left>650</Left>
+              <ObjectName>To_Alarms</ObjectName>
+              <Top>380</Top>
+              <Width>130</Width>
+            </AttributeList>
+            <ObjectList>
+              <MultilingualText ID="36" CompositionName="TextOff">
+                <ObjectList>
+                  <MultilingualTextItem ID="35" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text>Alarms</Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+              <Hmi.Event.EventHandler ID="38" CompositionName="EventHandlers">
+                <AttributeList>
+                  <EventType>Click</EventType>
+                </AttributeList>
+                <ObjectList>
+                  <Hmi.Dynamic.FunctionList ID="39" CompositionName="FunctionList">
+                    <ObjectList>
+                      <Hmi.Dynamic.SystemFunctionCall ID="3A" CompositionName="FunctionCalls">
+                        <AttributeList>
+                          <Name>ActivateScreen</Name>
+                        </AttributeList>
+                        <ObjectList>
+                          <Hmi.Dynamic.Parameter ID="37" CompositionName="Parameters">
+                            <AttributeList>
+                              <Name>Screen name</Name>
+                              <Value>Alarms</Value>
+                            </AttributeList>
+                          </Hmi.Dynamic.Parameter>
+                        </ObjectList>
+                      </Hmi.Dynamic.SystemFunctionCall>
+                    </ObjectList>
+                  </Hmi.Dynamic.FunctionList>
+                </ObjectList>
+              </Hmi.Event.EventHandler>
+            </ObjectList>
+          </Hmi.Screen.Button>
+        </ObjectList>
+      </Hmi.Screen.ScreenLayer>
+    </ObjectList>
+  </Hmi.Screen.Screen>
+</Document>

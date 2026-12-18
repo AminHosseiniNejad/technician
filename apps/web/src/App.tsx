@@ -12,6 +12,7 @@ import { MachinePage, MachineIndexRedirect } from './machines/MachinePage';
 import { QrPrintPage } from './machines/QrPrintPage';
 import { CodeTab } from './code/CodeTab';
 import { VersionsTab } from './versions/VersionsTab';
+import { BlockDiffPage } from './versions/BlockDiffPage';
 import { DocumentsTab } from './documents/DocumentsTab';
 import { HardwareTab } from './hardware/HardwareTab';
 import { PublicMachinePage } from './public/PublicMachinePage';
@@ -21,17 +22,22 @@ import { RequireAdmin } from './admin/RequireAdmin';
 import { UsersPage } from './admin/UsersPage';
 import { AuditPage } from './admin/AuditPage';
 import { ExportPage } from './admin/ExportPage';
+import { BrandingPage } from './admin/BrandingPage';
 import { SettingsPage } from './settings/SettingsPage';
 import { LifecyclePage } from './lifecycle/LifecyclePage';
 import { AdvisoryPage } from './lifecycle/AdvisoryPage';
 import { LifecycleReport } from './lifecycle/LifecycleReport';
 import { FeedAdminPage } from './lifecycle/FeedAdminPage';
 import { IoTab } from './io/IoTab';
+import { HmiTab } from './hmi/HmiTab';
 import { LoopCheckStart } from './io/LoopCheckStart';
 import { LoopCheckRun } from './io/LoopCheckRun';
 import { ComplianceTab } from './compliance/ComplianceTab';
 import { OnlineTab } from './online/OnlineTab';
 import { AlarmsTab } from './alarms/AlarmsTab';
+import { AssistantPage, MachineAssistantTab } from './assistant/AssistantPage';
+import { AssistantAdminPage } from './assistant/AssistantAdminPage';
+import { AnnexTab } from './annex/AnnexTab';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -90,6 +96,14 @@ export function App() {
               }
             />
             <Route
+              path="/machines/:machineId/diff"
+              element={
+                <RequireAuth>
+                  <BlockDiffPage />
+                </RequireAuth>
+              }
+            />
+            <Route
               path="/lifecycle/report"
               element={
                 <RequireAuth>
@@ -117,6 +131,7 @@ export function App() {
                 <Route path="versions/:versionId/documents" element={<DocumentsTab />} />
                 <Route path="versions/:versionId/hardware" element={<HardwareTab />} />
                 <Route path="versions/:versionId/io" element={<IoTab />} />
+                <Route path="versions/:versionId/hmi" element={<HmiTab />} />
                 <Route path="versions/:versionId/io/loop/new" element={<LoopCheckStart />} />
                 <Route path="versions/:versionId/io/loop/:checkId" element={<LoopCheckRun />} />
                 <Route path="alarms" element={<AlarmsTab />} />
@@ -124,7 +139,11 @@ export function App() {
                 <Route path="online" element={<OnlineTab />} />
                 <Route path="versions/:versionId/online" element={<OnlineTab />} />
                 <Route path="compliance" element={<ComplianceTab />} />
+                <Route path="annex/:annexId?" element={<AnnexTab />} />
+                <Route path="versions/:versionId/annex/:annexId?" element={<AnnexTab />} />
                 <Route path="versions/:versionId/compliance" element={<ComplianceTab />} />
+                <Route path="assistant" element={<MachineAssistantTab />} />
+                <Route path="versions/:versionId/assistant" element={<MachineAssistantTab />} />
               </Route>
               <Route path="lifecycle" element={<LifecyclePage />} />
               <Route path="lifecycle/advisories/:advisoryId" element={<AdvisoryPage />} />
@@ -159,6 +178,23 @@ export function App() {
                 element={
                   <RequireAdmin>
                     <ExportPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route path="assistant" element={<AssistantPage />} />
+              <Route
+                path="admin/assistant"
+                element={
+                  <RequireAdmin>
+                    <AssistantAdminPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="admin/branding"
+                element={
+                  <RequireAdmin>
+                    <BrandingPage />
                   </RequireAdmin>
                 }
               />

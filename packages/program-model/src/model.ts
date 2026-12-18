@@ -53,6 +53,11 @@ export interface ProgramModel {
   tags: Tag[];
   hardware: HardwareItem[];
   alarms: AlarmText[];
+  /**
+   * HMI devices (WinCC Comfort/Advanced) exported from the same TIA project, when the export contains them.
+   * Optional: versions stored before v0.7 have none.
+   */
+  hmi?: HmiDevice[];
   diagnostics: ParseDiagnostic[];
 }
 
@@ -91,6 +96,12 @@ export interface Block {
   safety: boolean;
   /** Instance DB: id or name of the FB / SFB / UDT it is an instance of. */
   instanceOf?: string;
+  /**
+   * TIA "Optimized block access" (optimized) or standard S7 layout. Classic blocks are always standard and leave it
+   * unset; TIA exports before this field leave it unset too (treat as unknown). Only standard DBs have absolute
+   * offsets, so only they can be read with S7comm (PUT/GET).
+   */
+  memoryLayout?: 'optimized' | 'standard';
   interface: InterfaceSection[];
   networks: Network[];
 }
@@ -287,6 +298,169 @@ export interface AlarmText {
   alarmClass?: string;
   /** Trigger tag when the export names it. */
   trigger?: Operand;
+}
+
+// ---------------------------------------------------------------- HMI (v0.7, WinCC Comfort/Advanced)
+
+/**
+ * One HMI device (operator panel) as exported with TIA Portal Openness. Technician only displays it:
+ * buttons and input fields never act, and nothing is ever written to the HMI or the PLC.
+ */
+export interface HmiDevice {
+  /** Device name in the project, e.g. "HMI_1". */
+  name: string;
+  /** e.g. "TP1200 Comfort", when the export says so. */
+  deviceType?: string;
+  orderNumber?: string;
+  /** Screen resolution in pixels (screens may override). */
+  width?: number;
+  height?: number;
+  startScreen?: string;
+  connections: HmiConnection[];
+  tags: HmiTag[];
+  screens: HmiScreen[];
+  /**
+   * Pictures of the project graphics collection used by this device (v0.8): metadata only, the image bytes are
+   * stored next to the version. Absent in exports without a Graphics folder (export helper before 0.8).
+   */
+  graphics?: HmiGraphic[];
+  /** Graphic lists (value -> picture), for graphic I/O fields (v0.8). */
+  graphicLists?: HmiGraphicList[];
+}
+
+export interface HmiGraphic {
+  /** Name in the project graphics collection, as screen items link it. */
+  name: string;
+  /** Sniffed from the bytes: image/png, image/jpeg, image/gif, image/bmp, image/svg+xml, image/x-icon, image/webp, image/emf, image/wmf. */
+  mime: string;
+  sha256: string;
+  bytes: number;
+  width?: number;
+  height?: number;
+  /** File inside the export the bytes came from (not part of the version identity). */
+  path: string;
+}
+
+export interface HmiGraphicList {
+  name: string;
+  /** Decimal: value ranges; Binary: 0 / 1; Bit: entry of the lowest set bit number. */
+  listRange: 'decimal' | 'binary' | 'bit';
+  entries: HmiGraphicListEntry[];
+}
+
+export interface HmiGraphicListEntry {
+  from?: number;
+  to?: number;
+  /** Shown when no other entry matches. */
+  isDefault?: boolean;
+  picture?: string;
+}
+
+export interface HmiConnection {
+  name: string;
+  /** PLC the connection points to ("PLC_1"), when known. */
+  plcName?: string;
+}
+
+export interface HmiTag {
+  name: string;
+  /** HMI tag table. */
+  table?: string;
+  dataType?: string;
+  /** HMI connection name; absent = internal tag (no PLC). */
+  connection?: string;
+  /** The PLC tag as the export names it: Motor_Run, "Plant_Data".Conveyor.Running, or an absolute address. */
+  plcTag?: string;
+  /** Absolute PLC address when the tag uses one (%MW10, DB1.DBW4). */
+  address?: string;
+  /**
+   * Resolved live/xref key of the PLC operand (tag:Motor_Run, db:Plant_Data.Conveyor.Running), set by the parser
+   * when the PLC side is in the same model. Absent = not resolvable (internal tag, other PLC, unknown symbol).
+   */
+  plcKey?: string;
+  comment?: string;
+}
+
+export type HmiItemKind =
+  | 'io-field' // value display / input
+  | 'symbolic-io' // value -> text list
+  | 'text' // static text
+  | 'button'
+  | 'switch'
+  | 'bar'
+  | 'gauge'
+  | 'graphic-view' // picture
+  | 'graphic-io' // value -> graphic list
+  | 'rectangle'
+  | 'circle'
+  | 'ellipse'
+  | 'line'
+  | 'polyline'
+  | 'alarm-view'
+  | 'trend-view'
+  | 'faceplate'
+  | 'other';
+
+/** What an item does with a tag. */
+export type HmiTagRole = 'value' | 'visibility' | 'appearance' | 'event';
+
+export interface HmiItemTagRef {
+  /** HMI tag name. */
+  tag: string;
+  role: HmiTagRole;
+  /** For events: "Click", "Press", "Release", "Activate", ... */
+  event?: string;
+  /** For events: the system function, e.g. "SetBit", "ResetBit", "SetValue", "ActivateScreen". */
+  action?: string;
+}
+
+export interface HmiItem {
+  /** Unique within the screen (object name, or generated). */
+  id: string;
+  kind: HmiItemKind;
+  /** Original export type, e.g. "Hmi.Screen.IOField". */
+  type: string;
+  name: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** Static text (texts, button labels) in the export's first language. */
+  text?: string;
+  /** IO field output format, e.g. "s999.9". */
+  format?: string;
+  /** IO field mode as configured on the panel. In Technician everything is display-only. */
+  mode?: 'output' | 'input' | 'input-output';
+  /** Unit text shown after the value, when configured. */
+  unit?: string;
+  foreColor?: string; // "#rrggbb"
+  backColor?: string;
+  fontSize?: number;
+  /** Process value and other tag uses (visibility, appearance animations, events). */
+  tags: HmiItemTagRef[];
+  /** Screen opened by a button event (ActivateScreen), for navigation inside the viewer. */
+  navigateTo?: string;
+  /** Picture of a graphic view (name in HmiDevice.graphics), v0.8. */
+  picture?: string;
+  /** Graphic list of a graphic I/O field (name in HmiDevice.graphicLists): the picture follows the process value. */
+  pictureList?: string;
+  /** How the picture fills the item: 'stretch' (AutoSizing StretchPicture) or 'contain'. */
+  pictureFit?: 'stretch' | 'contain';
+  /** Layer number (drawn in ascending order). */
+  layer?: number;
+}
+
+export interface HmiScreen {
+  name: string;
+  number?: number;
+  /** Screen folder path inside the device. */
+  folder?: string;
+  width: number;
+  height: number;
+  backColor?: string;
+  /** Template screen whose items are drawn underneath. */
+  template?: string;
+  items: HmiItem[];
 }
 
 // ---------------------------------------------------------------- diagnostics

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { LifecycleStatus } from '@technician/api-contract';
 import { useLifecycle } from '../api/hooks';
+import { api, isMock } from '../api/client';
 import { useIsAdmin } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
 import { formatDate, formatDateTime } from '../util/format';
@@ -34,6 +35,11 @@ export function LifecyclePage() {
           <Link to="/lifecycle/report" target="_blank" rel="noopener" className="btn">
             <Icon name="print" /> {t('lc.report')}
           </Link>
+          {!isMock && (
+            <a href={api.lifecycleDigestUrl(7)} target="_blank" rel="noopener" className="btn">
+              <Icon name="clock" /> {t('lc.digest')}
+            </a>
+          )}
           {admin && (
             <Link to="/admin/lifecycle" className="btn">
               {t('nav.lifecycleData')}

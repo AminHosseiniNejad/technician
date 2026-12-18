@@ -1,0 +1,93 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <DocumentInfo>
+    <Created>2026-12-01T09:12:44.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <Hmi.Screen.Screen ID="0">
+    <AttributeList>
+      <BackColor>182, 182, 182</BackColor>
+      <Height>480</Height>
+      <Name>Alarms</Name>
+      <Number>3</Number>
+      <Width>800</Width>
+    </AttributeList>
+    <LinkList>
+      <Template TargetID="@OpenLink">
+        <Name>Template_1</Name>
+      </Template>
+    </LinkList>
+    <ObjectList>
+      <Hmi.Screen.ScreenLayer ID="1" CompositionName="Layers">
+        <AttributeList>
+          <Index>0</Index>
+          <Name>Layer_0</Name>
+        </AttributeList>
+        <ObjectList>
+          <Hmi.Screen.AlarmView ID="2" CompositionName="ScreenItems">
+            <AttributeList>
+              <BackColor>255, 255, 255</BackColor>
+              <ForeColor>0, 0, 0</ForeColor>
+              <Height>310</Height>
+              <Left>10</Left>
+              <ObjectName>Alarm_View</ObjectName>
+              <Top>60</Top>
+              <Width>780</Width>
+            </AttributeList>
+          </Hmi.Screen.AlarmView>
+          <Hmi.Screen.Button ID="9" CompositionName="ScreenItems">
+            <AttributeList>
+              <Font>Tahoma, 13px, style=Bold</Font>
+              <Height>60</Height>
+              <Left>650</Left>
+              <ObjectName>Back_Button</ObjectName>
+              <Top>380</Top>
+              <Width>130</Width>
+            </AttributeList>
+            <ObjectList>
+              <MultilingualText ID="4" CompositionName="TextOff">
+                <ObjectList>
+                  <MultilingualTextItem ID="3" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text>&lt; Start</Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+              <Hmi.Event.EventHandler ID="6" CompositionName="EventHandlers">
+                <AttributeList>
+                  <EventType>Click</EventType>
+                </AttributeList>
+                <ObjectList>
+                  <Hmi.Dynamic.FunctionList ID="7" CompositionName="FunctionList">
+                    <ObjectList>
+                      <Hmi.Dynamic.SystemFunctionCall ID="8" CompositionName="FunctionCalls">
+                        <AttributeList>
+                          <Name>ActivateScreen</Name>
+                        </AttributeList>
+                        <ObjectList>
+                          <Hmi.Dynamic.Parameter ID="5" CompositionName="Parameters">
+                            <AttributeList>
+                              <Name>Screen name</Name>
+                            </AttributeList>
+                            <LinkList>
+                              <Screen TargetID="@OpenLink">
+                                <Name>Start</Name>
+                              </Screen>
+                            </LinkList>
+                          </Hmi.Dynamic.Parameter>
+                        </ObjectList>
+                      </Hmi.Dynamic.SystemFunctionCall>
+                    </ObjectList>
+                  </Hmi.Dynamic.FunctionList>
+                </ObjectList>
+              </Hmi.Event.EventHandler>
+            </ObjectList>
+          </Hmi.Screen.Button>
+        </ObjectList>
+      </Hmi.Screen.ScreenLayer>
+    </ObjectList>
+  </Hmi.Screen.Screen>
+</Document>

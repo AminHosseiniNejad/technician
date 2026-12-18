@@ -13,7 +13,7 @@ import {
   type ClientSession,
 } from 'node-opcua-client';
 import { OPCUACertificateManager } from 'node-opcua-certificate-manager';
-import { startPlcSim, type PlcSim } from '../src/server.js';
+import { DEFAULT_CHECKSUM, startPlcSim, type PlcSim } from '../src/server.js';
 import { buildVariables, loadFixtureModel } from '../src/model.js';
 import { ProcessSim } from '../src/simulation.js';
 
@@ -106,6 +106,33 @@ describe('plcsim', () => {
       expect([StatusCodes.BadNotWritable, StatusCodes.BadUserAccessDenied]).toContainEqual(st);
     } finally {
       await session?.close().catch(() => undefined);
+      await c.disconnect();
+      await cm.dispose();
+    }
+  });
+
+  it('serves the "Technician_Checksum" DB as 8-byte arrays and changes it on setChecksum (simulated download)', async () => {
+    const vars = buildVariables(loadFixtureModel());
+    expect(vars.find((v) => v.key === 'db:Technician_Checksum.Standard')).toMatchObject({ type: 'ByteArray', length: 8 });
+    expect(vars.find((v) => v.key === 'db:Technician_Checksum.StatusSafety')?.type).toBe('Word');
+    const { c, cm } = await client(sim, MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256);
+    const hex = (v: unknown) => Buffer.from(v as Uint8Array).toString('hex');
+    try {
+      const session = await c.createSession({ type: UserTokenType.UserName, userName: 'technician-ro', password: 'pw-test' });
+      const read = async (m: string) => (await session.read({ nodeId: `ns=3;s="Technician_Checksum"."${m}"`, attributeId: AttributeIds.Value })).value;
+      const std = await read('Standard');
+      expect(std.dataType).toBe(DataType.Byte);
+      expect((std.value as Uint8Array).length).toBe(8);
+      expect(hex(std.value)).toBe(DEFAULT_CHECKSUM.standard);
+      expect(hex((await read('Safety')).value)).toBe(DEFAULT_CHECKSUM.safety);
+      sim.setChecksum('0102030405060708');
+      expect(hex((await read('Standard')).value)).toBe('0102030405060708');
+      expect(hex((await read('Safety')).value)).toBe(DEFAULT_CHECKSUM.safety);
+      expect(sim.checksum()).toEqual({ standard: '0102030405060708', safety: DEFAULT_CHECKSUM.safety });
+      expect(() => sim.setChecksum('xyz')).toThrow();
+      sim.setChecksum(DEFAULT_CHECKSUM.standard);
+      await session.close();
+    } finally {
       await c.disconnect();
       await cm.dispose();
     }

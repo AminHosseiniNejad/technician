@@ -1,0 +1,64 @@
+/* Customer logo in the top bar and on the login page (Brand.tsx), both themes. */
+.brand-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.brand-logo {
+  display: block;
+  width: auto;
+  height: auto;
+  max-height: 32px;
+  max-width: 180px;
+  object-fit: contain;
+}
+.brand-login .brand-logo {
+  max-height: 72px;
+  max-width: 260px;
+}
+.brand-company {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 16rem;
+}
+.brand-customer .brand-product {
+  font-size: 0.8rem;
+  font-weight: 600;
+  opacity: 0.8;
+  padding-left: 0.5rem;
+  border-left: 1px solid currentColor;
+}
+/* login: the customer's logo on its own line, the product name under it */
+.brand-login.brand-customer {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+.brand-login .brand-product {
+  font-size: 0.95rem;
+  border-left: 0;
+  padding-left: 0;
+}
+/* the standard theme's top bar is dark blue: give the logo a light plate so dark logos stay visible */
+html:not([data-theme='engineering']) .topbar .brand-logo {
+  background: #ffffff;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+@media (max-width: 600px) {
+  .brand-customer .brand-product {
+    display: none;
+  }
+  .brand-logo {
+    max-width: 120px;
+  }
+}
+
+/* admin page preview */
+.branding-preview-bar {
+  position: static;
+  border-radius: var(--radius);
+}

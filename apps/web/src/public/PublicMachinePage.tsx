@@ -55,6 +55,11 @@ export function PublicMachinePage() {
                       <Icon name="doc" />
                       <span>
                         <strong>{d.title}</strong>
+                        {d.aiGenerated && (
+                          <span className="badge badge-ai" title={t('docai.badgeTitle')}>
+                            AI
+                          </span>
+                        )}
                         <span className="muted small">
                           {categoryLabel(t, d.category)}
                           {d.version !== undefined && ` · ${t('docs.col.version')} ${d.version}`} · {formatBytes(d.bytes)} · {formatDate(d.createdAt, locale)}

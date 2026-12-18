@@ -1,11 +1,11 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { NavLink } from 'react-router-dom';
 import type { BlockKind, BlockSummary } from '@technician/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import { LangBadge, LockBadge, SafetyBadge } from './Badges';
 import { useCode } from './CodeContext';
-import { useLinkCounts } from '../api/hooks';
+import { useLinkCounts, useUnresolved } from '../api/hooks';
 
 const ORDER: BlockKind[] = ['OB', 'FB', 'FC', 'DB', 'UDT', 'SFB', 'SFC'];
 
@@ -47,6 +47,13 @@ export function BlockTree({ blocks, activeId }: { blocks: BlockSummary[]; active
   const t = useT();
   const { blockHref, versionId } = useCode();
   const counts = useLinkCounts(versionId).data ?? {};
+  // Blocks with indirect accesses ("unresolved: may write here") get a red warning triangle.
+  const unresolvedList = useUnresolved(versionId).data;
+  const unresolved = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of unresolvedList ?? []) m.set(l.blockId, (m.get(l.blockId) ?? 0) + 1);
+    return m;
+  }, [unresolvedList]);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const toggle = (g: string, open?: boolean) =>
     setClosed((s) => {
@@ -95,7 +102,15 @@ export function BlockTree({ blocks, activeId }: { blocks: BlockSummary[]; active
                       data-group={g.kind}
                     >
                       <span className="tree-num mono">{b.number !== undefined ? `${b.kind}${b.number}` : b.kind}</span>
-                      <span className="tree-name">{b.name}</span>
+                      <span className="tree-name">
+                        {b.name}
+                        {(unresolved.get(b.id) ?? 0) > 0 && (
+                          <span className="tree-unresolved" title={t('code.unresolvedInBlock', { n: unresolved.get(b.id)! })}>
+                            <Icon name="warn" />
+                            <span className="visually-hidden">{t('code.unresolvedInBlock', { n: unresolved.get(b.id)! })}</span>
+                          </span>
+                        )}
+                      </span>
                       <span className="tree-badges">
                         {(counts[b.id] ?? 0) > 0 && (
                           <span className="badge badge-log" title={t('log.count', { n: counts[b.id]! })}>

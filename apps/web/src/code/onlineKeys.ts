@@ -2,7 +2,7 @@
  * XrefKey of an operand on the client (same rules as @technician/xref keyFor) and the keys a block
  * shows, so that online mode subscribes only to what is visible in the open block. Pure.
  */
-import type { Block, BlockSummary, Operand, TagList } from '@technician/api-contract';
+import type { Block, BlockSummary, InterfaceSection, Member, Operand, TagList } from '@technician/api-contract';
 
 export interface KeyLookup {
   tagsByName: Map<string, string>;
@@ -91,4 +91,76 @@ export function visibleKeys(block: Pick<Block, 'id' | 'networks' | 'protected' |
     }
   }
   return [...out].sort();
+}
+
+/** Interface sections an FB keeps in its instance DB (Temp and Constant have no memory there). */
+export const INSTANCE_SECTIONS: ReadonlySet<string> = new Set(['Input', 'Output', 'InOut', 'Static']);
+
+/** Most values one open data block subscribes to (the gateway's default item budget is 200 for the whole machine). */
+export const MAX_DB_LIVE = 150;
+
+/** Dotted paths of the leaf members (no children) of interface sections, in declaration order. */
+export function leafPaths(sections: InterfaceSection[], only?: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  const walk = (m: Member, path: string) => {
+    if (m.members?.length) for (const k of m.members) walk(k, `${path}.${k.name}`);
+    else out.push(stripIndices(path));
+  };
+  for (const s of sections) if (!only || only.has(s.section)) for (const m of s.members) walk(m, m.name);
+  return out;
+}
+
+/** Names of the FB's members that live in its instance DB. */
+function instanceMembers(block: Pick<Block, 'interface'>): Set<string> {
+  return new Set(block.interface.filter((s) => INSTANCE_SECTIONS.has(s.section)).flatMap((s) => s.members.map((m) => m.name)));
+}
+
+/**
+ * Block-local key -> key in the chosen instance DB: `local:FB10.Speed` -> `db:Motor1_DB.Speed` when Speed is an
+ * input, output, in-out or static of the FB. Every other key is returned unchanged.
+ */
+export function instanceKey(key: string | undefined, block: Pick<Block, 'id' | 'interface'>, instanceDb: string | undefined): string | undefined {
+  const prefix = `local:${block.id}.`;
+  if (!key || !instanceDb || !key.startsWith(prefix)) return key;
+  const path = key.slice(prefix.length);
+  return instanceMembers(block).has(path.split('.')[0]!) ? `db:${instanceDb}.${path}` : key;
+}
+
+/**
+ * Live keys of an open block: a data block's member values (at most MAX_DB_LIVE, `total` says how many it has),
+ * or a code block's network operands, with the FB's own members read from the chosen instance DB.
+ */
+export function blockLiveKeys(
+  block: Pick<Block, 'id' | 'name' | 'kind' | 'networks' | 'protected' | 'interface'>,
+  lk: KeyLookup,
+  instanceDb?: string,
+): { keys: string[]; total: number } {
+  if (block.kind === 'UDT') return { keys: [], total: 0 };
+  if (block.kind === 'DB') {
+    const all = [...new Set(leafPaths(block.interface).map((p) => `db:${block.name}.${p}`))];
+    return { keys: all.slice(0, MAX_DB_LIVE), total: all.length };
+  }
+  const out = new Set(visibleKeys(block, lk));
+  if (instanceDb && !block.protected) {
+    for (const n of block.networks)
+      for (const a of n.accesses) {
+        if (a.unresolved) continue;
+        const k = instanceKey(operandKey(a.operand, block.id, lk), block, instanceDb);
+        if (isLiveKey(k)) out.add(k);
+      }
+  }
+  // the FB's interface members in the instance DB (the interface table shows them), within the same cap
+  const members = instanceDb && !block.protected ? leafPaths(block.interface, INSTANCE_SECTIONS).map((p) => `db:${instanceDb}.${p}`) : [];
+  const extra = [...new Set(members)].filter((k) => !out.has(k));
+  const keys = [...out, ...extra.slice(0, Math.max(0, MAX_DB_LIVE - out.size))].sort();
+  return { keys, total: out.size + extra.length };
+}
+
+/** Instance DBs of an FB, by its id or name (TIA names the FB, Classic exports may give FB10). */
+export function instancesOf(fb: Pick<BlockSummary, 'id' | 'name'>, blocks: Pick<BlockSummary, 'id' | 'kind' | 'name' | 'instanceOf'>[]): string[] {
+  const ids = new Set([fb.id.toUpperCase(), fb.name.toUpperCase()]);
+  return blocks
+    .filter((b) => b.kind === 'DB' && b.instanceOf && ids.has(b.instanceOf.replace(/^"(.*)"$/, '$1').toUpperCase()))
+    .map((b) => b.name)
+    .sort((a, b) => a.localeCompare(b));
 }

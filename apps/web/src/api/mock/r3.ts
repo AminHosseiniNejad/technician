@@ -29,6 +29,7 @@ type R3Api = Pick<
   | 'getOnlineConfig'
   | 'putOnlineConfig'
   | 'rotateGatewayToken'
+  | 'createGatewayPairing'
   | 'deleteOnlineConfig'
   | 'approveCertificate'
   | 'nodeMappings'
@@ -46,6 +47,7 @@ type R3Api = Pick<
   | 'samples'
   | 'samplesCsvUrl'
   | 'plcEvents'
+  | 'alarmCapture'
   | 'deviceTree'
 >;
 
@@ -93,6 +95,7 @@ export function createR3(d: R3Deps): { api: R3Api } {
     config: {
       machineId: 'm1',
       enabled: true,
+      protocol: 'opcua',
       endpointUrl: 'opc.tcp://192.168.0.1:4840',
       username: 'technician-read',
       samplingMs: 1000,
@@ -162,8 +165,15 @@ export function createR3(d: R3Deps): { api: R3Api } {
       overload: false,
       backlog: Math.floor(now / 1000) % 7 === 0 ? 120 : 0,
     };
+    if (s.config.protocol === 's7') {
+      // S7comm: no certificate, no events; the gateway always reports the protocol warning
+      base.serverCertificate = undefined;
+      base.certificateExpiresSoon = undefined;
+      base.writableNodes = [];
+      base.warnings = ['S7comm is unencrypted and has no login. "Permit access with PUT/GET" also lets other S7 clients write; Technician only sends read requests.'];
+    }
     if (!s.config.enabled) return { ...base, state: 'disabled', subscribedItems: 0, backlog: 0 };
-    if (!s.cert.approved) return { ...base, state: 'connecting', subscribedItems: 0, error: 'Server certificate is waiting for approval in Technician (pinning).' };
+    if (s.config.protocol !== 's7' && !s.cert.approved) return { ...base, state: 'connecting', subscribedItems: 0, error: 'Server certificate is waiting for approval in Technician (pinning).' };
     return base;
   }
 
@@ -316,7 +326,10 @@ export function createR3(d: R3Deps): { api: R3Api } {
     return s;
   };
   const validate = (input: OnlineConfigInput) => {
-    if (!/^opc\.tcp:\/\/[^\s/]+(:\d+)?(\/\S*)?$/.test(input.endpointUrl?.trim() ?? '')) throw new ApiRequestError(400, 'bad-request', 'endpointUrl must be opc.tcp://host:port');
+    const url = input.endpointUrl?.trim() ?? '';
+    const protocol = input.protocol ?? 'opcua';
+    const ok = protocol === 'webapi' ? /^https:\/\/[^\s/?#]+(:\d+)?\/?$/.test(url) : protocol === 's7' ? /^s7:\/\/[^\s/?#:]+(:\d+)?\/?(\?\S*)?$/.test(url) : /^opc\.tcp:\/\/[^\s/]+(:\d+)?(\/\S*)?$/.test(url);
+    if (!ok) throw new ApiRequestError(400, 'bad-request', `endpointUrl does not fit protocol ${protocol}`);
     if (input.samplingMs !== undefined && input.samplingMs < 100) throw new ApiRequestError(400, 'bad-request', 'samplingMs must be at least 100');
     if (input.retentionDays !== undefined && (input.retentionDays < 7 || input.retentionDays > 30)) throw new ApiRequestError(400, 'bad-request', 'retentionDays must be 7..30');
     if (input.maxItems !== undefined && (input.maxItems < 1 || input.maxItems > 10_000)) throw new ApiRequestError(400, 'bad-request', 'maxItems out of range');
@@ -335,15 +348,20 @@ export function createR3(d: R3Deps): { api: R3Api } {
       if (!d.machines.some((m) => m.id === mid)) throw d.notFound('machine');
       validate(input);
       const existing = store.get(mid);
+      const protocol = input.protocol ?? existing?.config.protocol ?? 'opcua';
+      if (protocol === 's7' && existing?.config.protocol !== 's7' && input.acknowledgeUnencrypted !== true) {
+        throw new ApiRequestError(400, 'bad-request', 'S7comm (PUT/GET) is unencrypted and has no login: confirm with acknowledgeUnencrypted: true');
+      }
       const config = {
         machineId: mid,
         enabled: !!input.enabled,
+        protocol,
         endpointUrl: input.endpointUrl.trim(),
-        username: input.username?.trim() || undefined,
+        username: protocol === 's7' ? undefined : input.username?.trim() || undefined,
         samplingMs: input.samplingMs ?? 1000,
         maxItems: input.maxItems ?? 200,
         retentionDays: input.retentionDays ?? 7,
-        securityMode: 'SignAndEncrypt' as const,
+        securityMode: protocol === 'opcua' ? ('SignAndEncrypt' as const) : protocol === 'webapi' ? ('TLS' as const) : ('None' as const),
         gatewayId: existing?.config.gatewayId ?? `gw-${mid}-${randHex(4)}`,
         ...(input.versionId ? { versionId: input.versionId } : {}),
       };
@@ -351,7 +369,7 @@ export function createR3(d: R3Deps): { api: R3Api } {
         existing.config = config;
         return out(mid);
       }
-      const host = /^opc\.tcp:\/\/([^:/]+)/.exec(config.endpointUrl)?.[1] ?? 'plc';
+      const host = /^[a-z.0-9]+:\/\/([^:/?]+)/.exec(config.endpointUrl)?.[1] ?? 'plc';
       store.set(mid, {
         config,
         cert: { thumbprint: thumb(host + mid), subject: `CN=${host}`, notAfter: new Date(Date.now() + 400 * DAY).toISOString(), approved: false },
@@ -364,6 +382,12 @@ export function createR3(d: R3Deps): { api: R3Api } {
       d.needAdmin();
       needConfig(mid);
       return { gatewayToken: token() };
+    },
+    async createGatewayPairing(mid) {
+      await d.delay();
+      d.needAdmin();
+      needConfig(mid);
+      return { code: `tpc_${'demo'.padEnd(27, '0')}`, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
     },
     async deleteOnlineConfig(mid) {
       await d.delay();
@@ -521,6 +545,13 @@ export function createR3(d: R3Deps): { api: R3Api } {
         .filter((e) => !q.kind || e.kind === q.kind)
         .slice(0, Math.min(q.limit ?? 500, 500))
         .map((e) => ({ ...e, seq: seq++ }) as PlcEvent);
+    },
+    async alarmCapture(_mid, seq) {
+      await d.delay();
+      d.needUser();
+      const now = Date.now();
+      const event: PlcEvent = { seq, kind: 'alarm', id: 'demo', text: 'Demo alarm', state: 'raised', sourceTime: new Date(now).toISOString(), serverTime: new Date(now).toISOString() };
+      return { event, from: new Date(now - 30_000).toISOString(), to: new Date(now + 10_000).toISOString(), samplingMs: 1000, series: [], notes: ['The demo has no stored samples; connect a gateway to see captures.'] };
     },
     async deviceTree(mid) {
       await d.delay();

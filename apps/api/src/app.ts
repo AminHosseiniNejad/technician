@@ -29,7 +29,20 @@ import { analysisRoutes } from './routes/analysis.js';
 import { alarmRoutes } from './routes/alarms.js';
 import { AlarmResults } from './alarmStore.js';
 import { onlineRoutes } from './routes/online.js';
+import { programSyncRoutes } from './routes/programSync.js';
+import { hmiRoutes } from './routes/hmi.js';
+import { brandingRoutes } from './routes/branding.js';
+import { assistantRoutes } from './routes/assistant.js';
+import { writeRoutes } from './routes/write.js';
+import { annexRoutes } from './routes/annex.js';
+import { documentDraftRoutes } from './routes/documentDrafts.js';
+import { automationRoutes } from './routes/automations.js';
+import { aiUsageRoutes } from './routes/aiUsage.js';
+import { consoleFromEnv, type ConsoleSource } from './assistant/consoleUsage.js';
+import { aiConfigFromEnv, providerFromConfig, type AssistantProvider } from './assistant/provider.js';
 import { OnlineHub } from './online/hub.js';
+import { scannerFromEnv, type MalwareScanner } from './malwareScan.js';
+import { registerScope } from './scope.js';
 import { applyRetention } from './online/service.js';
 
 export interface AppDeps {
@@ -43,15 +56,26 @@ export interface AppDeps {
   alarmResults: AlarmResults;
   /** R3: live values, view interest and gateway sync state (in memory). */
   hub: OnlineHub;
+  /** Outbound HTTP (identity provider, AI provider); tests replace it. */
+  fetchImpl?: typeof fetch;
+  /** R4: the AI provider, if one is configured (off by default). */
+  assistant?: AssistantProvider;
+  /** v0.15: the Console's usage and cost figures, when an Admin API key is set on the server (off by default). */
+  aiConsole?: ConsoleSource;
 }
 
 /** Routes reachable without a login. Everything else under /api needs a session. */
-const OPEN_ROUTES = [/^\/api\/health$/, /^\/api\/gateway\/sync$/, /^\/api\/auth\/login$/, /^\/api\/public\//];
+const OPEN_ROUTES = [/^\/api\/health$/, /^\/api\/gateway\/sync$/, /^\/api\/gateway\/pair$/, /^\/api\/auth\/login$/, /^\/api\/public\//, /^\/api\/assistant\/hooks\/[^/]+$/];
+/** v0.6: the only route that accepts an upload token (Bearer) instead of a session; the route checks the token. */
+const UPLOAD_TOKEN_ROUTE = /^\/api\/machines\/[^/]+\/versions$/;
 
-export async function buildApp(config: Config, db: Db, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
+export async function buildApp(config: Config, db: Db, opts: { logger?: boolean; scanner?: MalwareScanner; fetchImpl?: typeof fetch; assistant?: AssistantProvider | null; aiConsole?: ConsoleSource | null } = {}): Promise<FastifyInstance> {
+  const scanner = opts.scanner ?? scannerFromEnv();
   const app = Fastify({ logger: opts.logger ?? true, bodyLimit: 1024 * 1024, trustProxy: true });
+  // the live config object (tests switch settings such as the mTLS requirement on a running app)
+  app.decorate('technicianConfig', config);
   const versions = new VersionCache(db);
-  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files')), versions, changed: new ChangedSince(versions), alarmResults: new AlarmResults(db), hub: new OnlineHub() };
+  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files'), scanner), versions, changed: new ChangedSince(versions), alarmResults: new AlarmResults(db), hub: new OnlineHub(), fetchImpl: opts.fetchImpl, assistant: opts.assistant === null ? undefined : (opts.assistant ?? providerFromConfig(aiConfigFromEnv())), aiConsole: opts.aiConsole === null ? undefined : (opts.aiConsole ?? consoleFromEnv()) };
 
   await app.register(cookie);
   await app.register(multipart, {
@@ -63,10 +87,13 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
     const token = req.cookies[SESSION_COOKIE];
     if (token) req.user = await userForToken(db, token);
     const url = req.url.split('?')[0]!;
-    if (url.startsWith('/api/') && !req.user && !OPEN_ROUTES.some((r) => r.test(url))) {
+    const uploadToken = req.method === 'POST' && UPLOAD_TOKEN_ROUTE.test(url) && /^Bearer\s/i.test(req.headers.authorization ?? '');
+    if (url.startsWith('/api/') && !req.user && !uploadToken && !OPEN_ROUTES.some((r) => r.test(url))) {
       throw new HttpError(401, 'unauthorized', 'Login required');
     }
   });
+
+  registerScope(app, db);
 
   app.addHook('onSend', async (req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
@@ -77,7 +104,7 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof HttpError) return reply.status(err.status).send({ error: err.code, message: (err as Error).message });
+    if (err instanceof HttpError) return reply.status(err.status).send({ ...err.extra, error: err.code, message: (err as Error).message });
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status >= 400 && status < 500) {
       return reply.status(status).send({ error: status === 413 ? 'too-large' : 'bad-request', message: (err as Error).message });
@@ -104,6 +131,15 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean 
   await app.register(analysisRoutes(deps));
   await app.register(alarmRoutes(deps));
   await app.register(onlineRoutes(deps));
+  await app.register(programSyncRoutes(deps));
+  await app.register(hmiRoutes(deps));
+  await app.register(brandingRoutes(deps));
+  await app.register(assistantRoutes(deps));
+  await app.register(annexRoutes(deps));
+  await app.register(documentDraftRoutes(deps));
+  await app.register(automationRoutes(deps));
+  await app.register(aiUsageRoutes(deps));
+  await app.register(writeRoutes(deps));
 
   // R3 raw sample retention: on start and every hour.
   const retention = () => applyRetention(db).then((n) => n && app.log.info({ deleted: n }, 'sample retention')).catch(() => undefined);

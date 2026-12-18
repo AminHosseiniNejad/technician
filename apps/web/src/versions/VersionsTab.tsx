@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { VersionSummary } from '@technician/api-contract';
-import { useVersion, useVersions } from '../api/hooks';
+import type { ProgramStatus, VersionSummary } from '@technician/api-contract';
+import { useProgramStatus, useVersion, useVersions } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
 import { formatDateTime, shortHash, toolName } from '../util/format';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 import { CompareView } from './CompareView';
 import { UploadVersion } from './UploadVersion';
+import { UploadTokens } from '../sync/UploadTokens';
+import { TiaExportKit } from '../sync/TiaExportKit';
+import { ChecksumPanel, ConfirmedMarker, ManifestDetails, VersionSourceRows } from '../sync/VersionSync';
 
 export function VersionsTab() {
   const { t } = useI18n();
@@ -15,6 +18,7 @@ export function VersionsTab() {
   const versions = useVersions(machineId);
   const admin = useIsAdmin();
   const [params, setParams] = useSearchParams();
+  const status = useProgramStatus(machineId);
 
   if (versions.isPending) return <Loading />;
   if (versions.isError) return <ErrorBox error={versions.error} onRetry={() => versions.refetch()} />;
@@ -31,7 +35,10 @@ export function VersionsTab() {
 
   return (
     <div className="page-section">
-      {admin && <UploadVersion machineId={machineId} />}
+      {admin && <UploadVersion machineId={machineId} open={params.get('upload') === '1'} />}
+      {admin && <TiaExportKit machineId={machineId} />}
+      {admin && <UploadTokens machineId={machineId} />}
+      <ChecksumPanel machineId={machineId} status={status.data} versions={list} />
       <h2>{t('versions.title')}</h2>
       {list.length === 0 ? (
         <Empty>{t('versions.empty')}</Empty>
@@ -39,7 +46,7 @@ export function VersionsTab() {
         <ul className="version-list">
           {list.map((v) => (
             <li key={v.id}>
-              <VersionCard v={v} machineId={machineId} selected={v.id === versionId} />
+              <VersionCard v={v} machineId={machineId} selected={v.id === versionId} status={status.data} />
             </li>
           ))}
         </ul>
@@ -69,14 +76,14 @@ export function VersionsTab() {
               </select>
             </label>
           </div>
-          {newer === base ? <p className="muted">{t('versions.compareSame')}</p> : <CompareView newer={newer} base={base} />}
+          {newer === base ? <p className="muted">{t('versions.compareSame')}</p> : <CompareView machineId={machineId} newer={newer} base={base} />}
         </section>
       )}
     </div>
   );
 }
 
-function VersionCard({ v, machineId, selected }: { v: VersionSummary; machineId: string; selected: boolean }) {
+function VersionCard({ v, machineId, selected, status }: { v: VersionSummary; machineId: string; selected: boolean; status: ProgramStatus | undefined }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
   const d = v.stats.diagnostics;
@@ -92,7 +99,9 @@ function VersionCard({ v, machineId, selected }: { v: VersionSummary; machineId:
           {t('versions.openCode')}
         </Link>
       </header>
+      <ConfirmedMarker v={v} status={status} />
       <dl className="kv">
+        <VersionSourceRows v={v} />
         <dt>{t('versions.tool')}</dt>
         <dd>{toolName(v.tool, v.toolVersion)}</dd>
         <dt>{t('versions.cpu')}</dt>
@@ -117,6 +126,7 @@ function VersionCard({ v, machineId, selected }: { v: VersionSummary; machineId:
           )}
         </dd>
       </dl>
+      <ManifestDetails v={v} />
       {diagTotal > 0 && (
         <div className="diag">
           <button type="button" className="btn btn-ghost btn-small" aria-expanded={open} onClick={() => setOpen(!open)}>

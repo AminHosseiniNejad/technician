@@ -12,3 +12,4 @@ coverage/
 # OPC UA simulator / gateway certificate stores (generated on first start)
 apps/plcsim/.pki/
 apps/gateway/.data/
+tools/assistant-eval/reports/

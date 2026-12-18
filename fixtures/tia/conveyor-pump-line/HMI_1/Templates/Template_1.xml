@@ -1,0 +1,78 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <DocumentInfo>
+    <Created>2026-12-01T09:12:44.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <Hmi.Screen.ScreenTemplate ID="0">
+    <AttributeList>
+      <BackColor>182, 182, 182</BackColor>
+      <Height>480</Height>
+      <Name>Template_1</Name>
+      <Width>800</Width>
+    </AttributeList>
+    <ObjectList>
+      <Hmi.Screen.ScreenLayer ID="1" CompositionName="Layers">
+        <AttributeList>
+          <Index>0</Index>
+          <Name>Layer_0</Name>
+        </AttributeList>
+        <ObjectList>
+          <Hmi.Screen.Rectangle ID="2" CompositionName="ScreenItems">
+            <AttributeList>
+              <BackColor>0, 51, 102</BackColor>
+              <ForeColor>0, 51, 102</ForeColor>
+              <Height>50</Height>
+              <Left>0</Left>
+              <ObjectName>Header_Bar</ObjectName>
+              <Top>0</Top>
+              <Width>800</Width>
+            </AttributeList>
+          </Hmi.Screen.Rectangle>
+          <Hmi.Screen.TextField ID="6" CompositionName="ScreenItems">
+            <AttributeList>
+              <Font>Tahoma, 19px, style=Bold</Font>
+              <ForeColor>255, 255, 255</ForeColor>
+              <Height>30</Height>
+              <Left>10</Left>
+              <ObjectName>Title_Text</ObjectName>
+              <Top>10</Top>
+              <Width>420</Width>
+            </AttributeList>
+            <ObjectList>
+              <MultilingualText ID="5" CompositionName="Text">
+                <ObjectList>
+                  <MultilingualTextItem ID="3" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>en-US</Culture>
+                      <Text><body><p>Conveyor &amp; Pump Line</p></body></Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                  <MultilingualTextItem ID="4" CompositionName="Items">
+                    <AttributeList>
+                      <Culture>de-DE</Culture>
+                      <Text><body><p>Förderband- und Pumpenlinie</p></body></Text>
+                    </AttributeList>
+                  </MultilingualTextItem>
+                </ObjectList>
+              </MultilingualText>
+            </ObjectList>
+          </Hmi.Screen.TextField>
+          <Hmi.Screen.DateTimeField ID="7" CompositionName="ScreenItems">
+            <AttributeList>
+              <Font>Tahoma, 13px</Font>
+              <ForeColor>255, 255, 255</ForeColor>
+              <Height>26</Height>
+              <Left>600</Left>
+              <Mode>Output</Mode>
+              <ObjectName>Clock</ObjectName>
+              <Top>12</Top>
+              <Width>190</Width>
+            </AttributeList>
+          </Hmi.Screen.DateTimeField>
+        </ObjectList>
+      </Hmi.Screen.ScreenLayer>
+    </ObjectList>
+  </Hmi.Screen.ScreenTemplate>
+</Document>

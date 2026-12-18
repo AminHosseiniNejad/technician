@@ -1,15 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Role, UserInput, UserWithStatus } from '@technician/api-contract';
-import { api } from '../api/client';
-import { qk, useUsers } from '../api/hooks';
+import type { Role, UserInput, UserWithStatus, WriteLevel } from '@technician/api-contract';
+import { api, isMock } from '../api/client';
+import { qk, useMachines, useUsers } from '../api/hooks';
 import { useUser } from '../auth/AuthContext';
 import { useI18n, type MessageKey } from '../i18n';
 import { formatDate } from '../util/format';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 
-const ROLES: Role[] = ['technician', 'admin'];
-const roleKey = (r: Role): MessageKey => (r === 'admin' ? 'nav.role.admin' : 'nav.role.technician');
+const ROLES: Role[] = ['technician', 'viewer', 'admin'];
+const roleKey = (r: Role): MessageKey => (r === 'admin' ? 'nav.role.admin' : r === 'viewer' ? 'nav.role.viewer' : 'nav.role.technician');
 
 export function UsersPage() {
   const { t, locale } = useI18n();
@@ -78,7 +78,15 @@ function UserRow({ u, isMe, editing, onEdit, onDone, created }: { u: UserWithSta
         <td data-label={t('users.username')} className="mono">
           {u.username}
         </td>
-        <td data-label={t('users.role')}>{t(roleKey(u.role))}</td>
+        <td data-label={t('users.role')}>
+          {t(roleKey(u.role))}
+          {u.writeLevel && u.writeLevel !== 'none' && (
+            <span className="badge badge-warn small" title={t('write.users.badgeHint')}>
+              {' '}
+              <Icon name="lock" /> {t(`write.level.${u.writeLevel}` as MessageKey)}
+            </span>
+          )}
+        </td>
         <td data-label={t('users.locale')}>{t(u.locale === 'en' ? 'lang.en' : 'lang.sv')}</td>
         <td data-label={t('users.status')}>
           <span className={`badge ${u.disabled ? 'status-disabled' : 'status-active'}`}>{t(u.disabled ? 'users.disabled' : 'users.active')}</span>
@@ -101,6 +109,50 @@ function UserRow({ u, isMe, editing, onEdit, onDone, created }: { u: UserWithSta
   );
 }
 
+/** v0.12: the user's right to write values, given by another admin (never to oneself, never to viewers or SSO users). */
+function WriteLevelForm({ u, isMe }: { u: UserWithStatus; isMe: boolean }) {
+  const { t } = useI18n();
+  const qc = useQueryClient();
+  const [level, setLevel] = useState<WriteLevel>(u.writeLevel ?? 'none');
+  const save = useMutation({
+    mutationFn: () => api.setWriteLevel(u.id, level),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.users }),
+  });
+  const cannot = u.role === 'viewer' ? t('write.users.noViewer') : u.authSource === 'oidc' ? t('write.users.noSso') : isMe ? t('write.users.notSelf') : undefined;
+  return (
+    <form
+      className="form edit-user-pw"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate();
+      }}
+    >
+      <label className="field">
+        <span>{t('write.users.level')}</span>
+        <select value={level} onChange={(e) => setLevel(e.target.value as WriteLevel)} disabled={!!cannot && (u.writeLevel ?? 'none') === 'none'}>
+          {(['none', 'plant', 'remote'] as const).map((l) => (
+            <option key={l} value={l} disabled={!!cannot && l !== 'none'}>
+              {t(`write.level.${l}` as MessageKey)}
+            </option>
+          ))}
+        </select>
+        <span className="muted small">{cannot ?? t('write.users.hint', { n: u.passkeys ?? 0 })}</span>
+      </label>
+      {save.isError && <ErrorBox error={save.error} />}
+      {save.isSuccess && (
+        <p className="notice notice-ok small" role="status">
+          {t('write.users.saved')}
+        </p>
+      )}
+      <div>
+        <button className="btn" disabled={save.isPending || level === (u.writeLevel ?? 'none')}>
+          {t('write.users.save')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function useSaveUser(onSuccess?: () => void) {
   const qc = useQueryClient();
   return useMutation({
@@ -118,13 +170,17 @@ function EditUser({ u, isMe, onDone }: { u: UserWithStatus; isMe: boolean; onDon
   const [role, setRole] = useState<Role>(u.role);
   const [loc, setLoc] = useState<'sv' | 'en'>(u.locale);
   const [password, setPassword] = useState('');
+  const [sites, setSites] = useState((u.scope?.sites ?? []).join(', '));
+  const [machines, setMachines] = useState<string[]>(u.scope?.machines ?? []);
+  const sso = u.authSource === 'oidc';
   const save = useSaveUser();
   const pw = useSaveUser(() => setPassword(''));
   const toggle = useSaveUser();
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate({ id: u.id, patch: { displayName: displayName.trim(), role, locale: loc } }, { onSuccess: onDone });
+    const scope = { sites: sites.split(',').map((x) => x.trim()).filter(Boolean), machines };
+    save.mutate({ id: u.id, patch: { displayName: displayName.trim(), ...(sso ? {} : { role }), locale: loc, scope } }, { onSuccess: onDone });
   };
   const submitPw = (e: FormEvent) => {
     e.preventDefault();
@@ -142,7 +198,7 @@ function EditUser({ u, isMe, onDone }: { u: UserWithStatus; isMe: boolean; onDon
           </label>
           <label className="field">
             <span>{t('users.role')}</span>
-            <select value={role} onChange={(e) => setRole(e.target.value as Role)} disabled={isMe}>
+            <select value={role} onChange={(e) => setRole(e.target.value as Role)} disabled={isMe || sso}>
               {ROLES.map((r) => (
                 <option key={r} value={r}>
                   {t(roleKey(r))}
@@ -158,6 +214,7 @@ function EditUser({ u, isMe, onDone }: { u: UserWithStatus; isMe: boolean; onDon
             </select>
           </label>
         </div>
+        {role !== 'admin' && <ScopeEditor sites={sites} onSites={setSites} machines={machines} onMachines={setMachines} />}
         {save.isError && <ErrorBox error={save.error} />}
         <div className="row wrap">
           <button className="btn btn-primary" disabled={save.isPending || !displayName.trim()}>
@@ -168,6 +225,8 @@ function EditUser({ u, isMe, onDone }: { u: UserWithStatus; isMe: boolean; onDon
           </button>
         </div>
       </form>
+
+      {!isMock && <WriteLevelForm u={u} isMe={isMe} />}
 
       <form className="form edit-user-pw" onSubmit={submitPw}>
         <label className="field">
@@ -203,6 +262,34 @@ function EditUser({ u, isMe, onDone }: { u: UserWithStatus; isMe: boolean; onDon
         </div>
       )}
     </div>
+  );
+}
+
+/** v0.9 R1: limit a user to sites and/or machines; nothing chosen = all machines. */
+function ScopeEditor(p: { sites: string; onSites: (v: string) => void; machines: string[]; onMachines: (v: string[]) => void }) {
+  const { t } = useI18n();
+  const all = useMachines('');
+  const toggle = (id: string) => p.onMachines(p.machines.includes(id) ? p.machines.filter((x) => x !== id) : [...p.machines, id]);
+  return (
+    <fieldset className="scope-editor">
+      <legend>{t('users.scope')}</legend>
+      <p className="small muted">{t('users.scopeHint')}</p>
+      <label className="field">
+        <span>{t('users.scopeSites')}</span>
+        <input value={p.sites} onChange={(e) => p.onSites(e.target.value)} placeholder="Plant A, Plant B" />
+      </label>
+      <div className="field">
+        <span>{t('users.scopeMachines')}</span>
+        <div className="scope-machines">
+          {(all.data ?? []).map((m) => (
+            <label key={m.id} className="check">
+              <input type="checkbox" checked={p.machines.includes(m.id)} onChange={() => toggle(m.id)} /> {m.name}
+              {m.site && <span className="small muted"> · {m.site}</span>}
+            </label>
+          ))}
+        </div>
+      </div>
+    </fieldset>
   );
 }
 

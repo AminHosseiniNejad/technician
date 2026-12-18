@@ -20,6 +20,7 @@ export function IoTab() {
   const groups = useMemo(() => groupIo(normal), [normal]);
 
   const csv = () => downloadUrl(api.ioCsvUrl(versionId), isMock ? `io-${versionId}.csv` : undefined);
+  const xlsx = api.ioXlsxUrl(versionId);
 
   return (
     <div className="page-section io-tab">
@@ -27,9 +28,16 @@ export function IoTab() {
 
       <div className="page-head">
         <h2>{t('io.title')}</h2>
-        <button type="button" className="btn" onClick={csv}>
-          <Icon name="download" /> {t('io.csv')}
-        </button>
+        <div className="row">
+          {xlsx && (
+            <button type="button" className="btn" onClick={() => downloadUrl(xlsx)}>
+              <Icon name="download" /> {t('io.xlsx')}
+            </button>
+          )}
+          <button type="button" className="btn" onClick={csv}>
+            <Icon name="download" /> {t('io.csv')}
+          </button>
+        </div>
       </div>
       {io.isPending ? (
         <Loading />

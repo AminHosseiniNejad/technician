@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Document>
+  <Engineering version="V20" />
+  <DocumentInfo>
+    <Created>2026-12-01T09:12:44.0000000Z</Created>
+    <ExportSetting>WithDefaults</ExportSetting>
+  </DocumentInfo>
+  <Hmi.Connection.Connection ID="0">
+    <AttributeList>
+      <CommunicationDriver>SIMATIC S7 1500</CommunicationDriver>
+      <Name>HMI_Connection_1</Name>
+      <Partner>PLC_1</Partner>
+    </AttributeList>
+  </Hmi.Connection.Connection>
+</Document>

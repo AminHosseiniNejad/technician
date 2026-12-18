@@ -1,7 +1,11 @@
-import type { Machine, MachineDocument, VersionStats, VersionSummary } from '@technician/api-contract';
+import type { ExportManifest, Machine, MachineDocument, ProgramStatusState, VersionStats, VersionSummary } from '@technician/api-contract';
 import type { PlcInfo, SourceTool } from '@technician/program-model';
 import type { Db } from './db.js';
 import { notFound } from './errors.js';
+import { programStates } from './programState.js';
+
+/** v0.6 (sync contract): Machine also carries `programStatus` for list badges. */
+export type MachineV6 = Machine & { programStatus?: ProgramStatusState };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (s: string) => UUID.test(s);
@@ -13,7 +17,8 @@ const opt = (v: unknown) => (v === null || v === undefined ? undefined : String(
 // ---------------------------------------------------------------- versions
 
 export const VERSION_COLUMNS = `v.id, v.machine_id, v.seq, v.export_hash, v.label, v.tool, v.tool_version, v.plc, v.stats, v.created_at,
-  coalesce(u.display_name, '-') AS created_by_name`;
+  coalesce(u.display_name, v.created_by_label, '-') AS created_by_name, v.source, v.manifest,
+  (SELECT t.name FROM upload_tokens t WHERE t.id = v.upload_token_id) AS upload_token_name`;
 
 export interface VersionRow {
   id: string;
@@ -27,9 +32,15 @@ export interface VersionRow {
   stats: unknown;
   created_at: unknown;
   created_by_name: string;
+  source?: string | null;
+  manifest?: unknown;
+  upload_token_name?: string | null;
 }
 
-export function toVersion(r: VersionRow): VersionSummary {
+/** v0.6 additive fields on every version summary: where it came from and the export helper's manifest. */
+export type VersionSummaryV6 = VersionSummary & { source?: string; uploadTokenName?: string; manifest?: ExportManifest };
+
+export function toVersion(r: VersionRow): VersionSummaryV6 {
   return {
     id: r.id,
     machineId: r.machine_id,
@@ -42,6 +53,9 @@ export function toVersion(r: VersionRow): VersionSummary {
     createdAt: iso(r.created_at),
     createdBy: r.created_by_name,
     stats: json<VersionStats>(r.stats),
+    ...(r.source ? { source: r.source } : {}),
+    ...(r.upload_token_name ? { uploadTokenName: r.upload_token_name } : {}),
+    ...(r.manifest ? { manifest: json<ExportManifest>(r.manifest) } : {}),
   };
 }
 
@@ -69,7 +83,7 @@ interface MachineRow {
   document_count: number | string;
 }
 
-export async function listMachines(db: Db, q?: string, id?: string): Promise<Machine[]> {
+export async function listMachines(db: Db, q?: string, id?: string): Promise<MachineV6[]> {
   const params: unknown[] = [];
   const where: string[] = [];
   if (id) {
@@ -95,6 +109,7 @@ export async function listMachines(db: Db, q?: string, id?: string): Promise<Mac
     [rows.map((r) => r.id)],
   );
   const byMachine = new Map(latest.rows.map((r) => [r.machine_id, toVersion(r)]));
+  const states = await programStates(db, rows.map((r) => r.id));
   return rows.map((r) => ({
     id: r.id,
     publicSlug: r.public_slug,
@@ -106,10 +121,11 @@ export async function listMachines(db: Db, q?: string, id?: string): Promise<Mac
     createdAt: iso(r.created_at),
     latestVersion: byMachine.get(r.id),
     documentCount: Number(r.document_count),
+    programStatus: states.get(r.id),
   }));
 }
 
-export async function getMachine(db: Db, id: string): Promise<Machine> {
+export async function getMachine(db: Db, id: string): Promise<MachineV6> {
   if (!isUuid(id)) throw notFound('Machine');
   const [m] = await listMachines(db, undefined, id);
   if (!m) throw notFound('Machine');
@@ -131,10 +147,14 @@ export interface DocumentRow {
   version: number;
   created_at: unknown;
   created_by_name: string;
+  ai_generated?: boolean;
+  ai_model?: string | null;
+  reviewed_by_name?: string | null;
 }
 
 export const DOCUMENT_COLUMNS = `d.id, d.machine_id, d.title, d.category, d.visibility, d.file_name, d.content_type, d.bytes, d.sha256, d.version, d.created_at,
-  coalesce(u.display_name, '-') AS created_by_name`;
+  coalesce(u.display_name, '-') AS created_by_name, d.ai_generated, d.ai_model,
+  (SELECT display_name FROM users WHERE id = d.reviewed_by) AS reviewed_by_name`;
 
 export function toDocument(r: DocumentRow): MachineDocument {
   return {
@@ -150,6 +170,9 @@ export function toDocument(r: DocumentRow): MachineDocument {
     version: Number(r.version),
     createdAt: iso(r.created_at),
     createdBy: r.created_by_name,
+    ...(r.ai_generated ? { aiGenerated: true } : {}),
+    ...(r.ai_model ? { aiModel: r.ai_model } : {}),
+    ...(r.reviewed_by_name ? { reviewedBy: r.reviewed_by_name } : {}),
   };
 }
 

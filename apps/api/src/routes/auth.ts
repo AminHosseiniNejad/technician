@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { LoginRequest } from '@technician/api-contract';
-import { hashPassword, login, logout, requireUser, SESSION_COOKIE, setSessionCookie, tokenHash, verifyPassword } from '../auth.js';
+import { createSession, hashPassword, login, logout, requireUser, SESSION_COOKIE, setSessionCookie, tokenHash, verifyPassword } from '../auth.js';
+import { OidcClient, upsertSsoUser } from '../oidc.js';
 import { audit } from '../audit.js';
 import { badRequest, HttpError } from '../errors.js';
 import { getUser, LOCALES, MIN_PASSWORD } from './users.js';
@@ -10,8 +11,39 @@ import type { AppDeps } from '../app.js';
 const failures = new Map<string, { n: number; until: number }>();
 
 export const authRoutes =
-  ({ db, config }: AppDeps): FastifyPluginAsync =>
+  (deps: AppDeps): FastifyPluginAsync =>
   async (app) => {
+    const { db, config } = deps;
+    const oidc = config.oidc ? new OidcClient(config.oidc, deps.fetchImpl) : undefined;
+
+    /** What the login page offers: local passwords always, SSO when configured. */
+    app.get('/api/public/auth/methods', async () => ({ local: true, sso: oidc ? { label: oidc.config.label, startUrl: '/api/public/auth/oidc/start' } : null }));
+
+    app.get<{ Querystring: { returnTo?: string } }>('/api/public/auth/oidc/start', async (req, reply) => {
+      if (!oidc) throw new HttpError(404, 'not-found', 'Single sign-on is not configured');
+      return reply.redirect(await oidc.start(req.query.returnTo));
+    });
+
+    app.get<{ Querystring: { code?: string; state?: string; error?: string; error_description?: string } }>('/api/public/auth/oidc/callback', async (req, reply) => {
+      if (!oidc) throw new HttpError(404, 'not-found', 'Single sign-on is not configured');
+      const back = (msg: string) => reply.redirect(`/login?sso_error=${encodeURIComponent(msg.slice(0, 300))}`);
+      if (req.query.error) return back(req.query.error_description || req.query.error);
+      if (!req.query.code || !req.query.state) return back('The identity provider sent no code');
+      try {
+        const { claims, returnTo } = await oidc.finish(req.query.code, req.query.state);
+        const { user, created, roleChanged } = await upsertSsoUser(db, oidc.config, claims);
+        if (created) await audit(db, user, 'user.create', 'user', user.id, `${user.username} created by single sign-on as ${user.role}`, { source: 'oidc' });
+        if (roleChanged) await audit(db, user, 'user.update', 'user', user.id, `${user.username}'s role set to ${user.role} by the identity provider`, { source: 'oidc', role: user.role });
+        await audit(db, user, 'auth.login', 'user', user.id, `${user.username} logged in (single sign-on)`, { ip: req.ip, source: 'oidc' });
+        setSessionCookie(reply, await createSession(db, user.id, config.sessionHours), config.cookieSecure, config.sessionHours);
+        return reply.redirect(returnTo);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        await audit(db, null, 'auth.login-failed', 'user', null, `Failed single sign-on: ${msg.slice(0, 200)}`, { ip: req.ip, source: 'oidc' });
+        return back(msg);
+      }
+    });
+
     app.post<{ Body: LoginRequest }>('/api/auth/login', async (req, reply) => {
       const { username, password } = req.body ?? ({} as LoginRequest);
       if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {

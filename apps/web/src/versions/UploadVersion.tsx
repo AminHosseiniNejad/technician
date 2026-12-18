@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, isApiError, type UploadFile } from '../api/client';
+import { qk } from '../api/hooks';
 import { useT } from '../i18n';
 import { ErrorBox } from '../util/Status';
 
 type Mode = 'files' | 'folder' | 'zip';
 
-export function UploadVersion({ machineId }: { machineId: string }) {
+/** `open`: start expanded and scrolled into view (the "Ladda upp ny programversion" action, ?upload=1). */
+export function UploadVersion({ machineId, open = false }: { machineId: string; open?: boolean }) {
   const t = useT();
   const qc = useQueryClient();
   const [mode, setMode] = useState<Mode>('files');
@@ -16,6 +18,15 @@ export function UploadVersion({ machineId }: { machineId: string }) {
   const [done, setDone] = useState<number | null>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    const d = detailsRef.current;
+    if (!open || !d) return;
+    d.open = true;
+    d.scrollIntoView({ block: 'start' });
+    d.querySelector<HTMLElement>('summary')?.focus();
+  }, [open]);
 
   useEffect(() => {
     // React has no typed prop for directory picking; set the attributes directly.
@@ -33,6 +44,7 @@ export function UploadVersion({ machineId }: { machineId: string }) {
       void qc.invalidateQueries({ queryKey: ['versions', machineId] });
       void qc.invalidateQueries({ queryKey: ['machine', machineId] });
       void qc.invalidateQueries({ queryKey: ['machines'] });
+      void qc.invalidateQueries({ queryKey: qk.programStatus(machineId) });
     },
     onSettled: () => setProgress(null),
   });
@@ -49,7 +61,7 @@ export function UploadVersion({ machineId }: { machineId: string }) {
   };
 
   return (
-    <details className="panel upload">
+    <details className="panel upload" ref={detailsRef} id="upload-version">
       <summary>{t('versions.upload')}</summary>
       <form ref={formRef} className="form" onSubmit={submit}>
         <p className="muted small">{t('versions.uploadHint')}</p>

@@ -3,6 +3,8 @@ export class HttpError extends Error {
     public readonly status: number,
     public readonly code: string,
     message: string,
+    /** Extra fields of the error body (e.g. the existing version's id on a duplicate upload). */
+    public readonly extra?: Record<string, unknown>,
   ) {
     super(message);
   }

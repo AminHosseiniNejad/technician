@@ -8,6 +8,7 @@ import { formatDateTime } from '../util/format';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 import { xrefHref } from './WatchTablesView';
 import { onlineReady } from './useLive';
+import { AlarmCaptureView } from './AlarmCaptureView';
 
 type KindFilter = 'all' | PlcEvent['kind'];
 type StateFilter = 'all' | NonNullable<PlcEvent['state']>;
@@ -24,6 +25,7 @@ export function EventsView({ machineId, versionId, config }: { machineId: string
   const [kind, setKind] = useState<KindFilter>('all');
   const [state, setState] = useState<StateFilter>('all');
   const [hours, setHours] = useState(24);
+  const [captureOf, setCaptureOf] = useState<PlcEvent | null>(null);
   const from = useMemo(() => new Date(Date.now() - hours * 3600_000).toISOString(), [hours]);
   const events = usePlcEvents(machineId, { kind: kind === 'all' ? undefined : kind, from, limit: 500 }, 15_000);
   const tree = useDeviceTree(machineId);
@@ -33,6 +35,7 @@ export function EventsView({ machineId, versionId, config }: { machineId: string
   const ready = onlineReady(config);
 
   const shown = (events.data ?? []).filter((e) => state === 'all' || e.state === state);
+  const noEvents = (config.protocol ?? 'opcua') !== 'opcua';
   const deviceName = (id?: string) => tree.data?.find((d) => d.hardwareId === id)?.name;
 
   /** Code location of a device: the first I/O channel symbol of the module (xref sheet). */
@@ -72,6 +75,11 @@ export function EventsView({ machineId, versionId, config }: { machineId: string
 
   return (
     <div className="online-events">
+      {noEvents && (
+        <p className="notice notice-info small" role="note">
+          <Icon name="warn" /> {t('online.ev.noEventsProtocol')}
+        </p>
+      )}
       {!ready && (
         <p className="notice notice-warn small">
           <Icon name="warn" /> {t('online.notReady')}
@@ -151,6 +159,11 @@ export function EventsView({ machineId, versionId, config }: { machineId: string
                               {t('online.openCode')}
                             </Link>
                           )}
+                          {e.kind === 'alarm' && e.state === 'raised' && (
+                            <button type="button" className="btn btn-small" onClick={() => setCaptureOf(e)}>
+                              {t('online.cap.open')}
+                            </button>
+                          )}
                           <button type="button" className="btn btn-small" onClick={() => logEvent(e)} aria-label={t('log.addToLogFor', { label: e.text })}>
                             <Icon name="book" /> {t('log.addToLog')}
                           </button>
@@ -164,6 +177,8 @@ export function EventsView({ machineId, versionId, config }: { machineId: string
           </div>
         )}
       </section>
+
+      {captureOf && <AlarmCaptureView machineId={machineId} event={captureOf} onClose={() => setCaptureOf(null)} />}
 
       <section aria-labelledby="dev-h">
         <h3 id="dev-h" className="h3">

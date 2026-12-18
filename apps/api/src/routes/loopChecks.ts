@@ -2,7 +2,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { LoopCheck, LoopCheckInput, LoopPointInput, LoopPointResult } from '@technician/api-contract';
 import { requireUser } from '../auth.js';
 import { notFound } from '../errors.js';
-import { addPhoto, completeLoopCheck, createLoopCheck, getLoopCheck, listLoopChecks, pointHistory, protocolCsv, recordPoint, type LoopPhotoRow } from '../loopCheck.js';
+import { XLSX_TYPE, xlsxSheet } from '../xlsx.js';
+import { addPhoto, completeLoopCheck, createLoopCheck, getLoopCheck, listLoopChecks, pointHistory, PROTOCOL_HEADER, protocolCsv, protocolTable, recordPoint, type LoopPhotoRow } from '../loopCheck.js';
 import { receivePhoto } from '../photoUpload.js';
 import { getMachine, isUuid } from '../repo.js';
 import type { AppDeps } from '../app.js';
@@ -70,5 +71,11 @@ export const loopCheckRoutes =
         .type('text/csv; charset=utf-8')
         .header('Content-Disposition', `attachment; filename="loop-check-${lc.createdAt.slice(0, 10)}.csv"`)
         .send(await protocolCsv(versions, lc));
+    });
+
+    app.get<{ Params: { id: string } }>('/api/loop-checks/:id/protocol.xlsx', async (req, reply) => {
+      const lc = await getLoopCheck(db, req.params.id);
+      const book = xlsxSheet('Loop check', PROTOCOL_HEADER, await protocolTable(versions, lc));
+      return reply.type(XLSX_TYPE).header('Content-Disposition', `attachment; filename="loop-check-${lc.createdAt.slice(0, 10)}.xlsx"`).send(book);
     });
   };

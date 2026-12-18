@@ -71,6 +71,8 @@ export interface ReadOnlySubscription {
   unmonitor(nodeIds: string[]): Promise<void>;
   /** Alarms / diagnostics: event monitored item on the Server object (i=2253). */
   monitorEvents(onEvent: (e: EventFields) => void): Promise<string>;
+  /** What the server granted (revised values), for the connection log. */
+  readonly granted: { publishingIntervalMs: number; lifetimeCount: number; maxKeepAliveCount: number };
   terminate(): Promise<void>;
 }
 
@@ -78,6 +80,8 @@ export interface ReadOnlySession {
   browse(nodeId: string): Promise<BrowseRef[]>;
   read(items: { nodeId: string; attribute: ReadAttribute }[]): Promise<ReadResult[]>;
   createSubscription(publishingIntervalMs: number): Promise<ReadOnlySubscription>;
+  /** Session timeout the server granted (ms). */
+  readonly sessionTimeoutMs: number;
   close(): Promise<void>;
 }
 
@@ -87,6 +91,8 @@ export interface ReadOnlyConnection {
   /** Create the user session (only after the certificate was approved). */
   openSession(username: string, password: string): Promise<ReadOnlySession>;
   onLost(cb: (reason: string) => void): void;
+  /** Diagnostic lines about the channel, session and subscription (token renewal, keepalive, status changes). */
+  onNote(cb: (note: string) => void): void;
   close(): Promise<void>;
 }
 
@@ -151,7 +157,10 @@ function eventFields(values: Variant[]): EventFields {
   };
 }
 
-function wrapSubscription(sub: ClientSubscription): ReadOnlySubscription {
+function wrapSubscription(sub: ClientSubscription, note: (s: string) => void): ReadOnlySubscription {
+  sub.on('status_changed', (code) => note(`subscription status changed: ${code.toString()}`));
+  sub.on('terminated', () => note('subscription terminated'));
+  sub.on('internal_error', (err) => note(`subscription error: ${err.message}`));
   const items = new Map<string, ClientMonitoredItem>();
   const createItem = (
     itemToMonitor: { nodeId: string; attributeId: number },
@@ -207,6 +216,7 @@ function wrapSubscription(sub: ClientSubscription): ReadOnlySubscription {
       if (quality === 'Good') item.on('changed', (values: unknown) => onEvent(eventFields(values as Variant[])));
       return quality;
     },
+    granted: { publishingIntervalMs: sub.publishingInterval, lifetimeCount: sub.lifetimeCount, maxKeepAliveCount: sub.maxKeepAliveCount },
     async terminate() {
       items.clear();
       await sub.terminate().catch(() => undefined);
@@ -214,7 +224,10 @@ function wrapSubscription(sub: ClientSubscription): ReadOnlySubscription {
   } satisfies ReadOnlySubscription);
 }
 
-function wrapSession(session: ClientSession): ReadOnlySession {
+function wrapSession(session: ClientSession, note: (s: string) => void): ReadOnlySession {
+  session.on('keepalive_failure', () => note('session keepalive failed'));
+  session.on('session_closed', (code) => note(`session closed by the client stack: ${code.toString()}`));
+  session.on('session_restored', () => note('session restored'));
   return Object.freeze({
     async browse(nodeId) {
       const r = await session.browse(nodeId);
@@ -238,8 +251,9 @@ function wrapSession(session: ClientSession): ReadOnlySession {
         publishingEnabled: true,
         priority: 10,
       });
-      return wrapSubscription(sub);
+      return wrapSubscription(sub, note);
     },
+    sessionTimeoutMs: session.timeout,
     async close() {
       await session.close().catch(() => undefined);
     },
@@ -272,13 +286,22 @@ export async function connectReadOnly(opts: ConnectOptions): Promise<ReadOnlyCon
     transportTimeout: opts.timeoutMs ?? 10_000,
   });
   const lost: ((reason: string) => void)[] = [];
+  const notes: ((note: string) => void)[] = [];
   let closed = false;
   const fireLost = (reason: string) => {
     if (closed) return;
     for (const cb of lost) cb(reason);
   };
+  const note = (s: string) => {
+    if (!closed) for (const cb of notes) cb(s);
+  };
   client.on('connection_lost', () => fireLost('connection lost'));
-  client.on('close', () => fireLost('connection closed'));
+  client.on('close', (err) => fireLost(err ? `connection closed: ${err.message}` : 'connection closed'));
+  client.on('abort', () => note('the server aborted the connection'));
+  client.on('start_reconnection', (err) => note(`reconnection started${err ? `: ${err.message}` : ''}`));
+  client.on('timed_out_request', (req) => note(`request timed out: ${req.constructor.name}`));
+  client.on('lifetime_75', (token) => note(`secure channel token ${token.tokenId} at 75 % of its ${token.revisedLifetime} ms lifetime; renewing`));
+  client.on('security_token_renewed', (_ch, token) => note(`secure channel token renewed (token ${token.tokenId}, lifetime ${token.revisedLifetime} ms)`));
   try {
     await client.connect(opts.endpointUrl);
   } catch (err) {
@@ -296,12 +319,15 @@ export async function connectReadOnly(opts: ConnectOptions): Promise<ReadOnlyCon
     },
     async openSession(username: string, password: string) {
       const session = await client.createSession({ type: UserTokenType.UserName, userName: username, password });
-      const s = wrapSession(session);
+      const s = wrapSession(session, note);
       sessions.push(s);
       return s;
     },
     onLost(cb: (reason: string) => void) {
       lost.push(cb);
+    },
+    onNote(cb: (note: string) => void) {
+      notes.push(cb);
     },
     async close() {
       if (closed) return;
