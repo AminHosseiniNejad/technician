@@ -280,3 +280,41 @@ describe('HMI pictures (v0.8): graphic lists and shown picture', async () => {
     expect(shownPicture({ ...lamp, pictureList: 'Nope' }, view, true, () => cell(1))).toEqual({ name: undefined });
   });
 });
+
+// ---------------------------------------------------------------- v0.17 panel clock and conditional items
+
+describe('HMI clock and conditional items', () => {
+  const base = { id: 'c', name: 'Clock', left: 0, top: 0, width: 100, height: 20, tags: [] } as const;
+
+  it('draws a date/time field as the local clock, older versions included', async () => {
+    const { kindOf, isClock, rendererOfItem } = await import('./hmi/hmiUtil');
+    const now: HmiItem = { ...base, kind: 'date-time', type: 'Hmi.Screen.DateTimeField', tags: [] };
+    const old: HmiItem = { ...base, kind: 'io-field', type: 'Hmi.Screen.DateTimeField', tags: [] };
+    const field: HmiItem = { ...base, kind: 'io-field', type: 'Hmi.Screen.IOField', tags: [] };
+    const fromPlc: HmiItem = { ...now, tags: [{ tag: 'PLC_Time', role: 'value' }] };
+    expect(kindOf(old)).toBe('date-time');
+    expect(kindOf(field)).toBe('io-field');
+    expect([isClock(now), isClock(old), isClock(field), isClock(fromPlc)]).toEqual([true, true, false, false]);
+    expect([rendererOfItem(now), rendererOfItem(old), rendererOfItem(fromPlc)]).toEqual(['clock', 'clock', 'value']);
+  });
+
+  it('formats the clock with date and seconds', async () => {
+    const { formatPanelClock } = await import('./hmi/hmiUtil');
+    const s = formatPanelClock(new Date(2026, 11, 18, 19, 50, 14), 'en-US');
+    expect(s).toContain('12/18/2026');
+    expect(s).toMatch(/7:50:14\s?PM/);
+    expect(formatPanelClock(new Date(2026, 11, 18, 19, 50, 14), 'sv-SE')).toContain('19:50:14');
+  });
+
+  it('hides conditional items like the panel unless asked to show them', async () => {
+    const { drawModeOf } = await import('./hmi/hmiUtil');
+    expect(drawModeOf('visible', false, false)).toBe('normal');
+    // offline: fault texts and trip banners stay hidden, as on a panel without PLC values
+    expect(drawModeOf('unknown', false, false)).toBe('skip');
+    expect(drawModeOf('unknown', false, true)).toBe('conditional');
+    // online: hidden by the condition, or drawn normally when the condition cannot be read
+    expect(drawModeOf('hidden', true, false)).toBe('skip');
+    expect(drawModeOf('hidden', true, true)).toBe('conditional');
+    expect(drawModeOf('unknown', true, false)).toBe('normal');
+  });
+});

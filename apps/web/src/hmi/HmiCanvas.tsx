@@ -2,21 +2,25 @@
  * Draws an HMI screen (template underneath) at native pixel size, scaled with a CSS transform.
  * Every item is a plain button that opens its details: nothing here can operate the panel or write to the PLC.
  */
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import type { HmiItem, HmiScreenView } from '@technician/api-contract';
-import { useT, type MessageKey, type TFunction } from '../i18n';
+import { useI18n, useT, type MessageKey, type TFunction } from '../i18n';
 import { useLive } from '../online/LiveContext';
 import type { LiveCell } from '../online/liveValues';
 import { staleIn } from '../online/useLive';
 import { Icon } from '../util/Status';
 import {
   applyHmiFormat,
+  drawModeOf,
+  formatPanelClock,
   isOperable,
+  kindOf,
   nativeSize,
   placeItems,
   plcKeyOf,
   refsOf,
   rendererOf,
+  rendererOfItem,
   shownPicture,
   shownValue,
   visibilityOf,
@@ -39,10 +43,12 @@ export function useLiveAccess(): LiveAccess {
 }
 
 export const kindLabel = (t: TFunction, kind: HmiItem['kind']) => t(`hmi.kind.${kind}` as MessageKey);
+/** Kind label of an item (date/time fields of older versions included). */
+export const itemKindLabel = (t: TFunction, item: Pick<HmiItem, 'kind' | 'type'>) => kindLabel(t, kindOf(item));
 
 /** Accessible name of an item: "IO-fält Motorvarvtal, värde 45.1 %". */
 export function itemAriaLabel(t: TFunction, item: HmiItem, shown: ShownValue | undefined, hidden: boolean): string {
-  const kind = kindLabel(t, item.kind);
+  const kind = itemKindLabel(t, item);
   let s =
     shown?.value !== undefined
       ? t('hmi.aria.value', { kind, name: item.name, value: shown.value })
@@ -62,11 +68,14 @@ export function HmiCanvas({
   selected,
   onSelect,
   navigate,
+  showConditional = false,
 }: {
   view: HmiScreenView;
   scale: number;
   selected?: PlacedItem;
   onSelect: (p: PlacedItem) => void;
+  /** Draw items that are hidden by their condition (or, offline, appear only under one) with a dashed outline. */
+  showConditional?: boolean;
   /** Screen-change buttons switch the view (like ActivateScreen on the panel); undefined: every click selects. */
   navigate?: { exists: (screen: string) => boolean; open: (screen: string) => void };
 }) {
@@ -91,6 +100,7 @@ export function HmiCanvas({
             selected={!!selected && selected.source === p.source && selected.item.id === p.item.id}
             onSelect={onSelect}
             navigate={navigate}
+            showConditional={showConditional}
           />
         ))}
       </div>
@@ -105,6 +115,7 @@ function HmiItemView({
   selected,
   onSelect,
   navigate,
+  showConditional,
 }: {
   p: PlacedItem;
   view: HmiScreenView;
@@ -112,12 +123,16 @@ function HmiItemView({
   selected: boolean;
   onSelect: (p: PlacedItem) => void;
   navigate?: { exists: (screen: string) => boolean; open: (screen: string) => void };
+  showConditional: boolean;
 }) {
   const t = useT();
   const { item } = p;
-  const r = rendererOf(item.kind);
+  const r = rendererOfItem(item);
   const vis = visibilityOf(item, view.tags, live.online, live.cellOf);
-  const hidden = vis === 'hidden';
+  // Like the panel: items hidden by their condition (offline: items that only appear under one) are not drawn,
+  // unless asked for; a selected item is always drawn so a link to it shows it.
+  const mode = drawModeOf(vis, live.online, showConditional || selected);
+  const hidden = mode === 'conditional';
   const shown = r === 'value' || r === 'bar' || item.pictureList ? shownValue(item, view.tags, live.online, live.cellOf, live.staleOf) : undefined;
   const pic = shownPicture(item, view, live.online, live.cellOf);
   const operable = isOperable(item);
@@ -130,6 +145,7 @@ function HmiItemView({
   const appCell = live.online && appKey ? live.cellOf(appKey) : undefined;
   const appText = live.online && appRef ? (appCell ? applyHmiFormat(appCell.value) : '–') : undefined;
 
+  if (mode === 'skip') return null;
   const pad = r === 'line' ? 4 : 0;
   const style: CSSProperties = {
     left: item.left - pad,
@@ -154,7 +170,7 @@ function HmiItemView({
   const cls = [
     'hmi-item',
     `hmi-r-${r}`,
-    `hmi-k-${item.kind}`,
+    `hmi-k-${kindOf(item)}`,
     navTo ? 'is-nav' : operable ? 'is-operable' : '',
     hidden ? 'is-panel-hidden' : '',
     shown ? `is-${shown.state}` : '',
@@ -214,7 +230,7 @@ function PictureBody({ item, pic }: { item: HmiItem; pic: ShownPicture }) {
   return (
     <span className="hmi-placeholder hmi-picture-missing" aria-hidden="true">
       <span className="hmi-ph-kind">
-        <Icon name="warn" /> {kindLabel(t, item.kind)}
+        <Icon name="warn" /> {itemKindLabel(t, item)}
       </span>
       <span className="hmi-ph-name">{pic.name ?? item.name}</span>
     </span>
@@ -241,6 +257,8 @@ function ItemBody({ item, r, shown }: { item: HmiItem; r: ReturnType<typeof rend
           {item.unit && shown?.state !== 'offline' && <span className="hmi-unit">{item.unit}</span>}
         </span>
       );
+    case 'clock':
+      return <ClockBody item={item} />;
     case 'button':
       return (
         <span className="hmi-btn" style={{ background: bg }} aria-hidden="true">
@@ -272,10 +290,25 @@ function ItemBody({ item, r, shown }: { item: HmiItem; r: ReturnType<typeof rend
     default:
       return (
         <span className="hmi-placeholder" aria-hidden="true">
-          <span className="hmi-ph-kind">{kindLabel(t, item.kind)}</span>
+          <span className="hmi-ph-kind">{itemKindLabel(t, item)}</span>
           <span className="hmi-ph-name">{item.name}</span>
         </span>
       );
   }
 }
 
+
+/** The panel's clock: local date and time, updated every second. */
+function ClockBody({ item }: { item: HmiItem }) {
+  const { locale } = useI18n();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <span className="hmi-field hmi-clock" style={{ background: item.backColor }} aria-hidden="true">
+      <span className="hmi-val">{formatPanelClock(now, locale === 'sv' ? 'sv-SE' : undefined)}</span>
+    </span>
+  );
+}

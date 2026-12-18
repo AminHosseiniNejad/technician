@@ -4287,6 +4287,13 @@ tr.is-stale td {
   font-family: var(--mono);
   white-space: nowrap;
 }
+/* the panel's clock (date/time field): local date and time, centred like on the panel */
+.hmi-field.hmi-clock {
+  justify-content: center;
+  font-family: inherit;
+  font-weight: 600;
+  overflow: hidden;
+}
 .hmi-val {
   display: inline-flex;
   align-items: center;

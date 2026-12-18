@@ -383,6 +383,7 @@ export interface HmiTag {
 
 export type HmiItemKind =
   | 'io-field' // value display / input
+  | 'date-time' // date/time field: the panel's clock (or a date/time tag)
   | 'symbolic-io' // value -> text list
   | 'text' // static text
   | 'button'

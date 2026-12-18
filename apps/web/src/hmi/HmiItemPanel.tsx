@@ -5,7 +5,7 @@ import type { HmiItemTagRef, HmiScreenView } from '@technician/api-contract';
 import { useT, type MessageKey } from '../i18n';
 import { LiveValueView, useLive, useLiveCell } from '../online/LiveContext';
 import { Icon } from '../util/Status';
-import { kindLabel } from './HmiCanvas';
+import { itemKindLabel } from './HmiCanvas';
 import { eventText, isOperable, plcText, xrefHref, type PlacedItem } from './hmiUtil';
 
 export function HmiItemPanel({
@@ -43,7 +43,7 @@ export function HmiItemPanel({
     <aside className="sheet hmi-sheet" aria-labelledby="hmi-item-heading" role="complementary">
       <div className="sheet-head">
         <h2 id="hmi-item-heading" tabIndex={-1} ref={headingRef}>
-          {kindLabel(t, item.kind)} {item.name}
+          {itemKindLabel(t, item)} {item.name}
         </h2>
         <button type="button" className="btn-icon" onClick={onClose} aria-label={t('app.close')}>
           <Icon name="close" />
@@ -52,7 +52,7 @@ export function HmiItemPanel({
       <div className="sheet-body">
         <dl className="xref-meta">
           <dt>{t('hmi.d.kind')}</dt>
-          <dd>{kindLabel(t, item.kind)}</dd>
+          <dd>{itemKindLabel(t, item)}</dd>
           <dt>{t('hmi.d.name')}</dt>
           <dd className="mono">{item.name}</dd>
           {mode && (

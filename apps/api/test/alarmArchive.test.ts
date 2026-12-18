@@ -340,6 +340,12 @@ describe('alarm tree and archiver (API)', () => {
 
   it('rolls up hourly, fills expired raw ranges from rollups and applies retention', async () => {
     const old = Date.now() - 40 * 86_400_000; // older than rawDays 30
+    // the value already has a recent rollup: late samples far older than it must still be rolled up before deletion
+    await c.db.query(
+      `INSERT INTO archive_rollups (machine_id, key, bucket, n, mn, mx, mean, first, last)
+       VALUES ($1,$2,date_trunc('hour', now()) - interval '1 hour',1,1,1,1,'1'::jsonb,'1'::jsonb) ON CONFLICT DO NOTHING`,
+      [c.machineId, LEVEL],
+    );
     await c.db.query(
       `INSERT INTO archive_samples (machine_id, key, t, value, quality) VALUES ($1,$2,$3,'5'::jsonb,'Good'), ($1,$2,$4,'7'::jsonb,'Good')`,
       [c.machineId, LEVEL, new Date(old).toISOString(), new Date(old + 60_000).toISOString()],

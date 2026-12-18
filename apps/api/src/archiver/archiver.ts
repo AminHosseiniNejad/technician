@@ -139,16 +139,26 @@ export class Archiver {
     const { rows: rolled } = await this.db.query<{ n: string | number }>(
       `WITH pv AS (
          -- per value: from its last rolled-up hour (or the start), but at least the last day again
-         SELECT p.machine_id, p.key,
+         SELECT p.machine_id, p.key, $1::timestamptz - make_interval(days => p.raw_days) AS expire_t,
            least(coalesce((SELECT max(r.bucket) FROM archive_rollups r WHERE r.machine_id = p.machine_id AND r.key = p.key), '-infinity'::timestamptz), $2::timestamptz) AS from_t
          FROM archive_pvs p WHERE p.rollup_days > 0
+       ), late AS (
+         -- hours older than that which never got a rollup (samples that arrived late, e.g. a gateway backlog after a
+         -- long outage) and whose raw samples retention is about to delete: rolled up now, so nothing is lost
+         SELECT DISTINCT s.machine_id, s.key, date_trunc('hour', s.t) AS bucket
+         FROM archive_samples s
+         JOIN pv ON pv.machine_id = s.machine_id AND pv.key = s.key
+         WHERE s.t < least(pv.from_t, pv.expire_t)
+           AND NOT EXISTS (SELECT 1 FROM archive_rollups r WHERE r.machine_id = s.machine_id AND r.key = s.key AND r.bucket = date_trunc('hour', s.t))
        ), src AS (
          SELECT s.machine_id, s.key, date_trunc('hour', s.t) AS bucket, s.t, s.value,
            CASE jsonb_typeof(s.value) WHEN 'boolean' THEN CASE WHEN s.value = 'true'::jsonb THEN 1 ELSE 0 END
              WHEN 'number' THEN (s.value #>> '{}')::float8 ELSE NULL END AS n
          FROM archive_samples s
          JOIN pv ON pv.machine_id = s.machine_id AND pv.key = s.key
-         WHERE s.t >= pv.from_t AND s.t < date_trunc('hour', $1::timestamptz)
+         WHERE s.t < date_trunc('hour', $1::timestamptz)
+           AND (s.t >= pv.from_t
+             OR EXISTS (SELECT 1 FROM late l WHERE l.machine_id = s.machine_id AND l.key = s.key AND l.bucket = date_trunc('hour', s.t)))
        ), up AS (
          INSERT INTO archive_rollups (machine_id, key, bucket, n, mn, mx, mean, first, last)
          SELECT machine_id, key, bucket, count(*), min(n), max(n), avg(n), (array_agg(value ORDER BY t))[1], (array_agg(value ORDER BY t DESC))[1]

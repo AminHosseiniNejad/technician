@@ -28,6 +28,8 @@ export function HmiTab() {
   const [showList, setShowList] = useState(false);
   // Screen-change buttons navigate like on the panel; 'inspect' makes every click open the item's details instead.
   const [navMode, setNavMode] = useState(true);
+  // Items with a visibility animation: hidden like on the panel unless their condition is met, or shown on request.
+  const [showConditional, setShowConditional] = useState(false);
 
   // Online (R3, read-only): same rules as the code viewer; subscribes to the screen's liveKeys only.
   const config = useOnlineConfig(machineId);
@@ -164,6 +166,15 @@ export function HmiTab() {
             >
               {t('hmi.navMode')}: {t(navMode ? 'hmi.navMode.on' : 'hmi.navMode.off')}
             </button>
+            <button
+              type="button"
+              className="btn btn-small"
+              aria-pressed={showConditional}
+              title={t('hmi.conditional.title')}
+              onClick={() => setShowConditional(!showConditional)}
+            >
+              {t('hmi.conditional')}: {t(showConditional ? 'hmi.conditional.on' : 'hmi.conditional.off')}
+            </button>
             {on && <span className="small muted">{t('online.subscribed', { n: liveKeys.length })}</span>}
             <div className="hmi-zoom" role="group" aria-label={t('hmi.zoom')}>
               <button type="button" className="btn btn-small" onClick={() => setZoom(zoomStep(scale, -1))} aria-label={t('hmi.zoom.out')} title={t('hmi.zoom.out')}>
@@ -218,6 +229,7 @@ export function HmiTab() {
                 selected={selected}
                 onSelect={select}
                 navigate={navMode ? { exists: screenExists, open: openScreen } : undefined}
+                showConditional={showConditional}
               />
             )}
           </div>

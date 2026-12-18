@@ -54,11 +54,42 @@ export function applyHmiFormat(value: LiveValue['value'] | undefined, format?: s
 
 // ---------------------------------------------------------------- kinds
 
-export type HmiRenderer = 'text' | 'value' | 'button' | 'bar' | 'shape' | 'line' | 'placeholder';
+export type HmiRenderer = 'text' | 'value' | 'clock' | 'button' | 'bar' | 'shape' | 'line' | 'placeholder';
+
+/**
+ * The item's kind, corrected for versions parsed before date/time fields had their own kind (they were stored as
+ * IO fields; the original export type still says DateTimeField).
+ */
+export function kindOf(item: Pick<HmiItem, 'kind' | 'type'>): HmiItemKind {
+  if (item.kind === 'io-field' && /(^|\.)DateTimeField$/.test(item.type)) return 'date-time';
+  return item.kind;
+}
+
+/**
+ * A date/time field draws the panel's clock: the local date and time, ticking, like the panel shows its own system
+ * time. One with a process tag shows that tag's value instead (a date/time from the PLC).
+ */
+export function isClock(item: Pick<HmiItem, 'kind' | 'type' | 'tags'>): boolean {
+  return kindOf(item) === 'date-time' && refsOf(item, 'value').length === 0;
+}
+
+/** Local date and time as the panel shows it: date, then time with seconds, in the browser's locale. */
+export function formatPanelClock(d: Date, locale?: string): string {
+  return d.toLocaleString(locale, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+}
+
+/** How the viewer draws an item: a date/time field with a process tag is drawn like an IO field. */
+export function rendererOfItem(item: Pick<HmiItem, 'kind' | 'type' | 'tags'>): HmiRenderer {
+  const kind = kindOf(item);
+  if (kind === 'date-time' && !isClock(item)) return 'value';
+  return rendererOf(kind);
+}
 
 /** How the viewer draws an item kind. Pictures, views and faceplates become labelled placeholder boxes. */
 export function rendererOf(kind: HmiItemKind): HmiRenderer {
   switch (kind) {
+    case 'date-time':
+      return 'clock';
     case 'text':
       return 'text';
     case 'io-field':
@@ -84,7 +115,7 @@ export function rendererOf(kind: HmiItemKind): HmiRenderer {
 /** Items a panel user could operate (drawn inert here, with a lock on hover/focus). */
 export function isOperable(item: Pick<HmiItem, 'kind' | 'mode' | 'tags'>): boolean {
   if (item.kind === 'button' || item.kind === 'switch') return true;
-  if ((item.kind === 'io-field' || item.kind === 'symbolic-io') && (item.mode === 'input' || item.mode === 'input-output')) return true;
+  if ((item.kind === 'io-field' || item.kind === 'symbolic-io' || item.kind === 'date-time') && (item.mode === 'input' || item.mode === 'input-output')) return true;
   return item.tags.some((r) => r.role === 'event');
 }
 
@@ -158,6 +189,21 @@ export function visibilityOf(item: Pick<HmiItem, 'tags'>, tags: HmiScreenView['t
     if (cell.value === false || cell.value === 0) return 'hidden';
   }
   return unknown ? 'unknown' : 'visible';
+}
+
+/**
+ * How an item with its visibility is drawn (v0.17).
+ *  - 'normal': as configured.
+ *  - 'skip': not drawn, like on the panel: hidden by its condition, or (offline) an item that only appears under a
+ *    condition (fault texts, trip banners). A panel without PLC values starts with those tags at 0, so they are hidden.
+ *  - 'conditional': drawn with a dashed outline and the "hidden" label (showConditional on: to see and inspect them).
+ * Online, an item whose condition cannot be read (no PLC key, bad quality) is drawn normally.
+ */
+export type DrawMode = 'normal' | 'skip' | 'conditional';
+export function drawModeOf(vis: Visibility, online: boolean, showConditional: boolean): DrawMode {
+  if (vis === 'visible') return 'normal';
+  if (vis === 'unknown' && online) return 'normal';
+  return showConditional ? 'conditional' : 'skip';
 }
 
 /** Fill fraction of a bar / gauge, only when limits are known (the export carries none today). */

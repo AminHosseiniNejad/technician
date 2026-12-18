@@ -4,6 +4,14 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 
 ## Unreleased
 
+- v0.17 HMI viewer: items with a visibility animation (fault texts, trip banners) are no longer drawn while their
+  condition is false or, offline, unknown: the screen looks like the panel's. "Conditional items: shown" draws them
+  with a dashed outline to inspect them. Date/time fields are their own kind (`date-time`) and show the local date
+  and time, ticking, like the panel's clock (versions parsed earlier included); one with a process tag shows that tag.
+- v0.17 Fix (archiver, v0.16): samples older than a day that arrived late (a gateway backlog after a long outage)
+  for a value that already had rollups were never rolled up and were lost at raw retention; expiring hours without a
+  rollup are now rolled up first.
+
 - v0.17 **Retiring machines** (admin, Retire or delete on the machine page): the machine is hidden from the machine
   list ("Show retired machines" brings it back), becomes read-only (every change to it or its records is refused with
   409 `retired`; reading, asking the assistant and cancelling pending writes still work), and its online connection

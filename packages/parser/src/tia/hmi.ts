@@ -234,7 +234,7 @@ function ioMode(raw: string | undefined): HmiItem['mode'] {
 
 const ITEM_KINDS: Record<string, HmiItemKind> = {
   IOField: 'io-field',
-  DateTimeField: 'io-field',
+  DateTimeField: 'date-time',
   SymbolicIOField: 'symbolic-io',
   TextField: 'text',
   Button: 'button',

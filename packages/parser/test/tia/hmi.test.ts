@@ -63,13 +63,13 @@ describe('HMI: synthetic HMI_1 in conveyor-pump-line', () => {
       'To_Alarms:button',
     ]);
     expect(new Set(device.screens.flatMap((s) => s.items.map((i) => i.kind)))).toEqual(
-      new Set(['text', 'circle', 'io-field', 'bar', 'button', 'rectangle', 'gauge', 'switch', 'alarm-view']),
+      new Set(['text', 'circle', 'io-field', 'bar', 'button', 'rectangle', 'gauge', 'switch', 'alarm-view', 'date-time']),
     );
     expect(item('Start', 'Level_Bar')).toMatchObject({ type: 'Hmi.Screen.Bar', left: 420, top: 70, width: 40, height: 200, layer: 0 });
     expect(item('Start', 'To_Alarms').layer).toBe(1);
     // Rich text (<body><p>) in en-US wins over de-DE; entities decoded.
     expect(item('Template_1', 'Title_Text')).toMatchObject({ text: 'Conveyor & Pump Line', fontSize: 19, foreColor: '#ffffff' });
-    expect(item('Template_1', 'Clock')).toMatchObject({ kind: 'io-field', type: 'Hmi.Screen.DateTimeField' });
+    expect(item('Template_1', 'Clock')).toMatchObject({ kind: 'date-time', type: 'Hmi.Screen.DateTimeField' });
     expect(item('Start', 'Start_Button')).toMatchObject({ text: 'Start', backColor: '#009900', foreColor: '#ffffff', fontSize: 13 });
     expect(item('Alarms', 'Alarm_View')).toMatchObject({ kind: 'alarm-view', left: 10, top: 60, width: 780, height: 310 });
   });
