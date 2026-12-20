@@ -1,6 +1,7 @@
 {
   "name": "technician",
   "private": true,
+  "license": "UNLICENSED",
   "version": "0.5.1",
   "description": "LogiPulse Technician: migration handover record (base product)",
   "type": "module",

@@ -1,28 +1,40 @@
-BSD 3-Clause License
+LogiPulse AB Proprietary Software Licence Notice
 
-Copyright (c) 2026, Amin  Hosseini Nejad
+Copyright (c) 2026 LogiPulse AB, Sweden. All rights reserved.
 
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
+This software, including its source code, object code, documentation, user
+interface, data files and all associated materials (the "Software"), is the
+proprietary and confidential property of LogiPulse AB (corporate identity
+number [ORGANISATION NUMBER]) and is protected by copyright law (Swedish
+Copyright Act (1960:729) and Directive 2009/24/EC), trade-secret law (Swedish
+Trade Secrets Act (2018:558)) and international treaties.
 
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
+NO LICENCE IS GRANTED BY THIS FILE. The Software may be used only under a
+separate written licence agreement with LogiPulse AB (for example the
+on-premises licence terms / EULA and an order form). Without such an
+agreement you may not use, copy, modify, merge, publish, distribute,
+sublicense, sell, rent, host or otherwise make the Software available.
 
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
+Access to the source code is restricted to persons authorised in writing by
+LogiPulse AB and bound by confidentiality obligations. If you have received
+the source code without such authorisation, notify LogiPulse AB at
+[LEGAL CONTACT EMAIL] and delete all copies.
 
-3. Neither the name of the copyright holder nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
+Nothing in this notice limits rights that cannot be excluded under mandatory
+law, including the rights of a lawful user under section 26g of the Swedish
+Copyright Act (back-up copy, observation and testing, and decompilation for
+interoperability under the conditions set out there).
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+Third-party components are licensed under their own terms. See
+THIRD-PARTY-NOTICES.md. Those terms apply to the respective components only.
+
+SIEMENS, SIMATIC, STEP 7, TIA Portal, WinCC and S7-1500 are trademarks of
+Siemens AG. OPC UA is a trademark of the OPC Foundation. The Software is an
+independent product of LogiPulse AB and is not affiliated with, endorsed or
+sponsored by Siemens AG or the OPC Foundation.
+
+THE SOFTWARE IS PROVIDED SUBJECT TO THE WARRANTY AND LIABILITY TERMS OF THE
+APPLICABLE LICENCE AGREEMENT. IN THE ABSENCE OF SUCH AN AGREEMENT, NO
+WARRANTY OF ANY KIND IS GIVEN, TO THE EXTENT PERMITTED BY LAW.
+
+Contact: LogiPulse AB, [REGISTERED ADDRESS], Sweden - [LEGAL CONTACT EMAIL]

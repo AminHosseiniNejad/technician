@@ -2,6 +2,7 @@
   "name": "@technician/plcsim",
   "version": "0.5.1",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "description": "Development simulator: an OPC UA server shaped like an S7-1500 serving the demo machine. Not for plant use.",
   "scripts": {

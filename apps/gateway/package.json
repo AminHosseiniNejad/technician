@@ -2,6 +2,7 @@
   "name": "@technician/gateway",
   "version": "0.5.1",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "description": "Read-only OPC UA gateway: reads an S7-1500 and pushes values to the Technician API. Never writes to the PLC.",
   "scripts": {
