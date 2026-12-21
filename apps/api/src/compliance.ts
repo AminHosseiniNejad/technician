@@ -1,4 +1,4 @@
-import type { MachineCompliance } from '@technician/api-contract';
+import type { MachineCompliance } from '@tagzon/api-contract';
 import type { Db } from './db.js';
 import { badRequest, notFound } from './errors.js';
 import { isUuid } from './repo.js';

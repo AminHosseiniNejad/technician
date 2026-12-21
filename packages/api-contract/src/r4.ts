@@ -23,11 +23,11 @@
  *   POST /api/admin/assistant/automations/:id/run                  -> AutomationRun (runs now, waits)
  *   POST /api/admin/assistant/automations/:id/rotate-token         -> { hookToken }
  *   GET  /api/admin/assistant/automations/:id/runs                 -> AutomationRun[]
- *   POST /api/assistant/hooks/:id   header x-technician-hook-token, { event } -> 202 { runId }
+ *   POST /api/assistant/hooks/:id   header x-tagzon-hook-token, { event } -> 202 { runId }
  */
 
 export interface AssistantStatus {
-  /** A provider is configured on the server (TECHNICIAN_AI_PROVIDER). */
+  /** A provider is configured on the server (TAGZON_AI_PROVIDER). */
   available: boolean;
   /** An admin has switched the assistant on. */
   enabled: boolean;
@@ -441,7 +441,7 @@ export type AiFeature = 'assistant' | 'watchdog' | 'document' | 'automation' | '
 
 /**
  * Credit left on the Anthropic account. Anthropic has no API for the balance: an admin copies the balance shown on
- * the Console's Billing page (with the time it was read) and Technician subtracts what was spent since.
+ * the Console's Billing page (with the time it was read) and Tagzon subtracts what was spent since.
  */
 export interface AiCredit {
   balanceUsd: number;
@@ -474,8 +474,8 @@ export interface AiUsageReport {
   credit: AiCredit | null;
   /**
    * The Console's figures for the same period, read with the Usage and Cost API when an Admin API key is set on the
-   * server (TECHNICIAN_ANTHROPIC_ADMIN_KEY). The Console's data arrives 4 to 24 hours late: `until` is where it is
-   * complete. Scope: the whole organization, or the API key named by TECHNICIAN_ANTHROPIC_API_KEY_ID.
+   * server (TAGZON_ANTHROPIC_ADMIN_KEY). The Console's data arrives 4 to 24 hours late: `until` is where it is
+   * complete. Scope: the whole organization, or the API key named by TAGZON_ANTHROPIC_API_KEY_ID.
    */
   console: {
     configured: boolean;

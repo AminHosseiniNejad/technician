@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { TagCard } from '@technician/api-contract';
+import type { TagCard } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useOnlineConfig, useTagCard } from '../api/hooks';
 import { LiveValueBadge, useLive, useRegisterLiveKeys } from '../online/LiveContext';

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import type { LogbookEntry } from '@technician/api-contract';
+import type { LogbookEntry } from '@tagzon/api-contract';
 import { useI18n } from '../i18n';
 import { formatDateTime } from '../util/format';
 import { Icon } from '../util/Status';

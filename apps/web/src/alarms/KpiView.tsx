@@ -1,4 +1,4 @@
-import type { AlarmDataset, AlarmKpis, BacktestResult } from '@technician/api-contract';
+import type { AlarmDataset, AlarmKpis, BacktestResult } from '@tagzon/api-contract';
 import { useAlarmKpis, useBacktest } from '../api/hooks';
 import { useI18n } from '../i18n';
 import { formatDateTime } from '../util/format';

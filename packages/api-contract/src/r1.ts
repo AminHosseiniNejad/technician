@@ -38,12 +38,13 @@ export interface CatalogueRecord {
  * A feed bundle: catalogue records + CSAF advisories, signed with Ed25519.
  * Upload: POST /api/lifecycle/feed (admin) multipart "bundle" (JSON, FeedBundle) and
  * "signature" (base64 Ed25519 signature over the exact bundle bytes) -> 201 FeedStatus.
- * Accepted only if the signature verifies against a key in TECHNICIAN_FEED_KEYS
+ * Accepted only if the signature verifies against a key in TAGZON_FEED_KEYS
  * (comma-separated base64 raw 32-byte public keys) and `version` is newer than the current one.
  * Sign with: npm run feed:sign -- <bundle.json> <private-key.pem>  (key never in the repo).
  */
 export interface FeedBundle {
-  format: 'technician-feed/1';
+  /** v0.21: bundles signed before the rename to Tagzon say "technician-feed/1" and are still accepted. */
+  format: 'tagzon-feed/1' | 'technician-feed/1';
   /** Monotonic, e.g. "2026-12-08.1". Compared as string. */
   version: string;
   createdAt: string;

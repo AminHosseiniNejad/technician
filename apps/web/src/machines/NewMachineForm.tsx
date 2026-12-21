@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { MachineInput } from '@technician/api-contract';
+import type { MachineInput } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useT, type MessageKey } from '../i18n';
 import { ErrorBox } from '../util/Status';

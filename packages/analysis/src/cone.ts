@@ -1,5 +1,5 @@
-import type { Cone, ConeNode } from '@technician/api-contract';
-import type { ProgramModel } from '@technician/program-model';
+import type { Cone, ConeNode } from '@tagzon/api-contract';
+import type { ProgramModel } from '@tagzon/program-model';
 import { analysisFor, classifyKey } from './analysis.js';
 import { refsOf } from './expr.js';
 import { labelForKey } from './operands.js';

@@ -1,10 +1,10 @@
 /**
  * Preview parser for TIA Portal watch table exports (SimaticML, SW.WatchAndForceTables.PlcWatchTable).
  * Runs before the upload so the user sees what will be imported. Only names and display formats are
- * read: modify/force columns of the export are ignored on purpose (Technician never writes values).
+ * read: modify/force columns of the export are ignored on purpose (Tagzon never writes values).
  * Regex-based (no DOMParser) so it runs in tests and workers alike.
  */
-import type { WatchTable } from '@technician/api-contract';
+import type { WatchTable } from '@tagzon/api-contract';
 import type { LiveFormat } from './liveValues';
 
 export interface WatchXmlRow {

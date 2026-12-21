@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { User } from '@technician/api-contract';
+import type { User } from '@tagzon/api-contract';
 import { ApiRequestError, archiveQueryString } from './api/client';
 import { createAlarmArchive } from './api/mock/alarmArchive';
 import { alarmArchiveEn } from './i18n/alarmArchive.en';

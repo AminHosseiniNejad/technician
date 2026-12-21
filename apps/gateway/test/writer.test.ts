@@ -5,7 +5,7 @@
  */
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { GatewayWrite } from '@technician/api-contract';
+import type { GatewayWrite } from '@tagzon/api-contract';
 import { WRITE_ENABLE_KEY, startPlcSim, type PlcSim } from '../../plcsim/src/server.js';
 import { executeWrite, localRefusal, type WriterConfig } from '../src/opcua/writer.js';
 import { TEST_PKI, freePort } from './helpers.js';
@@ -15,7 +15,7 @@ const TARGET = 'db:Plant_Data.Limits.Max_Level'; // Real, set once by the simula
 const RAMP = 'db:Motor_1_DB.Settings.Ramp'; // DInt
 const node = (key: string) => `ns=3;s=${key.replace(/^db:/, '').split('.').map((p) => `"${p}"`).join('.')}`;
 
-const cfg: WriterConfig = { enabled: true, username: 'technician-rw', password: 'pw-write', keys: [] };
+const cfg: WriterConfig = { enabled: true, username: 'tagzon-rw', password: 'pw-write', keys: [] };
 const later = () => new Date(Date.now() + 60_000).toISOString();
 const write = (over: Partial<GatewayWrite> = {}): GatewayWrite => ({
   id: `w-${Math.random().toString(36).slice(2)}`,
@@ -89,7 +89,7 @@ describe('executeWrite against the simulator', () => {
 
   it('the read-only user cannot write even if the gateway is misconfigured with it', async () => {
     sim.set(ENABLE, true);
-    const r = await executeWrite({ ...cfg, username: 'technician-ro', password: 'pw-test' }, target, write(), false);
+    const r = await executeWrite({ ...cfg, username: 'tagzon-ro', password: 'pw-test' }, target, write(), false);
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/refused|Bad/i);
     expect(sim.value(TARGET)).toBe(90);

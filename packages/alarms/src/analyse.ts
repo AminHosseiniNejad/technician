@@ -20,7 +20,7 @@ import type {
   MachineState,
   Stop,
   StopCard,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { buildOccurrences, type PairingStats } from './occurrences.js';
 import { buildStates, buildStops, type StateTimeline } from './states.js';
 import { computeKpis } from './kpis.js';

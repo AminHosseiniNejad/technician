@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { LifecycleStatus } from '@technician/api-contract';
+import type { LifecycleStatus } from '@tagzon/api-contract';
 import { useLifecycle } from '../api/hooks';
 import { api, isMock } from '../api/client';
 import { useIsAdmin } from '../auth/AuthContext';

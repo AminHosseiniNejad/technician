@@ -129,12 +129,12 @@ describe('R0 API', () => {
   const put = (cookie: string, id: string, payload: object) => app.inject({ method: 'PUT', url: `/api/logbook/entries/${id}`, headers: { cookie }, payload });
 
   beforeAll(async () => {
-    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'technician-r0-'));
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagzon-r0-'));
     const config = { ...loadConfig({}), dataDir };
     db = await openDb({ dataDir, inMemory: true });
     await createUser(db, { username: 'admin', displayName: 'Admin', role: 'admin', password: 'admin-pass-123' });
     await createUser(db, { username: 'tech', displayName: 'Tech One', role: 'technician', password: 'tech-pass-123' });
-    app = await buildApp(config, db, { logger: false });
+    app = await buildApp(config, db, { logger: false, licensing: 'unlimited' });
     admin = await loginAs('admin', 'admin-pass-123');
     tech = await loginAs('tech', 'tech-pass-123');
     const m = await app.inject({ method: 'POST', url: '/api/machines', headers: { cookie: admin }, payload: { name: 'Press 4' } });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Access } from '@technician/program-model';
+import type { Access } from '@tagzon/program-model';
 import { analyzeScl } from '../../src/text/scl.js';
 
 function brief(acc: Access[]): string[] {

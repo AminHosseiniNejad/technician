@@ -1,4 +1,4 @@
-import type { AlarmLogKind, AlarmPointConfig, AlarmState, AlarmTree, AlarmTreeNode, LiveSample, NodeMapping } from '@technician/api-contract';
+import type { AlarmLogKind, AlarmPointConfig, AlarmState, AlarmTree, AlarmTreeNode, LiveSample, NodeMapping } from '@tagzon/api-contract';
 import type { Db } from '../db.js';
 import type { OnlineHub } from '../online/hub.js';
 import type { VersionCache } from '../versionCache.js';
@@ -20,7 +20,7 @@ import {
  * v0.16 alarm service. Keeps each machine's alarm tree and point states in memory (loaded on first use, persisted on
  * every state change), evaluates points on each gateway sync (every sample in order, so a short pulse within one
  * sync still raises its alarm) and on a sweep every 2 s (delays, shelving that ran out, connection lost, item budget).
- * Only Technician's own alarm state changes here; nothing is sent to the PLC.
+ * Only Tagzon's own alarm state changes here; nothing is sent to the PLC.
  */
 
 export interface NodeRow {
@@ -52,7 +52,7 @@ interface MachineAlarms {
   evaluatedAt?: number;
 }
 
-interface LogRow {
+export interface LogRow {
   nodeId: string | null;
   path: string;
   key?: string | null;
@@ -114,6 +114,9 @@ export class AlarmServer {
     private readonly hub: OnlineHub,
     private readonly versions: VersionCache,
   ) {}
+
+  /** v0.17: called with every batch of alarm log rows after it is stored (alarm notifications listen here). */
+  onLogs?: (machineId: string, logs: LogRow[]) => void;
 
   start(): void {
     if (this.timer) return;
@@ -229,6 +232,13 @@ export class AlarmServer {
       if (logs.length) await insertLogs(tx, machineId, logs);
     });
     for (const p of changed) p.saved = sig(p.rt);
+    if (logs.length && this.onLogs) {
+      try {
+        this.onLogs(machineId, logs);
+      } catch {
+        // a notification problem never stops alarm evaluation
+      }
+    }
   }
 
   /** Called by the gateway sync after the samples are stored. */

@@ -15,8 +15,18 @@ describe('gateway launcher (v0.14)', () => {
 
   it('keeps cmd.exe special characters out of the machine name', () => {
     const s = launcherScript(base);
-    expect(s).toContain('title Technician gateway - Linje 1  test PATH');
+    expect(s).toContain('title LogiPulse gateway - Linje 1  test PATH');
     expect(s).not.toMatch(/Linje 1 &|"test"|%PATH% |%PATH%\.$/m);
+  });
+
+  it('hands the code to an installed gateway service through its setup page (v0.19)', () => {
+    const lines = launcherScript(base).split('\r\n');
+    const query = lines.indexOf('sc query LogiPulseGateway >nul 2>nul');
+    expect(query).toBeGreaterThan(0);
+    // checked before looking for a Tagzon folder or Node.js
+    expect(query).toBeLessThan(lines.findIndex((l) => l.includes('TAGZON_DIR')));
+    expect(lines).toContain('  start "" "http://127.0.0.1:%GWPORT%/setup#pair=tpair1.aHR0cDovL2xvY2FsaG9zdDozMDAx.tpc_abc-_123"');
+    expect(launcherScript({ ...base, port: 9090 })).toContain('set "GWPORT=9090"');
   });
 
   it('refuses a pairing text with unexpected characters', () => {

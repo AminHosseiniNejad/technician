@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
-import type { ProgramStatus } from '@technician/api-contract';
+import type { ProgramStatus } from '@tagzon/api-contract';
 import { api, isApiError } from '../api/client';
 import { qk } from '../api/hooks';
 import { useI18n } from '../i18n';

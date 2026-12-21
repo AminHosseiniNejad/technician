@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { ExportManifest, VersionDetail, VersionSummary } from '@technician/api-contract';
+import type { ExportManifest, VersionDetail, VersionSummary } from '@tagzon/api-contract';
 import { requireAdmin } from '../auth.js';
 import { audit, type AuditActor } from '../audit.js';
 import { badRequest, HttpError } from '../errors.js';

@@ -14,7 +14,7 @@
  * Times: local wall clock in the dataset zone -> UTC; TimeString is preferred over Time_ms.
  * Rows in the repeated autumn hour are flagged 'dst-ambiguous', rows going back in time 'out-of-order'.
  */
-import type { AlarmFileKind } from '@technician/api-contract';
+import type { AlarmFileKind } from '@tagzon/api-contract';
 import { decodeBytes, findColumn, parseCsv } from './util.js';
 import { detectDateOrder, localToUtc, parseTimeMs, parseTimeString, type DateOrder } from './time.js';
 import type {

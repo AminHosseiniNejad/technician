@@ -1,4 +1,4 @@
-import type { ArchiveMethod, LiveSample } from '@technician/api-contract';
+import type { ArchiveMethod, LiveSample } from '@tagzon/api-contract';
 import type { Db } from '../db.js';
 
 /**

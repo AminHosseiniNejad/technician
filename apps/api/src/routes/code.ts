@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { BlockSummary, XrefLocation } from '@technician/api-contract';
-import { callTree, diffBlock, diffVersions, search } from '@technician/xref';
+import type { BlockSummary, XrefLocation } from '@tagzon/api-contract';
+import { callTree, diffBlock, diffVersions, search } from '@tagzon/xref';
 import { badRequest, notFound } from '../errors.js';
 import type { AppDeps } from '../app.js';
 

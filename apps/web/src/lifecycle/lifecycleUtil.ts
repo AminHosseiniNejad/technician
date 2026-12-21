@@ -1,5 +1,5 @@
 /** Pure helpers for the lifecycle views: counting, sorting, filtering, advisory grouping. */
-import type { AdvisoryHit, AdvisoryMatch, InstalledItem, LifecycleStatus } from '@technician/api-contract';
+import type { AdvisoryHit, AdvisoryMatch, InstalledItem, LifecycleStatus } from '@tagzon/api-contract';
 
 /** Most severe first. 'unknown' sorts last: it is a gap in the data, not a known risk. */
 export const STATUS_ORDER: LifecycleStatus[] = ['end-of-support', 'discontinued', 'phase-out', 'active', 'unknown'];

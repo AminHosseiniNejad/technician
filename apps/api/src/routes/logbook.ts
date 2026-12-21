@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import type { EntryInput, EntryPhoto, LogbookLinkCounts, SaveEntryResponse } from '@technician/api-contract';
+import type { EntryInput, EntryPhoto, LogbookLinkCounts, SaveEntryResponse } from '@tagzon/api-contract';
 import { requireUser } from '../auth.js';
 import { audit } from '../audit.js';
 import { linkBlockId } from '../changedSince.js';

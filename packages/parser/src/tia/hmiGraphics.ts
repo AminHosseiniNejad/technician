@@ -12,7 +12,7 @@
  * a PNG rendering next to them, and a displayable file always wins over a metafile of the same graphic.
  */
 import { createHash } from 'node:crypto';
-import type { HmiGraphic } from '@technician/program-model';
+import type { HmiGraphic } from '@tagzon/program-model';
 import type { InputFile } from '../types.js';
 
 export const MAX_GRAPHIC_BYTES = 8 * 1024 * 1024;
@@ -132,7 +132,7 @@ export function collectHmiGraphics(files: InputFile[]): { candidates: GraphicCan
     }
     const info = sniffImage(f.data);
     if (!info) {
-      problems.push({ path: norm(f.path), message: 'not a picture format Technician knows; skipped' });
+      problems.push({ path: norm(f.path), message: 'not a picture format Tagzon knows; skipped' });
       continue;
     }
     let base = at.file.replace(IMAGE_EXT, '');

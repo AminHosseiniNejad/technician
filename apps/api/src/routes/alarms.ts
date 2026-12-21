@@ -13,9 +13,9 @@ import type {
   StateConfig,
   StateSuggestion,
   StopCard,
-} from '@technician/api-contract';
-import { NOMINAL } from '@technician/api-contract';
-import { backtest, suggestStates, type SuggestTag } from '@technician/alarms';
+} from '@tagzon/api-contract';
+import { NOMINAL } from '@tagzon/api-contract';
+import { backtest, suggestStates, type SuggestTag } from '@tagzon/alarms';
 import { requireAdmin, requireUser } from '../auth.js';
 import { audit } from '../audit.js';
 import { badRequest, HttpError, notFound } from '../errors.js';

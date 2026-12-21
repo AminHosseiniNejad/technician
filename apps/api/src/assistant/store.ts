@@ -1,5 +1,5 @@
 /** Storing assistant turns: shared by interactive questions and unattended runs. */
-import type { AiTokenUsage, AssistantTrace, AssistantTurn } from '@technician/api-contract';
+import type { AiTokenUsage, AssistantTrace, AssistantTurn } from '@tagzon/api-contract';
 import { usageFromSteps } from './usage.js';
 import type { Db } from '../db.js';
 import type { AskResult } from './agent.js';

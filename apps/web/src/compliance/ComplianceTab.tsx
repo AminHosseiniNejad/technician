@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
-import type { MachineCompliance } from '@technician/api-contract';
+import type { MachineCompliance } from '@tagzon/api-contract';
 import { api, isMock } from '../api/client';
 import { qk, useCompliance, useMachine } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';

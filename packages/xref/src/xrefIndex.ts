@@ -9,8 +9,8 @@ import {
   type ParsedAddress,
   type ProgramModel,
   type Tag,
-} from '@technician/program-model';
-import type { XrefKey, XrefLocation, XrefResult, XrefTarget } from '@technician/api-contract';
+} from '@tagzon/program-model';
+import type { XrefKey, XrefLocation, XrefResult, XrefTarget } from '@tagzon/api-contract';
 
 /**
  * Index of every operand access in one program version.

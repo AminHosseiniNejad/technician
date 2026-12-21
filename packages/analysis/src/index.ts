@@ -1,11 +1,11 @@
 /**
- * @technician/analysis: pure program analysis over one ProgramModel (R2).
+ * @tagzon/analysis: pure program analysis over one ProgramModel (R2).
  * Code to text (LAD, FBD, STL, SCL), program graph, condition cone, tag and alarm cards.
  * No I/O; results are cached per model object.
  */
-import type { NetworkText } from '@technician/api-contract';
-import type { Block, ProgramModel } from '@technician/program-model';
-import type { XrefIndex } from '@technician/xref';
+import type { NetworkText } from '@tagzon/api-contract';
+import type { Block, ProgramModel } from '@tagzon/program-model';
+import type { XrefIndex } from '@tagzon/xref';
 import { analysisFor } from './analysis.js';
 import { blockText } from './networkText.js';
 

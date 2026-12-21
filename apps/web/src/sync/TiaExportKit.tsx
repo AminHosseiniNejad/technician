@@ -28,7 +28,7 @@ export function TiaExportKit({ machineId }: { machineId: string }) {
   const kit = useMutation({
     mutationFn: () => api.downloadTiaExportKit(machineId),
     onSuccess: (blob) => {
-      saveBlob(blob, 'Technician-TIA-export.zip');
+      saveBlob(blob, 'Tagzon-TIA-export.zip');
       void qc.invalidateQueries({ queryKey: qk.uploadTokens(machineId) });
     },
   });

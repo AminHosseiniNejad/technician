@@ -17,7 +17,7 @@ import type {
   WriteRequest,
   WriteRequestInput,
   WriteSettingsInput,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import type { AppDeps } from '../app.js';
 import { requireAdmin, requireUser } from '../auth.js';
 import { audit } from '../audit.js';
@@ -47,7 +47,7 @@ export const writeRoutes =
 
     // the AI assistant can never take part in writing, not even read the write setup (its tool calls carry this header)
     app.addHook('onRequest', async (req) => {
-      if (req.headers['x-technician-assistant']) throw new HttpError(403, 'forbidden', 'The assistant can never request, approve or set up writes');
+      if (req.headers['x-tagzon-assistant']) throw new HttpError(403, 'forbidden', 'The assistant can never request, approve or set up writes');
     });
 
     /** Identity for one action, plus a write level that allows acting from where the request comes from. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { InstalledItem, IoPoint, LoopCheck, LoopPointInput } from '@technician/api-contract';
+import type { InstalledItem, IoPoint, LoopCheck, LoopPointInput } from '@tagzon/api-contract';
 import { countByStatus, filterItems, groupAdvisories, isObsolete, openAdvisoryItems, sortItems, cvssRating } from './lifecycle/lifecycleUtil';
 import { filterIo, groupIo, ioToCsv, ioXrefKey, recheckKeys, selectableKeys, splitSafety } from './io/ioUtil';
 import { backoffMs, PointQueue, type PendingPoint, type PointStore } from './io/pointQueue';

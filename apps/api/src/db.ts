@@ -32,12 +32,12 @@ async function openPglite(opts: { dataDir: string; inMemory?: boolean }): Promis
   } catch (e) {
     if (opts.inMemory) throw e;
     const dir = path.join(opts.dataDir, 'pg');
-    // PGlite only says "failed to initialize properly". The usual causes: another Technician process (API, seed,
+    // PGlite only says "failed to initialize properly". The usual causes: another Tagzon process (API, seed,
     // reset-password) has the folder open, or a process was killed while writing and the database log is damaged.
     throw new Error(
       [
         `Could not open the embedded database in ${dir}.`,
-        '  1. Is another Technician process running (npm run dev:api, seed, reset-password)? Stop it and try again.',
+        '  1. Is another Tagzon process running (npm run dev:api, seed, reset-password)? Stop it and try again.',
         '     Only one process can use this folder at a time.',
         '  2. If nothing else is running, the database is probably damaged (a process was killed while writing).',
         `     Rename the folder (e.g. to ${path.basename(opts.dataDir)}-damaged), then run "npm run seed" for a fresh one.`,

@@ -5,8 +5,9 @@
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { makeUplink, type Uplink } from './uplink.js';
+import { describeProxy, proxyFor } from './proxy.js';
 import { dirname, join } from 'node:path';
-import type { GatewayInstructions, GatewayStatus, GatewaySync, LiveSample, OnlineProtocol, PlcEvent } from '@technician/api-contract';
+import type { GatewayInstructions, GatewayStatus, GatewaySync, LiveSample, OnlineProtocol, PlcEvent } from '@tagzon/api-contract';
 import type { GatewayConfig } from './config.js';
 import type { Link } from './link.js';
 import { PlcLink, type NodeView } from './plc.js';
@@ -14,7 +15,8 @@ import { PollLink } from './pollLink.js';
 import { SampleStore, type Row } from './store.js';
 import type { EventFields, ReadResult } from './opcua/readOnlySession.js';
 import { executeWrite } from './opcua/writer.js';
-import type { GatewayWrite, WriteResult } from '@technician/api-contract';
+import { executeWebApiWrite } from './webapi/webApiWriter.js';
+import type { GatewayWrite, WriteResult } from '@tagzon/api-contract';
 import { readFileSync } from 'node:fs';
 
 export const GATEWAY_VERSION = '0.4.0';
@@ -24,6 +26,8 @@ export interface GatewaySnapshot {
   status: GatewayStatus & { droppedRows: number };
   endpointUrl?: string;
   apiUrl: string;
+  /** v0.22: the proxy to Tagzon, without its password (undefined: direct). */
+  proxy?: string;
   apiError?: string;
   lastSyncAt?: string;
   stoppedLocally: boolean;
@@ -76,10 +80,14 @@ export class Gateway {
       for (const w of todo as GatewayWrite[]) {
         this.writesDone.add(w.id);
         writeFileSync(this.doneFile, JSON.stringify([...this.writesDone].slice(-1000)));
+        const protocol = instr.protocol ?? 'opcua';
+        const wcfg = this.cfg.write ?? { enabled: false, keys: [] };
         const r =
-          (instr.protocol ?? 'opcua') !== 'opcua'
-            ? { id: w.id, ok: false, error: 'Writing is only built for OPC UA', at: new Date().toISOString() }
-            : await executeWrite(this.cfg.write ?? { enabled: false, keys: [] }, { endpointUrl: instr.endpointUrl, approvedThumbprint: instr.approvedThumbprint, pkiDir: this.cfg.pkiDir ?? join(this.cfg.dataDir, 'pki') }, w, this.isStoppedLocally());
+          protocol === 'opcua'
+            ? await executeWrite(wcfg, { endpointUrl: instr.endpointUrl, approvedThumbprint: instr.approvedThumbprint, pkiDir: this.cfg.pkiDir ?? join(this.cfg.dataDir, 'pki') }, w, this.isStoppedLocally())
+            : protocol === 'webapi'
+              ? await executeWebApiWrite(wcfg, { url: instr.endpointUrl, approvedThumbprint: instr.approvedThumbprint }, w, this.isStoppedLocally())
+              : { id: w.id, ok: false, error: 'Writing is built for OPC UA and the Web API (S7comm stays read-only)', at: new Date().toISOString() };
         this.log(r.ok ? `write: ${w.key} ${String(r.before)} -> ${String(r.after)} (request ${w.id})` : `write refused: ${w.key}: ${r.error} (request ${w.id})`);
         this.writeResults.push(r);
       }
@@ -212,6 +220,7 @@ export class Gateway {
       status: this.status(),
       endpointUrl: this.instructions?.endpointUrl,
       apiUrl: this.cfg.apiUrl,
+      proxy: this.cfg.proxy && proxyFor(new URL(this.cfg.apiUrl), this.cfg.proxy) ? describeProxy(this.cfg.proxy) : undefined,
       apiError: this.apiError,
       lastSyncAt: this.lastSyncAt,
       stoppedLocally: this.stoppedLocally,
@@ -270,7 +279,7 @@ export class Gateway {
     const res = await this.uplink(`${this.cfg.apiUrl}/api/gateway/sync`, JSON.stringify(body), { 'content-type': 'application/json', authorization: `Bearer ${this.cfg.gatewayToken}` }, 15_000);
     if (!res.ok) {
       throw new Error(
-        `API answered ${res.status}${res.status === 401 ? ' (gateway token rejected: the connection was removed or paired again; run a new start file from Technician, Online -> Start gateway)' : ''}`,
+        `API answered ${res.status}${res.status === 401 ? ' (gateway token rejected: the connection was removed or paired again; run a new start file from LogiPulse, Online -> Start gateway)' : ''}`,
       );
     }
     const instr = (await res.json()) as GatewayInstructions;

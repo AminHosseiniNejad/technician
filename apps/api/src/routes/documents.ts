@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
-import type { DocumentVisibility, MachineDocument } from '@technician/api-contract';
+import type { DocumentVisibility, MachineDocument } from '@tagzon/api-contract';
 import { requireAdmin } from '../auth.js';
 import { audit } from '../audit.js';
 import { badRequest } from '../errors.js';
@@ -48,7 +48,7 @@ export const documentRoutes =
       if (!CATEGORIES.includes(category)) throw badRequest(`category must be one of ${CATEGORIES.join(', ')}`);
       const visibility = (fields.visibility || 'internal') as DocumentVisibility;
       if (!VISIBILITY.includes(visibility)) throw badRequest('visibility must be public or internal');
-      // declared by the uploader: made with AI outside Technician (AI Act Art. 50 marking in the list and QR page)
+      // declared by the uploader: made with AI outside Tagzon (AI Act Art. 50 marking in the list and QR page)
       const aiGenerated = fields.aiGenerated === 'true';
 
       const sha256 = await files.put(file.data);

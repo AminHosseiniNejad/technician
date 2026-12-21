@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Machine } from '@technician/api-contract';
+import type { Machine } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useMachines } from '../api/hooks';
 import { useI18n, type MessageKey } from '../i18n';

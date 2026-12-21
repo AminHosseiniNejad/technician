@@ -1,0 +1,65 @@
+# LogiPulse gateway (v0.20), installed by install.sh as /etc/systemd/system/logipulse-gateway.service.
+# Reads the PLC (read-only) and sends the values to LogiPulse over outbound HTTPS. No inbound ports: the status
+# page listens on 127.0.0.1 only; on a box without a screen open it through SSH:
+#   ssh -L 8088:127.0.0.1:8088 <user>@<box>   then http://127.0.0.1:8088/ on your PC
+# @PORT@ is replaced by install.sh.
+
+[Unit]
+Description=LogiPulse gateway (reads the PLC, sends to LogiPulse over outbound HTTPS)
+Documentation=file:///opt/logipulse-gateway/README.txt
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+# keep restarting (every RestartSec) however often it fails, e.g. while the network is down
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=logipulse-gateway
+Group=logipulse-gateway
+ExecStart=/opt/logipulse-gateway/node/bin/node /opt/logipulse-gateway/app/gateway.mjs
+WorkingDirectory=/opt/logipulse-gateway/app
+Environment=NODE_ENV=production
+Environment=GATEWAY_DATA_DIR=/var/lib/logipulse-gateway
+Environment=GATEWAY_PORT=@PORT@
+
+# pairing, PLC passwords, buffer and OPC UA certificates: /var/lib/logipulse-gateway, only this user (0700)
+StateDirectory=logipulse-gateway
+StateDirectoryMode=0700
+UMask=0077
+
+# the gateway closes the PLC session and its buffer on SIGINT / SIGTERM
+KillSignal=SIGINT
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=10
+
+# hardening: no privileges, read-only system, nothing but IP networking. No MemoryDenyWriteExecute: V8 needs JIT.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# a blocked call fails instead of killing the gateway
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

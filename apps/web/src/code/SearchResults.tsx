@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { SearchHit } from '@technician/api-contract';
+import type { SearchHit } from '@tagzon/api-contract';
 import { useSearch } from '../api/hooks';
 import { useT, type MessageKey } from '../i18n';
 import { Empty, ErrorBox, Loading } from '../util/Status';

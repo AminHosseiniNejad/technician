@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom';
-import type { HardwareItem, InstalledItem } from '@technician/api-contract';
+import type { HardwareItem, InstalledItem } from '@tagzon/api-contract';
 import { useHardware, useMachineLifecycle } from '../api/hooks';
 import { useT } from '../i18n';
 import { AdvisoryChip, StatusBadge, Unconfirmed } from '../lifecycle/LifecycleUi';

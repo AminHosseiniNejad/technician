@@ -4,7 +4,7 @@
  * device first (IndexedDB) and then syncs; see syncManager.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import type { EntryLink, EntryStatus, EntryType, LogbookEntry } from '@technician/api-contract';
+import type { EntryLink, EntryStatus, EntryType, LogbookEntry } from '@tagzon/api-contract';
 import { Link } from 'react-router-dom';
 import { useIsAdmin } from '../auth/AuthContext';
 import { useT } from '../i18n';

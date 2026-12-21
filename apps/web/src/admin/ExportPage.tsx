@@ -11,7 +11,7 @@ export function ExportPage() {
     const a = document.createElement('a');
     a.href = api.exportUrl();
     const day = new Date().toISOString().slice(0, 10);
-    a.download = isMock ? `technician-export-demo-${day}.json` : `technician-export-${day}.zip`;
+    a.download = isMock ? `tagzon-export-demo-${day}.json` : `tagzon-export-${day}.zip`;
     document.body.appendChild(a);
     a.click();
     a.remove();

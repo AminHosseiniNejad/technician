@@ -3,7 +3,7 @@
  * these tests pin the assumed SimaticML shape until a real TIA Portal V20 export replaces it.
  */
 import { describe, expect, it } from 'vitest';
-import type { HmiDevice, HmiScreen } from '@technician/program-model';
+import type { HmiDevice, HmiScreen } from '@tagzon/program-model';
 import { detectHmiFile, exportHash, hmiColor, HMI_TEMPLATE_FOLDER, parseExport, resolvePlcKey } from '../../src/index.js';
 import type { InputFile } from '../../src/types.js';
 import { loadFixtureFolder } from './helpers.js';

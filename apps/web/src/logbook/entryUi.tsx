@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { EntryLink, EntryStatus, EntryType, LogbookEntry } from '@technician/api-contract';
+import type { EntryLink, EntryStatus, EntryType, LogbookEntry } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { DocLink } from '../documents/DocLink';
 import { useT, type MessageKey } from '../i18n';

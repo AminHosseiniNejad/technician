@@ -1,6 +1,6 @@
-import type { Assignment, NetworkText } from '@technician/api-contract';
-import type { Block, Network } from '@technician/program-model';
-import type { XrefIndex } from '@technician/xref';
+import type { Assignment, NetworkText } from '@tagzon/api-contract';
+import type { Block, Network } from '@tagzon/program-model';
+import type { XrefIndex } from '@tagzon/xref';
 import { render } from './expr.js';
 import { graphAssignments, type RawAssignment } from './graphNet.js';
 import { makeCtx, type OperandCtx } from './operands.js';

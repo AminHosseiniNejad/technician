@@ -3,7 +3,7 @@
  * variant 1 = handover after migration, variant 2 = after commissioning changes.
  * Generic names only.
  */
-import type { Access, Block, HardwareItem, InterfaceSection, Network, ProgramModel, Tag } from '@technician/api-contract';
+import type { Access, Block, HardwareItem, InterfaceSection, Network, ProgramModel, Tag } from '@tagzon/api-contract';
 import { GraphBuilder, op } from '../../code/graphBuilder';
 
 function graphNet(index: number, title: string, comment: string | undefined, language: 'LAD' | 'FBD', build: (g: GraphBuilder) => void): Network {

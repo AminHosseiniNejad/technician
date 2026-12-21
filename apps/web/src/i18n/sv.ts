@@ -9,8 +9,10 @@ import { writeSv } from './write.sv';
 import { usageSv } from './usage.sv';
 import { alarmArchiveSv } from './alarmArchive.sv';
 import { machineLifecycleSv } from './machineLifecycle.sv';
+import { licenceSv } from './licence.sv';
 
 export const sv = {
+  ...licenceSv,
   ...machineLifecycleSv,
   ...alarmArchiveSv,
   ...r2sv,
@@ -21,7 +23,7 @@ export const sv = {
   ...docAiSv,
   ...writeSv,
   ...usageSv,
-  'app.name': 'Technician',
+  'app.name': 'Tagzon',
   'app.skip': 'Hoppa till innehållet',
   'app.offline': 'Du är offline. Kod, versioner och dokument kräver anslutning och sparas aldrig på enheten.',
   'app.demo': 'Demoläge: exempeldata, inget sparas',
@@ -89,7 +91,7 @@ export const sv = {
   'nav.assistantAdmin': 'AI-assistent',
   'ai.title': 'Assistent',
   'ai.unavailable': 'Assistenten finns inte i den här installationen.',
-  'ai.unavailableAdmin': 'Ingen AI-leverantör är konfigurerad på servern. Ange TECHNICIAN_AI_PROVIDER och API-nyckeln i serverns konfiguration (se README), starta om och slå sedan på assistenten här.',
+  'ai.unavailableAdmin': 'Ingen AI-leverantör är konfigurerad på servern. Ange TAGZON_AI_PROVIDER och API-nyckeln i serverns konfiguration (se README), starta om och slå sedan på assistenten här.',
   'ai.offUser': 'Assistenten är inte påslagen. En administratör kan slå på den.',
   'ai.adminIntro': 'Assistenten svarar på frågor utifrån uppgifterna i den här installationen: programversioner och kod, taggar, I/O, larm, HMI-bilder, loggbok, dokument, livscykel, regelefterlevnad och onlinedata. Den kan bara läsa, och varje användare ser bara det som den egna behörigheten tillåter.',
   'ai.provider': 'Leverantör',
@@ -106,7 +108,7 @@ export const sv = {
   'ai.changed': 'Senast ändrad av {who} {when}.',
   'ai.about': 'Gäller: {name}',
   'ai.new': 'Ny konversation',
-  'ai.notice': 'Svaren skapas av AI utifrån uppgifterna i Technician. Varje mening anger sin källa; kontrollera källorna innan du agerar på ett svar.',
+  'ai.notice': 'Svaren skapas av AI utifrån uppgifterna i Tagzon. Varje mening anger sin källa; kontrollera källorna innan du agerar på ett svar.',
   'ai.history': 'Konversationer',
   'ai.noHistory': 'Inga konversationer än.',
   'ai.empty': 'Fråga om en maskin: varför en motor inte startar, var en tagg används, vad som ändrats mellan versioner, vad loggboken säger om ett fel.',
@@ -117,7 +119,7 @@ export const sv = {
   'ai.evidenceEmpty': 'Ett svars källor visas här.',
   'ai.noSources': 'Svaret anger inga källor.',
   'ai.consulted': '{cited} citerade av {n} lästa',
-  'ai.open': 'Öppna i Technician',
+  'ai.open': 'Öppna i Tagzon',
   'ai.refused': 'Modellen avböjde att svara på frågan.',
   'ai.unverified': 'Inte verifierat: de här delarna av svaret stöds inte av någon källa.',
   'ai.meta': 'AI-genererat · {model} · {n} källor lästa',
@@ -134,7 +136,7 @@ export const sv = {
 
   'login.title': 'Logga in',
   'login.sso': 'Logga in med {name}',
-  'login.orLocal': 'eller med ett lokalt Technician-konto:',
+  'login.orLocal': 'eller med ett lokalt Tagzon-konto:',
   'login.username': 'Användarnamn',
   'login.password': 'Lösenord',
   'login.submit': 'Logga in',
@@ -353,9 +355,9 @@ export const sv = {
   'nav.export': 'Exportera all data',
   'nav.branding': 'Företagslogga',
   'branding.title': 'Företagets logga och namn',
-  'branding.intro': 'Företagets logga ersätter Technician-loggan på inloggningssidan och i toppfältet, för alla användare i den här installationen.',
+  'branding.intro': 'Företagets logga ersätter Tagzon-loggan på inloggningssidan och i toppfältet, för alla användare i den här installationen.',
   'branding.preview': 'Förhandsvisning',
-  'branding.noLogo': 'Ingen logga än: Technician-loggan visas.',
+  'branding.noLogo': 'Ingen logga än: Tagzon-loggan visas.',
   'branding.edit': 'Ändra',
   'branding.company': 'Företagsnamn',
   'branding.companyPh': 't.ex. Exempel Tillverkning AB',
@@ -363,7 +365,7 @@ export const sv = {
   'branding.logoHelp': 'PNG, JPEG, SVG, WebP eller GIF, högst 1 MB. En bred logga med genomskinlig bakgrund blir bäst; den visas upp till 40 px hög. Använd bara en logga som företaget äger eller får använda.',
   'branding.save': 'Spara',
   'branding.remove': 'Ta bort loggan',
-  'branding.removeConfirm': 'Ta bort loggan? Technician-loggan visas igen.',
+  'branding.removeConfirm': 'Ta bort loggan? Tagzon-loggan visas igen.',
 
   'machine.tab.logbook': 'Loggbok',
 

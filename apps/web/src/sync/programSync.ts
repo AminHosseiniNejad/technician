@@ -2,7 +2,7 @@
  * Pure helpers for program sync (v0.6): banner selection, change-entry filter, helper command line,
  * checksum hex formatting. No React, no I/O: unit-tested in sync.test.ts.
  */
-import type { LogbookEntry, ProgramStatus, VersionSummary } from '@technician/api-contract';
+import type { LogbookEntry, ProgramStatus, VersionSummary } from '@tagzon/api-contract';
 import type { MessageKey } from '../i18n';
 import type { LogbookEntrySync } from './types';
 
@@ -132,7 +132,7 @@ export function psArg(value: string, alwaysQuote = false): string {
  */
 export function buildHelperCommand(c: HelperCommand): string {
   return [
-    '.\\Export-ToTechnician.ps1',
+    '.\\Export-ToTagzon.ps1',
     '-ProjectPath',
     psArg(c.projectPath, true),
     '-ApiUrl',

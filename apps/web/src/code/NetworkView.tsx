@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { Access, Network, NetworkText, Operand } from '@technician/api-contract';
+import type { Access, Network, NetworkText, Operand } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import { LangBadge } from './Badges';

@@ -1,5 +1,5 @@
 /** What the gateway needs from a PLC link, whatever the protocol (OPC UA: plc.ts, Web API / S7comm: pollLink.ts). */
-import type { ConnectionState, GatewayInstructions, GatewayStatus } from '@technician/api-contract';
+import type { ConnectionState, GatewayInstructions, GatewayStatus } from '@tagzon/api-contract';
 import type { NodeView } from './plc.js';
 
 export interface Link {

@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import { expect } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { zipSync } from 'fflate';
-import type { LiveValue } from '@technician/api-contract';
+import type { LiveValue } from '@tagzon/api-contract';
 import { buildApp } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { openDb, type Db } from '../src/db.js';
@@ -114,7 +114,7 @@ export async function setup(prefix: string, appOpts: Parameters<typeof buildApp>
   const db = await openDb({ dataDir, inMemory: true });
   await createUser(db, { username: 'admin', displayName: 'Admin', role: 'admin', password: 'admin-pass-123' });
   await createUser(db, { username: 'tech', displayName: 'Tech One', role: 'technician', password: 'tech-pass-123' });
-  const app = await buildApp(config, db, { logger: false, ...appOpts });
+  const app = await buildApp(config, db, { logger: false, licensing: 'unlimited', ...appOpts });
   await app.listen({ port: 0, host: '127.0.0.1' });
   const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
   const login = async (username: string, password: string) => {

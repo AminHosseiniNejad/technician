@@ -20,7 +20,7 @@ import type {
   SampleSeries,
   TrendDef,
   WatchTable,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { buildApp } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { openDb, type Db } from '../src/db.js';
@@ -30,7 +30,7 @@ import { startPlcSim, type PlcSim } from '../../plcsim/src/server.js';
 import { Gateway } from '../../gateway/src/gateway.js';
 
 const FIXTURES = path.resolve(__dirname, '../../../fixtures');
-const PKI = path.join(os.tmpdir(), 'technician-test-pki-api');
+const PKI = path.join(os.tmpdir(), 'tagzon-test-pki-api');
 const N = (s: string) => `ns=3;s=${s}`;
 
 function zipFolder(dir: string): Buffer {
@@ -133,7 +133,7 @@ async function setup(prefix: string): Promise<Ctx> {
   const db = await openDb({ dataDir, inMemory: true });
   await createUser(db, { username: 'admin', displayName: 'Admin', role: 'admin', password: 'admin-pass-123' });
   await createUser(db, { username: 'tech', displayName: 'Tech One', role: 'technician', password: 'tech-pass-123' });
-  const app = await buildApp(config, db, { logger: false });
+  const app = await buildApp(config, db, { logger: false, licensing: 'unlimited' });
   await app.listen({ port: 0, host: '127.0.0.1' });
   const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
   const login = async (username: string, password: string) => {
@@ -193,14 +193,14 @@ describe('R3 API: online connection, gateway sync, live values, watch tables, tr
   };
 
   beforeAll(async () => {
-    c = await setup('technician-r3-');
+    c = await setup('tagzon-r3-');
   });
   afterAll(async () => teardown(c));
 
   it('creates the connection (admin only) and returns the gateway token once', async () => {
     const url = `/api/machines/${c.machineId}/online`;
     expect((await c.app.inject({ method: 'GET', url, headers: { cookie: c.tech } })).statusCode).toBe(404);
-    const body = { enabled: true, endpointUrl: 'opc.tcp://127.0.0.1:4999', username: 'technician-ro', samplingMs: 200 };
+    const body = { enabled: true, endpointUrl: 'opc.tcp://127.0.0.1:4999', username: 'tagzon-ro', samplingMs: 200 };
     expect((await c.app.inject({ method: 'PUT', url, headers: { cookie: c.tech }, payload: body })).statusCode).toBe(403);
     expect((await c.app.inject({ method: 'PUT', url, headers: { cookie: c.admin }, payload: { ...body, endpointUrl: 'http://x' } })).statusCode).toBe(400);
     expect((await c.app.inject({ method: 'PUT', url, headers: { cookie: c.admin }, payload: { ...body, retentionDays: 3 } })).statusCode).toBe(400);
@@ -241,9 +241,9 @@ describe('R3 API: online connection, gateway sync, live values, watch tables, tr
     });
     expect(unknown.status).toBe(401);
     const instr = await syncOk();
-    // v0.6: the fixture contains "Technician_Checksum", whose two checksum nodes are always monitored (no other interest yet).
-    expect(instr).toMatchObject({ ackSeq: 0, endpointUrl: 'opc.tcp://127.0.0.1:4999', username: 'technician-ro', samplingMs: 200, enabled: true });
-    expect(instr.nodes.map((n) => n.key)).toEqual(['db:Technician_Checksum.Standard', 'db:Technician_Checksum.Safety']);
+    // v0.6: the fixture contains "Tagzon_Checksum", whose two checksum nodes are always monitored (no other interest yet).
+    expect(instr).toMatchObject({ ackSeq: 0, endpointUrl: 'opc.tcp://127.0.0.1:4999', username: 'tagzon-ro', samplingMs: 200, enabled: true });
+    expect(instr.nodes.map((n) => n.key)).toEqual(['db:Tagzon_Checksum.Standard', 'db:Tagzon_Checksum.Safety']);
     expect(instr.approvedThumbprint).toBeUndefined();
   });
 
@@ -493,7 +493,7 @@ describe('R3 end to end: plcsim -> gateway -> API -> live stream', () => {
   let gw: Gateway | undefined;
 
   beforeAll(async () => {
-    c = await setup('technician-r3e2e-');
+    c = await setup('tagzon-r3e2e-');
     sim = await startPlcSim({ port: await freePort(), pkiDir: path.join(PKI, 'server'), password: 'pw-test', tickMs: 20 });
   });
   afterAll(async () => {
@@ -508,11 +508,11 @@ describe('R3 end to end: plcsim -> gateway -> API -> live stream', () => {
       method: 'PUT',
       url: `/api/machines/${ctx.machineId}/online`,
       headers: { cookie: ctx.admin },
-      payload: { enabled: true, endpointUrl: sim!.endpointUrl, username: 'technician-ro', samplingMs: 100 },
+      payload: { enabled: true, endpointUrl: sim!.endpointUrl, username: 'tagzon-ro', samplingMs: 100 },
     });
     expect(put.statusCode, put.body).toBe(200);
     const cfg = put.json() as OnlineConfig;
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'technician-r3gw-'));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagzon-r3gw-'));
     gw = new Gateway(
       {
         apiUrl: ctx.base,

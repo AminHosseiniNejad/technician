@@ -1,5 +1,5 @@
-import type { Expr } from '@technician/api-contract';
-import type { Access } from '@technician/program-model';
+import type { Expr } from '@tagzon/api-contract';
+import type { Access } from '@tagzon/program-model';
 import { opaque, simplify, negate } from './expr.js';
 import { operandExpr, operandOnLine, type OperandCtx } from './operands.js';
 import type { RawAssignment } from './graphNet.js';

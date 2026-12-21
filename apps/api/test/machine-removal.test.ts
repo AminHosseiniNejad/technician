@@ -3,7 +3,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { MachineRemoval } from '@technician/api-contract';
+import type { MachineRemoval } from '@tagzon/api-contract';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
 
 describe('machine removal', () => {

@@ -1,4 +1,4 @@
-// Production build of the API: bundles our own TypeScript (the API and the @technician/* workspace packages) into
+// Production build of the API: bundles our own TypeScript (the API and the @tagzon/* workspace packages) into
 // minified JavaScript in apps/api/dist, without source maps. npm dependencies stay external and are installed
 // with `npm ci --omit=dev` in the image, so the customer image contains no TypeScript source of ours.
 //   node apps/api/build.mjs        (run from the repo root or apps/api)
@@ -11,13 +11,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const outdir = join(here, 'dist');
 const version = JSON.parse(readFileSync(join(here, '../../package.json'), 'utf8')).version ?? '0.0.0';
 
-/** Bare imports of npm packages stay external; @technician/* workspace packages and relative imports are bundled. */
+/** Bare imports of npm packages stay external; @tagzon/* workspace packages and relative imports are bundled. */
 const externalNpm = {
   name: 'external-npm',
   setup(b) {
     b.onResolve({ filter: /^[^./]/ }, (args) => {
       if (args.kind === 'entry-point' || isAbsolute(args.path)) return undefined;
-      if (args.path.startsWith('@technician/') || args.path.startsWith('node:')) return undefined;
+      if (args.path.startsWith('@tagzon/') || args.path.startsWith('node:')) return undefined;
       return { path: args.path, external: true };
     });
   },
@@ -42,10 +42,10 @@ await build({
   sourcemap: false,
   legalComments: 'none',
   plugins: [externalNpm],
-  define: { __TECHNICIAN_VERSION__: JSON.stringify(version) },
+  define: { __TAGZON_VERSION__: JSON.stringify(version) },
   logLevel: 'info',
 });
 
 // v0.14: the TIA export helper ships with the API, which hands it out in the TIA export kit (tiaExportKit.ts)
 mkdirSync(join(outdir, 'tia-export'), { recursive: true });
-copyFileSync(join(here, '../../tools/tia-export/Export-ToTechnician.ps1'), join(outdir, 'tia-export', 'Export-ToTechnician.ps1'));
+copyFileSync(join(here, '../../tools/tia-export/Export-ToTagzon.ps1'), join(outdir, 'tia-export', 'Export-ToTagzon.ps1'));

@@ -3,7 +3,7 @@
  * The gateway side (first-run page, saved setup) is tested in apps/gateway/test/setup.test.ts against this API.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { GatewayPairing, GatewayPairResult, OnlineConfig } from '@technician/api-contract';
+import type { GatewayPairing, GatewayPairResult, OnlineConfig } from '@tagzon/api-contract';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
 
 describe('gateway pairing', () => {

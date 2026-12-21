@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { AlarmDataset, AlarmFileKind, MachineState, StateConfig, StateSuggestion } from '@technician/api-contract';
+import type { AlarmDataset, AlarmFileKind, MachineState, StateConfig, StateSuggestion } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useStateSuggestions, useVersions } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';

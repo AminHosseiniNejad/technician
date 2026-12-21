@@ -3,7 +3,7 @@
  * Separator: semicolon, tab or comma (detected per row, in that order of preference).
  * A header row is optional (recognised by its words). Cells are trimmed; quotes are removed.
  */
-import type { BulkMachineRow } from '@technician/api-contract';
+import type { BulkMachineRow } from '@tagzon/api-contract';
 
 export interface BulkParseError {
   /** 1-based line number in the pasted text. */

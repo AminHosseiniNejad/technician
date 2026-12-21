@@ -1,5 +1,5 @@
 {
-  "name": "@technician/api",
+  "name": "@tagzon/api",
   "version": "0.5.1",
   "private": true,
   "license": "UNLICENSED",
@@ -11,9 +11,11 @@
     "seed": "tsx src/seed.ts",
     "reset-password": "tsx src/resetPassword.ts",
     "feed:sign": "tsx src/feedSign.ts sign",
-    "feed:keygen": "tsx src/feedSign.ts keygen"
+    "feed:keygen": "tsx src/feedSign.ts keygen",
+    "licence": "tsx src/licence/issue.ts"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6"
   },
@@ -26,6 +28,7 @@
     "@simplewebauthn/server": "^14.2.1",
     "fastify": "^5.12.8",
     "fflate": "^0.8.4",
+    "nodemailer": "^10.6.8",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4"
   }

@@ -27,7 +27,7 @@ import {
   type Part,
   type SectionName,
   type Wire,
-} from '@technician/program-model';
+} from '@tagzon/program-model';
 import type { DecodedFile, ParseContext } from '../types.js';
 import { analyzeScl } from '../text/scl.js';
 import { analyzeStl } from '../text/stl.js';

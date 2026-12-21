@@ -54,19 +54,19 @@ const PRICES: Record<string, ModelPrice> = {
   'claude-sonnet-4-6': r(3, 0.3, 15),
   'claude-haiku-5-5': { ...r(0.1, 0.01, 0.5), long: { over: 100_000, ...r(0.5, 0.05, 2.5) } },
   'claude-haiku-4-5': r(1, 0.1, 5),
-  // built-in test model (TECHNICIAN_AI_PROVIDER=demo): no AI, free
-  'technician-demo': r(0, 0, 0),
+  // built-in test model (TAGZON_AI_PROVIDER=demo): no AI, free
+  'tagzon-demo': r(0, 0, 0),
 };
 
 const WEB_SEARCH_USD = 10 / 1000;
 /** Models before Claude 4.6 do not take inference_geo, so no multiplier. */
-const NO_GEO = new Set(['claude-haiku-4-5', 'technician-demo']);
+const NO_GEO = new Set(['claude-haiku-4-5', 'tagzon-demo']);
 
 const base = (model: string) => model.replace(/-\d{8}$/, '');
 
-/** TECHNICIAN_AI_PRICE="input,output[,cacheRead]" overrides every model (a local model with a known cost). */
+/** TAGZON_AI_PRICE="input,output[,cacheRead]" overrides every model (a local model with a known cost). */
 function override(env: NodeJS.ProcessEnv): ModelPrice | undefined {
-  const o = env.TECHNICIAN_AI_PRICE?.split(',').map(Number);
+  const o = env.TAGZON_AI_PRICE?.split(',').map(Number);
   if (!o || o.length < 2 || !o.every(Number.isFinite)) return undefined;
   return r(o[0]!, o[2] ?? o[0]! / 10, o[1]!);
 }

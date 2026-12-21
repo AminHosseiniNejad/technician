@@ -5,8 +5,8 @@ import { createServer } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { zipSync } from 'fflate';
-import type { HmiDeviceSummary, HmiScreenView, HmiUsage, LiveValue, OnlineConfig } from '@technician/api-contract';
-import type { HmiDevice, HmiItem, ProgramModel } from '@technician/program-model';
+import type { HmiDeviceSummary, HmiScreenView, HmiUsage, LiveValue, OnlineConfig } from '@tagzon/api-contract';
+import type { HmiDevice, HmiItem, ProgramModel } from '@tagzon/program-model';
 import { buildApp } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { openDb, type Db } from '../src/db.js';
@@ -17,7 +17,7 @@ import { Gateway } from '../../gateway/src/gateway.js';
 const FIXTURES = path.resolve(__dirname, '../../../fixtures');
 const DEMO = path.join(FIXTURES, 'tia/conveyor-pump-line');
 const HMI_FIXTURE = path.join(DEMO, 'HMI_1');
-const PKI = path.join(os.tmpdir(), 'technician-test-pki-hmi');
+const PKI = path.join(os.tmpdir(), 'tagzon-test-pki-hmi');
 
 function zipFolder(dir: string): Buffer {
   const out: Record<string, Uint8Array> = {};
@@ -186,7 +186,7 @@ async function setup(prefix: string, opts: { synthetic?: boolean; listen?: boole
   const db = await openDb({ dataDir, inMemory: true });
   await createUser(db, { username: 'admin', displayName: 'Admin', role: 'admin', password: 'admin-pass-123' });
   await createUser(db, { username: 'tech', displayName: 'Tech One', role: 'technician', password: 'tech-pass-123' });
-  const app = await buildApp(config, db, { logger: false });
+  const app = await buildApp(config, db, { logger: false, licensing: 'unlimited' });
   let base = '';
   if (opts.listen) {
     await app.listen({ port: 0, host: '127.0.0.1' });
@@ -235,7 +235,7 @@ describe('v0.7 HMI API (synthetic device)', () => {
   };
 
   beforeAll(async () => {
-    c = await setup('technician-hmi-', { synthetic: true });
+    c = await setup('tagzon-hmi-', { synthetic: true });
   });
   afterAll(async () => teardown(c));
 
@@ -339,7 +339,7 @@ describe('v0.7 HMI API (synthetic device)', () => {
 describe('v0.7 HMI API: a version without HMI', () => {
   let c: Ctx;
   beforeAll(async () => {
-    c = await setup('technician-hmi-none-');
+    c = await setup('tagzon-hmi-none-');
     const row = (await c.db.query<{ model: ProgramModel | string }>('SELECT model FROM program_versions WHERE id = $1', [c.versionId])).rows[0]!;
     const model = typeof row.model === 'string' ? (JSON.parse(row.model) as ProgramModel) : row.model;
     delete model.hmi; // a version stored before v0.7
@@ -370,7 +370,7 @@ describe.skipIf(!hasFixture)('v0.7 HMI API: fixture conveyor-pump-line/HMI_1', (
     return r.json() as T;
   };
   beforeAll(async () => {
-    c = await setup('technician-hmi-fx-');
+    c = await setup('tagzon-hmi-fx-');
   });
   afterAll(async () => teardown(c));
 
@@ -413,7 +413,7 @@ describe('v0.7 HMI end to end: screen liveKeys -> plcsim -> gateway -> live stre
 
   beforeAll(async () => {
     // With the real fixture the screen comes from the parser; without it, from the synthetic device.
-    c = await setup('technician-hmie2e-', { synthetic: !hasFixture, listen: true });
+    c = await setup('tagzon-hmie2e-', { synthetic: !hasFixture, listen: true });
     sim = await startPlcSim({ port: await freePort(), pkiDir: path.join(PKI, 'server'), password: 'pw-test', tickMs: 20 });
   });
   afterAll(async () => {
@@ -439,11 +439,11 @@ describe('v0.7 HMI end to end: screen liveKeys -> plcsim -> gateway -> live stre
       method: 'PUT',
       url: `/api/machines/${ctx.machineId}/online`,
       headers: { cookie: ctx.admin },
-      payload: { enabled: true, endpointUrl: sim!.endpointUrl, username: 'technician-ro', samplingMs: 100 },
+      payload: { enabled: true, endpointUrl: sim!.endpointUrl, username: 'tagzon-ro', samplingMs: 100 },
     });
     expect(put.statusCode, put.body).toBe(200);
     const cfg = put.json() as OnlineConfig;
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'technician-hmigw-'));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagzon-hmigw-'));
     gw = new Gateway(
       {
         apiUrl: ctx.base,

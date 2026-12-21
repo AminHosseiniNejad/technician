@@ -1,4 +1,4 @@
-import { normalizeAddress, parseBlockRef, type Operand } from '@technician/program-model';
+import { normalizeAddress, parseBlockRef, type Operand } from '@tagzon/program-model';
 
 const LITERAL =
   /^(TRUE|FALSE|[+-]?\d+(\.\d+)?([eE][+-]?\d+)?|(B|W|DW|L|LW)?#?16#[0-9A-F_]+|(B|W|DW)?#?2#[01_]+|(L|B|W|DW)#[+-]?\d+|(S5T|S5TIME|T|TIME|LT|D|DATE|TOD|TIME_OF_DAY|DT|DATE_AND_TIME|C)#[^\s]+|'.*'|".*"\s*#.*|(INT|DINT|REAL|BYTE|WORD|DWORD|BOOL|USINT|UINT|UDINT|SINT|LREAL|CHAR)#.+)$/i;

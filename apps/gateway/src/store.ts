@@ -7,7 +7,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LiveSample, PlcEvent } from '@technician/api-contract';
+import type { LiveSample, PlcEvent } from '@tagzon/api-contract';
 
 export type Row = ({ t: 's' } & LiveSample) | ({ t: 'e' } & PlcEvent);
 type NewRow = ({ t: 's' } & Omit<LiveSample, 'seq'>) | ({ t: 'e' } & Omit<PlcEvent, 'seq'>);

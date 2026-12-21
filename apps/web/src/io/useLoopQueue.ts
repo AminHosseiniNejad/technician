@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import type { LoopCheck } from '@technician/api-contract';
+import type { LoopCheck } from '@tagzon/api-contract';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { qk } from '../api/hooks';
@@ -59,7 +59,7 @@ export function flushSoon(userId: string | undefined, onDone?: (checks: Map<stri
   void loopQueue.flush(userId).then((r) => onDone?.(r.checks));
 }
 
-const NAMES_KEY = 'technician.loop.names';
+const NAMES_KEY = 'tagzon.loop.names';
 
 /** The two names (at the device / at the PLC) are remembered for the browser session. */
 export function loadNames(): { checkedByName: string; witnessName: string } {

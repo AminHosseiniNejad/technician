@@ -1,4 +1,4 @@
-import type { BlockKind, ParseDiagnostic, ProgramModel, SourceFileKind } from '@technician/program-model';
+import type { BlockKind, ParseDiagnostic, ProgramModel, SourceFileKind } from '@tagzon/program-model';
 
 /** One file from the customer's export (folder or zip, flattened). */
 export interface InputFile {

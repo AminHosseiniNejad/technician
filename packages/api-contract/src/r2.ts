@@ -4,8 +4,8 @@
  * (categories only decide what the default view folds away).
  *
  * Pure logic lives in two packages that the API calls:
- * - @technician/analysis: code-to-text, program graph, condition cone, tag and alarm cards.
- * - @technician/alarms: log importers, occurrences, states, stops, categories, episodes, ranking, KPIs.
+ * - @tagzon/analysis: code-to-text, program graph, condition cone, tag and alarm cards.
+ * - @tagzon/alarms: log importers, occurrences, states, stops, categories, episodes, ranking, KPIs.
  */
 
 // ================================================================ S-IR: code to text, graph, cone

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Machine } from '@technician/api-contract';
+import type { Machine } from '@tagzon/api-contract';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { useMachines } from '../api/hooks';

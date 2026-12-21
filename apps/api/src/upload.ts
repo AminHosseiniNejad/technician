@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate';
 import type { FastifyRequest } from 'fastify';
-import type { InputFile } from '@technician/parser';
+import type { InputFile } from '@tagzon/parser';
 import { badRequest, HttpError } from './errors.js';
 
 export interface UploadedFile {

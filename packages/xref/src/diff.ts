@@ -1,5 +1,5 @@
-import type { Block, Endpoint, InterfaceSection, Member, Network, Part, ProgramModel } from '@technician/program-model';
-import type { BlockDiff, BlockDiffSummary, DiffStatus } from '@technician/api-contract';
+import type { Block, Endpoint, InterfaceSection, Member, Network, Part, ProgramModel } from '@tagzon/program-model';
+import type { BlockDiff, BlockDiffSummary, DiffStatus } from '@tagzon/api-contract';
 
 /**
  * Block-level comparison of two program versions. `after` is the newer version.

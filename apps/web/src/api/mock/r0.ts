@@ -15,7 +15,7 @@ import type {
   SaveEntryResponse,
   User,
   UserWithStatus,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { ApiRequestError, type Api } from '../client';
 import * as an from './analysis';
 
@@ -605,7 +605,7 @@ export function createR0(d: Deps): {
     exportUrl() {
       // The mock cannot build a zip: a JSON file with the same parts stands in for it.
       const data = {
-        manifest: { format: 'technician-export (demo, JSON instead of zip)', exportedAt: new Date().toISOString() },
+        manifest: { format: 'tagzon-export (demo, JSON instead of zip)', exportedAt: new Date().toISOString() },
         machines: d.machines,
         users: Object.values(d.users).map((a) => a.user),
         logbook: [...entries.values()],

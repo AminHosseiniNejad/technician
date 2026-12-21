@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import type { EntryStatus, EntryType } from '@technician/api-contract';
+import type { EntryStatus, EntryType } from '@tagzon/api-contract';
 import { useLogbook, useVersions } from '../api/hooks';
 import { useT } from '../i18n';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';

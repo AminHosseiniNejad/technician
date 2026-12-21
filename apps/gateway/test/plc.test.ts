@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GatewayInstructions } from '@technician/api-contract';
+import type { GatewayInstructions } from '@tagzon/api-contract';
 import type { ReadResult } from '../src/opcua/readOnlySession.js';
 import { PlcLink } from '../src/plc.js';
 

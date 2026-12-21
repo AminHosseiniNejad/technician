@@ -1,5 +1,5 @@
-import type { Expr } from '@technician/api-contract';
-import type { GraphBody, Operand, Part } from '@technician/program-model';
+import type { Expr } from '@tagzon/api-contract';
+import type { GraphBody, Operand, Part } from '@tagzon/program-model';
 import { and, negate, opaque, or, simplify, TRUE, isTrue } from './expr.js';
 import { operandExpr, type OperandCtx } from './operands.js';
 

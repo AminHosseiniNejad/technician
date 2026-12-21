@@ -274,7 +274,7 @@ export async function connectReadOnly(opts: ConnectOptions): Promise<ReadOnlyCon
   });
   await clientCertificateManager.initialize();
   const client = OPCUAClient.create({
-    applicationName: 'Technician Gateway',
+    applicationName: 'LogiPulse Gateway',
     applicationUri: 'urn:technician:gateway',
     securityMode: MessageSecurityMode.SignAndEncrypt,
     securityPolicy: SecurityPolicy.Basic256Sha256,

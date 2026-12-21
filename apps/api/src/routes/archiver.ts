@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import type { ArchiveAddResult, ArchiveOverview, ArchivePolicyInput, ArchivePv, ArchivePvInput, ArchiveSeries, NodeMapping } from '@technician/api-contract';
+import type { ArchiveAddResult, ArchiveOverview, ArchivePolicyInput, ArchivePv, ArchivePvInput, ArchiveSeries, NodeMapping } from '@tagzon/api-contract';
 import { requireAdmin, requireUser } from '../auth.js';
 import { audit } from '../audit.js';
 import { badRequest, notFound } from '../errors.js';

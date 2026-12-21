@@ -303,7 +303,7 @@ export interface AlarmText {
 // ---------------------------------------------------------------- HMI (v0.7, WinCC Comfort/Advanced)
 
 /**
- * One HMI device (operator panel) as exported with TIA Portal Openness. Technician only displays it:
+ * One HMI device (operator panel) as exported with TIA Portal Openness. Tagzon only displays it:
  * buttons and input fields never act, and nothing is ever written to the HMI or the PLC.
  */
 export interface HmiDevice {
@@ -430,7 +430,7 @@ export interface HmiItem {
   text?: string;
   /** IO field output format, e.g. "s999.9". */
   format?: string;
-  /** IO field mode as configured on the panel. In Technician everything is display-only. */
+  /** IO field mode as configured on the panel. In Tagzon everything is display-only. */
   mode?: 'output' | 'input' | 'input-output';
   /** Unit text shown after the value, when configured. */
   unit?: string;

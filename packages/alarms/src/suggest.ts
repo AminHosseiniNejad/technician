@@ -2,7 +2,7 @@
  * State wizard suggestions from tag names and comments (English, Swedish, German):
  * run bits, mode tags and operator-action triggers (E-stop, doors, safety).
  */
-import type { StateSuggestion } from '@technician/api-contract';
+import type { StateSuggestion } from '@tagzon/api-contract';
 
 export interface SuggestTag {
   key: string;

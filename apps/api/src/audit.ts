@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { AuditEvent, AuditVerification } from '@technician/api-contract';
+import type { AuditEvent, AuditVerification } from '@tagzon/api-contract';
 import type { Db } from './db.js';
 
 /**

@@ -1,6 +1,6 @@
-import { normalizeAddress, type Operand } from '@technician/program-model';
-import type { XrefIndex } from '@technician/xref';
-import type { WatchTable } from '@technician/api-contract';
+import { normalizeAddress, type Operand } from '@tagzon/program-model';
+import type { XrefIndex } from '@tagzon/xref';
+import type { WatchTable } from '@tagzon/api-contract';
 
 type Format = NonNullable<WatchTable['keys'][number]['format']>;
 

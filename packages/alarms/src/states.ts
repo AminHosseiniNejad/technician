@@ -1,5 +1,5 @@
 /** Machine states from the run bit / mode tag, and stops from run-bit falling edges or the stop list. */
-import type { MachineState, StateConfig, Stop } from '@technician/api-contract';
+import type { MachineState, StateConfig, Stop } from '@tagzon/api-contract';
 import type { StateSegment, StopListEntry, TagSample } from './types.js';
 import { hash, iso, ms, normKey } from './util.js';
 

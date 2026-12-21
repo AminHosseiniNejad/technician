@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { AdvisoryHit, AdvisoryMatch, InstalledItem, LifecycleStatus } from '@technician/api-contract';
+import type { AdvisoryHit, AdvisoryMatch, InstalledItem, LifecycleStatus } from '@tagzon/api-contract';
 import { useI18n, type MessageKey, type TFunction } from '../i18n';
 import { formatDate } from '../util/format';
 import { Icon, type IconName } from '../util/Status';

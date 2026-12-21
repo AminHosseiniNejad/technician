@@ -3,7 +3,7 @@
  * or region, every AI feature is off until an admin approves the new one.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AssistantStatus } from '@technician/api-contract';
+import type { AssistantStatus } from '@tagzon/api-contract';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -40,14 +40,14 @@ describe('AI approval per provider', () => {
     expect((on.json() as AssistantStatus).enabled).toBe(true);
 
     // the same database, served with another provider (a restart with new settings)
-    other = await buildApp({ ...loadConfig({}), dataDir: ctx.dataDir }, ctx.db, { logger: false, assistant: new OtherProvider() });
+    other = await buildApp({ ...loadConfig({}), dataDir: ctx.dataDir }, ctx.db, { logger: false, licensing: 'unlimited', assistant: new OtherProvider() });
     const get = (url: string, cookie: string) => other!.inject({ url, headers: { cookie } });
     const post = (url: string, cookie: string, payload: object) => other!.inject({ method: 'POST', url, headers: { cookie }, payload });
 
     const st = (await get('/api/assistant/status', ctx.admin)).json() as AssistantStatus;
     expect(st.enabled).toBe(false);
     expect(st.provider?.model).toBe('claude-haiku-5-5');
-    expect(st.providerChanged).toMatchObject({ model: 'technician-demo' });
+    expect(st.providerChanged).toMatchObject({ model: 'tagzon-demo' });
 
     // every AI feature refuses
     expect((await post('/api/assistant/ask', ctx.tech, { question: 'What is this machine?', machineId: ctx.machineId })).statusCode).toBe(503);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'react-router-dom';
-import type { AlarmDataset } from '@technician/api-contract';
+import type { AlarmDataset } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useAlarmDataset, useAlarmDatasets, useVersions } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';

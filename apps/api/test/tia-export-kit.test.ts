@@ -24,12 +24,12 @@ describe('TIA export kit', () => {
     expect(r.statusCode).toBe(200);
     expect(r.headers['content-type']).toBe('application/zip');
     const files = unzipSync(new Uint8Array(r.rawPayload));
-    expect(Object.keys(files).filter((n) => !n.endsWith('/')).sort()).toEqual(['Technician-TIA-export/Export-ToTechnician.ps1', 'Technician-TIA-export/README.txt', 'Technician-TIA-export/Start-TIA-Export.cmd']);
-    expect(strFromU8(files['Technician-TIA-export/Export-ToTechnician.ps1']!)).toContain('READ-ONLY GUARANTEE');
-    const cmd = strFromU8(files['Technician-TIA-export/Start-TIA-Export.cmd']!);
+    expect(Object.keys(files).filter((n) => !n.endsWith('/')).sort()).toEqual(['Tagzon-TIA-export/Export-ToTagzon.ps1', 'Tagzon-TIA-export/README.txt', 'Tagzon-TIA-export/Start-TIA-Export.cmd']);
+    expect(strFromU8(files['Tagzon-TIA-export/Export-ToTagzon.ps1']!)).toContain('READ-ONLY GUARANTEE');
+    const cmd = strFromU8(files['Tagzon-TIA-export/Start-TIA-Export.cmd']!);
     expect(cmd).toContain(`-MachineId ${ctx.machineId}`);
     expect(cmd).toContain('-Attach');
-    const token = /TECHNICIAN_UPLOAD_TOKEN=(tup_[0-9a-f]{32}_[A-Za-z0-9_-]{43})"/.exec(cmd)?.[1];
+    const token = /TAGZON_UPLOAD_TOKEN=(tup_[0-9a-f]{32}_[A-Za-z0-9_-]{43})"/.exec(cmd)?.[1];
     expect(token).toBeTruthy();
 
     // the token is listed for the machine (so it can be revoked) and authenticates its uploads
@@ -43,7 +43,7 @@ describe('TIA export kit', () => {
 
   it('writes only safe values into the launcher', () => {
     const o = { apiUrl: 'http://localhost:3001', machineId: '00000000-0000-0000-0000-000000000000', machineName: 'Line 1 & %x%', token: `tup_${'a'.repeat(32)}_${'b'.repeat(43)}`, createdAt: new Date().toISOString() };
-    expect(launcher(o)).toContain('Technician TIA export - Line 1  x');
+    expect(launcher(o)).toContain('Tagzon TIA export - Line 1  x');
     expect(() => launcher({ ...o, apiUrl: 'http://x" & calc' })).toThrow();
     expect(() => launcher({ ...o, token: 'tup_x & y' })).toThrow();
   });

@@ -857,4 +857,51 @@ CREATE TABLE deleted_machines (
 );
 `,
   },
+  {
+    // v0.17: alarm notifications. Recipients per machine (email or SMS); every message sent or failed is logged.
+    version: 23,
+    sql: `
+CREATE TABLE alarm_recipients (
+  id UUID PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('email', 'sms')),
+  address TEXT NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT true,
+  created_by_name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (machine_id, channel, address)
+);
+CREATE TABLE alarm_notifications (
+  id UUID PRIMARY KEY,
+  machine_id UUID NOT NULL REFERENCES machines(id) ON DELETE CASCADE,
+  recipient_id UUID REFERENCES alarm_recipients(id) ON DELETE SET NULL,
+  recipient_name TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  address TEXT NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+  alarms INT NOT NULL,
+  text TEXT NOT NULL,
+  error TEXT,
+  test BOOLEAN NOT NULL DEFAULT false
+);
+CREATE INDEX alarm_notifications_machine ON alarm_notifications (machine_id, at DESC);
+`,
+  },
+  {
+    // v0.18 licence: the installed signed licence file, this installation's id, the licence clock, covered machines
+    version: 24,
+    sql: `
+CREATE TABLE licence_state (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  installation_id UUID NOT NULL,
+  file TEXT,
+  installed_at TIMESTAMPTZ,
+  installed_by_name TEXT,
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE machines ADD COLUMN licence_seat BOOLEAN NOT NULL DEFAULT false;
+`,
+  },
 ];

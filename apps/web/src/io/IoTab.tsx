@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { IoPoint, LoopCheck } from '@technician/api-contract';
+import type { IoPoint, LoopCheck } from '@tagzon/api-contract';
 import { api, isMock } from '../api/client';
 import { useIoList, useLoopChecks, useVersions } from '../api/hooks';
 import { useI18n, type TFunction } from '../i18n';

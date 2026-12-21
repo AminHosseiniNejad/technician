@@ -15,7 +15,7 @@ import {
   type AuthenticatorTransport,
   type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
-import type { StepUp, User, WriteAction, WriteLevel, WriteOrigin } from '@technician/api-contract';
+import type { StepUp, User, WriteAction, WriteLevel, WriteOrigin } from '@tagzon/api-contract';
 import type { Config } from '../config.js';
 import type { Db } from '../db.js';
 import { verifyPassword } from '../auth.js';
@@ -117,7 +117,7 @@ export async function passkeysOf(db: Db, userId: string): Promise<PasskeyRow[]> 
 export async function registrationOptions(db: Db, config: Config, user: User) {
   const existing = await passkeysOf(db, user.id);
   const options = await generateRegistrationOptions({
-    rpName: 'Technician',
+    rpName: 'Tagzon',
     rpID: config.webauthnRpId,
     userName: user.username,
     userDisplayName: user.displayName,

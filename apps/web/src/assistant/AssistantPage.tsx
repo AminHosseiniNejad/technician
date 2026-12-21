@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AssistantConversationDetail, AssistantModelOption, AssistantSource, AssistantStatus, AssistantTrace, AssistantTurn } from '@technician/api-contract';
+import type { AssistantConversationDetail, AssistantModelOption, AssistantSource, AssistantStatus, AssistantTrace, AssistantTurn } from '@tagzon/api-contract';
 import { AssistantChart } from './AssistantChart';
 import { api } from '../api/client';
 import { useUser } from '../auth/AuthContext';
@@ -54,7 +54,7 @@ export function MachineAssistantTab() {
   return <AssistantChat fixedMachineId={machineId} versionId={versionId} />;
 }
 
-const MODEL_KEY = 'technician.aiModel';
+const MODEL_KEY = 'tagzon.aiModel';
 
 /** v0.14: "Claude Haiku 5.5 · Basic · $0.10 in / $0.50 out per million tokens". */
 function modelText(t: ReturnType<typeof useT>, m: AssistantModelOption): string {
@@ -90,7 +90,7 @@ function AssistantSetup() {
   const t = useT();
   const status = useAssistantStatus();
   const [checked, setChecked] = useState(false);
-  const env = 'TECHNICIAN_AI_PROVIDER=anthropic\nTECHNICIAN_AI_API_KEY=sk-ant-...\nTECHNICIAN_AI_MODEL=claude-opus-5-5';
+  const env = 'TAGZON_AI_PROVIDER=anthropic\nTAGZON_AI_API_KEY=sk-ant-...\nTAGZON_AI_MODEL=claude-opus-5-5';
   const restart = 'docker compose -f deploy/compose.yaml --env-file deploy/.env up -d';
   return (
     <div className="card assistant-settings">

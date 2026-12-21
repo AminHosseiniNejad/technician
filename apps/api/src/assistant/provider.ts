@@ -3,7 +3,7 @@
  * deployment, a local model) is one more class. Messages use the Anthropic Messages API shapes as the internal
  * format.
  *
- * Off by default: without TECHNICIAN_AI_PROVIDER no provider exists and every AI route answers 503. Even with one,
+ * Off by default: without TAGZON_AI_PROVIDER no provider exists and every AI route answers 503. Even with one,
  * an admin must switch the assistant on in the app (assistant_settings) after reading where the data goes.
  */
 import Anthropic from '@anthropic-ai/sdk';
@@ -60,27 +60,27 @@ export interface AiConfig {
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export function aiConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AiConfig | undefined {
-  const p = env.TECHNICIAN_AI_PROVIDER?.trim().toLowerCase();
+  const p = env.TAGZON_AI_PROVIDER?.trim().toLowerCase();
   if (!p || p === 'off' || p === 'none') return undefined;
-  if (p !== 'anthropic' && p !== 'local' && p !== 'demo') throw new Error(`TECHNICIAN_AI_PROVIDER: unknown provider "${p}" (supported: anthropic, local, demo)`);
+  if (p !== 'anthropic' && p !== 'local' && p !== 'demo') throw new Error(`TAGZON_AI_PROVIDER: unknown provider "${p}" (supported: anthropic, local, demo)`);
   // built-in test model: no AI, no network, no cost (assistant/demoProvider.ts)
   if (p === 'demo') return { provider: 'demo', model: DEMO_MODEL, effort: 'low', fallback: false };
   if (p === 'local') {
-    const baseURL = env.TECHNICIAN_AI_BASE_URL?.trim();
-    const model = env.TECHNICIAN_AI_MODEL?.trim();
-    if (!baseURL || !model) throw new Error('TECHNICIAN_AI_PROVIDER=local needs TECHNICIAN_AI_BASE_URL (e.g. http://gpu-host:8000/v1) and TECHNICIAN_AI_MODEL');
-    return { provider: 'local', apiKey: env.TECHNICIAN_AI_API_KEY?.trim() || undefined, model, effort: 'high', baseURL, inferenceGeo: env.TECHNICIAN_AI_INFERENCE_GEO?.trim() || 'on site', fallback: false };
+    const baseURL = env.TAGZON_AI_BASE_URL?.trim();
+    const model = env.TAGZON_AI_MODEL?.trim();
+    if (!baseURL || !model) throw new Error('TAGZON_AI_PROVIDER=local needs TAGZON_AI_BASE_URL (e.g. http://gpu-host:8000/v1) and TAGZON_AI_MODEL');
+    return { provider: 'local', apiKey: env.TAGZON_AI_API_KEY?.trim() || undefined, model, effort: 'high', baseURL, inferenceGeo: env.TAGZON_AI_INFERENCE_GEO?.trim() || 'on site', fallback: false };
   }
-  const effort = (env.TECHNICIAN_AI_EFFORT?.trim() || 'high') as AiConfig['effort'];
-  if (!EFFORTS.includes(effort)) throw new Error(`TECHNICIAN_AI_EFFORT must be one of ${EFFORTS.join(', ')}`);
+  const effort = (env.TAGZON_AI_EFFORT?.trim() || 'high') as AiConfig['effort'];
+  if (!EFFORTS.includes(effort)) throw new Error(`TAGZON_AI_EFFORT must be one of ${EFFORTS.join(', ')}`);
   return {
     provider: 'anthropic',
-    apiKey: env.TECHNICIAN_AI_API_KEY?.trim() || undefined, // else the SDK reads ANTHROPIC_API_KEY
-    model: env.TECHNICIAN_AI_MODEL?.trim() || 'claude-opus-5-5',
+    apiKey: env.TAGZON_AI_API_KEY?.trim() || undefined, // else the SDK reads ANTHROPIC_API_KEY
+    model: env.TAGZON_AI_MODEL?.trim() || 'claude-opus-5-5',
     effort,
-    baseURL: env.TECHNICIAN_AI_BASE_URL?.trim() || undefined,
-    inferenceGeo: env.TECHNICIAN_AI_INFERENCE_GEO?.trim() || undefined,
-    fallback: env.TECHNICIAN_AI_FALLBACK?.trim().toLowerCase() !== 'off',
+    baseURL: env.TAGZON_AI_BASE_URL?.trim() || undefined,
+    inferenceGeo: env.TAGZON_AI_INFERENCE_GEO?.trim() || undefined,
+    fallback: env.TAGZON_AI_FALLBACK?.trim().toLowerCase() !== 'off',
   };
 }
 
@@ -120,7 +120,7 @@ export class AnthropicProvider implements AssistantProvider {
       thinking: { type: 'adaptive' },
       output_config: { effort: req.effort ?? this.cfg.effort, ...(req.jsonSchema ? { format: { type: 'json_schema' as const, schema: req.jsonSchema } } : {}) },
       ...(this.cfg.inferenceGeo ? { inference_geo: this.cfg.inferenceGeo } : {}),
-      // a declined request is re-run on a fallback model chosen by the API (opt out: TECHNICIAN_AI_FALLBACK=off);
+      // a declined request is re-run on a fallback model chosen by the API (opt out: TAGZON_AI_FALLBACK=off);
       // Claude Haiku 5.5 has no server-side fallback
       ...(this.cfg.fallback && supportsFallback(model) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
     });

@@ -1,4 +1,4 @@
-import type { ArchiveSeries } from '@technician/api-contract';
+import type { ArchiveSeries } from '@tagzon/api-contract';
 import type { Db } from '../db.js';
 
 /**

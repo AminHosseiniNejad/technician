@@ -3,7 +3,7 @@
  * machine. HMI tags point at the demo program's PLC tags, so the R3 mock live stream (./plcSim) drives them.
  * Like the real API, nothing here accepts an HMI action.
  */
-import type { HmiDevice, HmiDeviceSummary, HmiItem, HmiScreen, HmiScreenView, HmiTag, HmiUsage, User } from '@technician/api-contract';
+import type { HmiDevice, HmiDeviceSummary, HmiItem, HmiScreen, HmiScreenView, HmiTag, HmiUsage, User } from '@tagzon/api-contract';
 import type { Api, ApiRequestError } from '../client';
 
 type HmiApi = Pick<Api, 'hmiDevices' | 'hmiScreen' | 'hmiUsage'>;

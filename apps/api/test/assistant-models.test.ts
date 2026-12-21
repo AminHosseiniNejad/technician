@@ -3,7 +3,7 @@
  * names the offered set, so a new set needs the admin's confirmation again.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AssistantStatus } from '@technician/api-contract';
+import type { AssistantStatus } from '@tagzon/api-contract';
 import { DemoProvider } from '../src/assistant/demoProvider.js';
 import type { ProviderRequest, ProviderResponse } from '../src/assistant/provider.js';
 import { supportsFallback } from '../src/assistant/models.js';

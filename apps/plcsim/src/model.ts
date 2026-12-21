@@ -11,14 +11,14 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseExport } from '@technician/parser';
-import type { Member, ProgramModel } from '@technician/program-model';
+import { parseExport } from '@tagzon/parser';
+import type { Member, ProgramModel } from '@tagzon/program-model';
 
 export const S7_NAMESPACE_URI = 'http://www.siemens.com/simatic-s7-opcua';
 
 /**
  * S7 types the simulator serves. TIA Time is a 32-bit ms value, served as DInt. ByteArray = Array[0..n] of Byte
- * (served as one Byte[] node, like the S7-1500 does for a whole array; used by "Technician_Checksum").
+ * (served as one Byte[] node, like the S7-1500 does for a whole array; used by "Tagzon_Checksum").
  */
 export type SimType = 'Bool' | 'Int' | 'DInt' | 'Real' | 'Word' | 'ByteArray';
 

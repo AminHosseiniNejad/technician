@@ -2,11 +2,12 @@
  * Lifecycle feed bundle signing (Ed25519). Run on the machine that holds the private key,
  * never on the server; keys never go into the repository.
  *
- *   npm run feed:keygen -- <private-key.pem>          new keypair; prints the public key for TECHNICIAN_FEED_KEYS
+ *   npm run feed:keygen -- <private-key.pem>          new keypair; prints the public key for TAGZON_FEED_KEYS
  *   npm run feed:sign -- <bundle.json> <private-key.pem>   writes <bundle.json>.sig (base64 signature)
  *
  * Relative paths are taken from the folder npm was started in.
  */
+import './legacyEnv.js'; // first: TECHNICIAN_* settings still work as TAGZON_*
 import fs from 'node:fs';
 import path from 'node:path';
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
@@ -31,7 +32,7 @@ if (cmd === 'keygen') {
   const raw = rawPublicKey(publicKey);
   console.log(`Private key written to ${file} (keep it off the server and out of the repository).`);
   console.log(`Key id: ${keyIdOf(raw)}`);
-  console.log('Public key (add to TECHNICIAN_FEED_KEYS):');
+  console.log('Public key (add to TAGZON_FEED_KEYS):');
   console.log(raw.toString('base64'));
 } else if (cmd === 'sign') {
   const [bundlePath, keyPath] = args;
@@ -39,7 +40,7 @@ if (cmd === 'keygen') {
   const data = fs.readFileSync(resolve(bundlePath));
   try {
     const b = JSON.parse(data.toString('utf8')) as { format?: string; version?: string };
-    if (b.format !== 'technician-feed/1' || !b.version) fail('Not a feed bundle: format "technician-feed/1" and version are required.');
+    if ((b.format !== 'tagzon-feed/1' && b.format !== 'technician-feed/1') || !b.version) fail('Not a feed bundle: format "tagzon-feed/1" and version are required.');
   } catch (e) {
     fail(`The bundle is not valid JSON: ${(e as Error).message}`);
   }

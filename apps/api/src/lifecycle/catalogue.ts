@@ -1,5 +1,5 @@
-import type { CatalogueRecord, LifecycleStatus } from '@technician/api-contract';
-import { normalizeOrderNumber } from '@technician/program-model';
+import type { CatalogueRecord, LifecycleStatus } from '@tagzon/api-contract';
+import { normalizeOrderNumber } from '@tagzon/program-model';
 
 /**
  * Built-in lifecycle catalogue, shipped with the code. Order numbers are exact values or
@@ -10,7 +10,7 @@ import { normalizeOrderNumber } from '@technician/program-model';
  */
 const S7_300_SOURCE =
   'https://automationtrader.com/en/knowledge/blog/the-end-of-an-era-siemens-simatic-s7-300-reaches-its-final-stage (third party citing Siemens)';
-const NO_DATES = 'Technician built-in catalogue: family status only, no dated announcement known. Check in SiePortal.';
+const NO_DATES = 'Tagzon built-in catalogue: family status only, no dated announcement known. Check in SiePortal.';
 
 const s7300 = (orderNumber: string, description: string): CatalogueRecord => ({
   orderNumber,

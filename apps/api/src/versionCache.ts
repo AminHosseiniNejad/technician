@@ -1,5 +1,5 @@
-import type { ProgramModel } from '@technician/program-model';
-import { buildIndex, type XrefIndex } from '@technician/xref';
+import type { ProgramModel } from '@tagzon/program-model';
+import { buildIndex, type XrefIndex } from '@tagzon/xref';
 import type { Db } from './db.js';
 import { notFound } from './errors.js';
 

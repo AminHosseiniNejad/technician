@@ -19,7 +19,7 @@ import type {
   ProgramStatus,
   UploadToken,
   UploadTokenCreated,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { buildApp } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { openDb, type Db } from '../src/db.js';
@@ -34,9 +34,9 @@ import { Gateway } from '../../gateway/src/gateway.js';
  */
 const FIXTURES = path.resolve(__dirname, '../../../fixtures');
 const TIA = path.join(FIXTURES, 'tia/conveyor-pump-line');
-const PKI = path.join(os.tmpdir(), 'technician-test-pki-sync');
-const STD = 'db:Technician_Checksum.Standard';
-const SAF = 'db:Technician_Checksum.Safety';
+const PKI = path.join(os.tmpdir(), 'tagzon-test-pki-sync');
+const STD = 'db:Tagzon_Checksum.Standard';
+const SAF = 'db:Tagzon_Checksum.Safety';
 const BASE_STD = '3fa1c27e9b4d0856';
 const BASE_SAF = '7c0e5a19d2b4f863';
 
@@ -57,9 +57,9 @@ function zipFolder(dir: string, skip: (rel: string) => boolean = () => false): B
   return Buffer.from(zipSync(out));
 }
 
-/** Exports: the full fixture (with "Technician_Checksum"), without it, without the hardware file, classic. */
+/** Exports: the full fixture (with "Tagzon_Checksum"), without it, without the hardware file, classic. */
 const ZIP_FULL = () => zipFolder(TIA);
-const ZIP_NO_CHECKSUM = () => zipFolder(TIA, (r) => r.endsWith('Technician_Checksum.xml'));
+const ZIP_NO_CHECKSUM = () => zipFolder(TIA, (r) => r.endsWith('Tagzon_Checksum.xml'));
 const ZIP_NO_HW = () => zipFolder(TIA, (r) => r.startsWith('Hardware/'));
 const ZIP_CLASSIC = () => zipFolder(path.join(FIXTURES, 'classic/conveyor-demo'));
 
@@ -110,7 +110,7 @@ async function setup(prefix: string): Promise<Ctx> {
   const db = await openDb({ dataDir, inMemory: true });
   await createUser(db, { username: 'admin', displayName: 'Admin', role: 'admin', password: 'admin-pass-123' });
   await createUser(db, { username: 'tech', displayName: 'Tech One', role: 'technician', password: 'tech-pass-123' });
-  const app = await buildApp(config, db, { logger: false });
+  const app = await buildApp(config, db, { logger: false, licensing: 'unlimited' });
   await app.listen({ port: 0, host: '127.0.0.1' });
   const base = `http://127.0.0.1:${(app.server.address() as { port: number }).port}`;
   const login = async (username: string, password: string) => {
@@ -160,7 +160,7 @@ function helpers(c: () => Ctx) {
 }
 
 const MANIFEST: ExportManifest = {
-  tool: 'technician-tia-export',
+  tool: 'tagzon-tia-export',
   toolVersion: '0.6.0',
   tiaVersion: 'V20',
   project: 'Conveyor_Pump_Line',
@@ -181,7 +181,7 @@ describe('v0.6 program sync API', () => {
   let v2 = '';
 
   beforeAll(async () => {
-    c = await setup('technician-sync-');
+    c = await setup('tagzon-sync-');
     machineA = await h.createMachine('Pump line S7-1500');
     machineB = await h.createMachine('Packer');
     const r = await h.uploadSession(machineA, ZIP_NO_CHECKSUM());
@@ -355,12 +355,12 @@ describe('v0.6 program sync API', () => {
       cfg = put.json();
       const instr = await sync();
       expect(instr.nodes).toEqual([
-        { nodeId: 'ns=3;s="Technician_Checksum"."Standard"', key: STD },
-        { nodeId: 'ns=3;s="Technician_Checksum"."Safety"', key: SAF },
+        { nodeId: 'ns=3;s="Tagzon_Checksum"."Standard"', key: STD },
+        { nodeId: 'ns=3;s="Tagzon_Checksum"."Safety"', key: SAF },
       ]);
       const st = await h.status(machineA);
       expect(st.state).toBe('ok');
-      expect(st.drift).toEqual({ nodes: { standard: 'ns=3;s="Technician_Checksum"."Standard"', safety: 'ns=3;s="Technician_Checksum"."Safety"' } });
+      expect(st.drift).toEqual({ nodes: { standard: 'ns=3;s="Tagzon_Checksum"."Standard"', safety: 'ns=3;s="Tagzon_Checksum"."Safety"' } });
       const r = await h.confirm(machineA, v2);
       expect(r.statusCode).toBe(409);
       // an uncertain value is no current Good value either
@@ -455,7 +455,7 @@ describe('v0.6 end to end: plcsim -> gateway -> API drift check', () => {
   const h = helpers(() => c!);
 
   beforeAll(async () => {
-    c = await setup('technician-synce2e-');
+    c = await setup('tagzon-synce2e-');
     sim = await startPlcSim({ port: await freePort(), pkiDir: path.join(PKI, 'server'), password: 'pw-test', tickMs: 50 });
   });
   afterAll(async () => {
@@ -474,11 +474,11 @@ describe('v0.6 end to end: plcsim -> gateway -> API drift check', () => {
       method: 'PUT',
       url: `/api/machines/${machineId}/online`,
       headers: { cookie: ctx.admin },
-      payload: { enabled: true, endpointUrl: sim!.endpointUrl, username: 'technician-ro', samplingMs: 100 },
+      payload: { enabled: true, endpointUrl: sim!.endpointUrl, username: 'tagzon-ro', samplingMs: 100 },
     });
     expect(put.statusCode, put.body).toBe(200);
     const cfg = put.json() as OnlineConfig;
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'technician-syncgw-'));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagzon-syncgw-'));
     gw = new Gateway(
       {
         apiUrl: ctx.base,

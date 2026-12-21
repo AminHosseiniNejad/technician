@@ -4,7 +4,7 @@
  * Console's figures (a fake Usage and Cost API), and a conversation saved to the logbook with its HTML copy.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AiUsageReport, AssistantConversationDetail, AssistantTurn } from '@technician/api-contract';
+import type { AiUsageReport, AssistantConversationDetail, AssistantTurn } from '@tagzon/api-contract';
 import type { AssistantProvider, Block, ProviderRequest, ProviderResponse } from '../src/assistant/provider.js';
 import { callCost } from '../src/assistant/pricing.js';
 import { ConsoleSource, type AnalyticsApi } from '../src/assistant/consoleUsage.js';

@@ -1,5 +1,5 @@
 /** v0.15: tokens and cost of AI work, in one line like Claude Code's ("↑ 107.8k in · ↓ 2.5k out · $0.034"). */
-import type { AiTokenUsage } from '@technician/api-contract';
+import type { AiTokenUsage } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 
 /** 950 · 12.3k · 1.25M */

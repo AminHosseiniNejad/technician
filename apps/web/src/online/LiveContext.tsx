@@ -4,7 +4,7 @@
  * a write right, password + passkey per action and a second person's approval.
  */
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
-import type { Operand } from '@technician/api-contract';
+import type { Operand } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import type { KeyLookup } from '../code/onlineKeys';

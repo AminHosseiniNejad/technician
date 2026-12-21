@@ -77,12 +77,12 @@ describe('API', () => {
   }
 
   beforeAll(async () => {
-    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'technician-test-'));
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagzon-test-'));
     const config = { ...loadConfig({}), dataDir, publicBaseUrl: 'https://plant.example' };
     db = await openDb({ dataDir, inMemory: true });
     await createUser(db, { username: 'admin', displayName: 'Admin', role: 'admin', password: 'admin-pass-123' });
     await createUser(db, { username: 'tech', displayName: 'Tech', role: 'technician', password: 'tech-pass-123' });
-    app = await buildApp(config, db, { logger: false });
+    app = await buildApp(config, db, { logger: false, licensing: 'unlimited' });
     admin = await loginAs('admin', 'admin-pass-123');
     tech = await loginAs('tech', 'tech-pass-123');
   });

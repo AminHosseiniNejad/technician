@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import type { AlarmCategory, AlarmDataset, AlarmOccurrence } from '@technician/api-contract';
+import type { AlarmCategory, AlarmDataset, AlarmOccurrence } from '@tagzon/api-contract';
 import { api, type OccurrenceQuery } from '../api/client';
 import { qk, useAlarmKpis, useEpisodes, useOccurrences } from '../api/hooks';
 import { useI18n } from '../i18n';
@@ -202,7 +202,7 @@ function TimelineSvg({
   onRange,
 }: {
   items: AlarmOccurrence[];
-  states: { start: string; end: string; state: import('@technician/api-contract').MachineState }[];
+  states: { start: string; end: string; state: import('@tagzon/api-contract').MachineState }[];
   from: number;
   to: number;
   selectedId?: string;

@@ -1,5 +1,5 @@
 /** Raise/clear/ack records -> occurrences (one per raise). */
-import type { AlarmOccurrence } from '@technician/api-contract';
+import type { AlarmOccurrence } from '@tagzon/api-contract';
 import type { AlarmRecord, HmiAlarmDef } from './types.js';
 import { compareIds, hash, ms } from './util.js';
 

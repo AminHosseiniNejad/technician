@@ -1,5 +1,5 @@
 /** Pure helpers for logbook links, filters and the shift view. */
-import type { BlockSummary, EntryLink, EntryStatus, EntryType, LogbookEntry } from '@technician/api-contract';
+import type { BlockSummary, EntryLink, EntryStatus, EntryType, LogbookEntry } from '@tagzon/api-contract';
 
 /** Block a link points into (block or network link), else undefined. */
 export function linkBlockId(l: EntryLink): string | undefined {

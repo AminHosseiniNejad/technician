@@ -10,7 +10,7 @@
  *
  * No React and no DOM here, so everything is unit-testable.
  */
-import type { GraphBody, Operand, Part } from '@technician/api-contract';
+import type { GraphBody, Operand, Part } from '@tagzon/api-contract';
 
 // ---------------------------------------------------------------- primitives
 

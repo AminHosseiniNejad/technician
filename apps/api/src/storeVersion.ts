@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { hmiGraphicData, type InputFile } from '@technician/parser';
+import { hmiGraphicData, type InputFile } from '@tagzon/parser';
 import { parseInWorker } from './parseExportJob.js';
 import type { Db } from './db.js';
 import { HttpError } from './errors.js';

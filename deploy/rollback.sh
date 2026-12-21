@@ -7,8 +7,8 @@ cd "$(dirname "$0")/.."
 ENV=deploy/.env
 PREV="$(cat deploy/.previous-version 2>/dev/null || true)"
 [ -n "$PREV" ] || { echo "No previous version recorded (deploy/.previous-version)" >&2; exit 1; }
-CUR="$(sed -n 's/^TECHNICIAN_VERSION=//p' "$ENV" | tail -1)"
-sed -i.bak "s/^TECHNICIAN_VERSION=.*/TECHNICIAN_VERSION=$PREV/" "$ENV"
+CUR="$(sed -n 's/^TAGZON_VERSION=//p' "$ENV" | tail -1)"
+sed -i.bak "s/^TAGZON_VERSION=.*/TAGZON_VERSION=$PREV/" "$ENV"
 echo "$CUR" > deploy/.previous-version
 docker compose -f deploy/compose.yaml --env-file "$ENV" up -d --no-build app
 echo "Rolled back: $CUR -> $PREV"

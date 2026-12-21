@@ -3,7 +3,7 @@
  * with an active-alarm table, an acknowledged-alarm table and an alarm log.
  *
  * Read-only towards the PLC, like everything online: acknowledging, shelving or disabling here changes only
- * Technician's own alarm state. It never acknowledges an alarm in the PLC or on the HMI (the PLC's own alarms stay
+ * Tagzon's own alarm state. It never acknowledges an alarm in the PLC or on the HMI (the PLC's own alarms stay
  * under "PLC alarms and diagnostics").
  *
  * Tree: areas (groups, any depth) hold alarm points. An alarm point watches one PLC tag or DB member (XrefKey) with a

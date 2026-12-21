@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { CallTreeNode } from '@technician/api-contract';
+import type { CallTreeNode } from '@tagzon/api-contract';
 import { useCallTree } from '../api/hooks';
 import { useT } from '../i18n';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';

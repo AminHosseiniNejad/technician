@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { XrefLocation } from '@technician/api-contract';
+import type { XrefLocation } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 import { AccessBadge, LangBadge, UnresolvedBadge } from './Badges';
 import { useCode } from './CodeContext';

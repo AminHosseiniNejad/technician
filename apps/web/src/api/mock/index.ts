@@ -2,7 +2,7 @@
  * In-memory implementation of the Api interface (VITE_MOCK=1). Doubles as the clickable demo.
  * State lives in memory and resets on reload; only the demo login survives in sessionStorage.
  */
-import type { DeletedMachine, Machine, MachineDocument, MachineInput, ProgramModel, PublicMachineR1, User, UserWithStatus, VersionDetail, VersionSummary } from '@technician/api-contract';
+import type { DeletedMachine, Machine, MachineDocument, MachineInput, ProgramModel, PublicMachineR1, User, UserWithStatus, VersionDetail, VersionSummary } from '@tagzon/api-contract';
 import { ApiRequestError, notifyUnauthorized, saveBlob, sha256Hex, type Api } from '../client';
 import { buildProgram } from './program';
 import * as an from './analysis';
@@ -16,7 +16,7 @@ import { createHmi } from './hmi';
 import { createBranding } from './branding';
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
-const SESSION_KEY = 'technician.mock.user';
+const SESSION_KEY = 'tagzon.mock.user';
 
 /** Demo accounts by username. Generic names only. */
 export interface MockAccount {
@@ -486,9 +486,9 @@ export const mockApi: Api = {
     const m = machines.find((x) => x.id === id);
     if (!m) throw notFound('machine');
     const logbook = await r0.api.listLogbook(id, { limit: 500 });
-    const data = new TextEncoder().encode(JSON.stringify({ format: 'technician-machine-export (demo)', exportedAt: new Date().toISOString(), machine: machineOut(m), logbook }, null, 2));
+    const data = new TextEncoder().encode(JSON.stringify({ format: 'tagzon-machine-export (demo)', exportedAt: new Date().toISOString(), machine: machineOut(m), logbook }, null, 2));
     const sha256 = await sha256Hex(data);
-    const fileName = `technician-machine-${m.name.replace(/[^\w.-]+/g, '_')}-demo.json`;
+    const fileName = `tagzon-machine-${m.name.replace(/[^\w.-]+/g, '_')}-demo.json`;
     saveBlob(new Blob([data], { type: 'application/json' }), fileName);
     machineExports.set(id, sha256);
     return { sha256, fileName, bytes: data.length };
@@ -521,6 +521,35 @@ export const mockApi: Api = {
     await delay();
     needAdmin();
     return deletedMachines;
+  },
+  // v0.18 the demo runs on an internal licence for every machine; licence files are not installed here
+  async licence() {
+    await delay(40);
+    needUser();
+    const active = machines.filter((m) => !m.retired);
+    return {
+      state: 'active',
+      licence: { id: 'DEMO', type: 'internal', customer: 'Demo', machines: null, features: ['logbook', 'alarms', 'lifecycle', 'live', 'write', 'ai'], issuedAt: '2026-12-01T00:00:00.000Z' },
+      features: ['logbook', 'alarms', 'lifecycle', 'live', 'write', 'ai'],
+      machines: { limit: null, active: active.length, covered: active.map((m) => m.id) },
+      installationId: '00000000-0000-4000-8000-00000000demo'.slice(0, 36),
+      warnings: [],
+    };
+  },
+  async installLicence() {
+    await delay();
+    needAdmin();
+    throw new ApiRequestError(400, 'bad-request', 'Licence files are not installed in the demo');
+  },
+  async removeLicence() {
+    await delay();
+    needAdmin();
+    throw new ApiRequestError(400, 'bad-request', 'The demo licence cannot be removed');
+  },
+  async setLicenceSeats() {
+    await delay();
+    needAdmin();
+    throw new ApiRequestError(400, 'bad-request', 'The demo licence covers every machine');
   },
   qrSvgUrl(id) {
     const m = machines.find((x) => x.id === id);

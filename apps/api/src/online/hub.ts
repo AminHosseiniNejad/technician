@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import type { LiveSample } from '@technician/api-contract';
+import type { LiveSample } from '@tagzon/api-contract';
 
 /**
  * In-process state of the online add-on (one API process):

@@ -1,4 +1,4 @@
-import type { BlockDiffSummary } from '@technician/api-contract';
+import type { BlockDiffSummary } from '@tagzon/api-contract';
 import { useDiff } from '../api/hooks';
 import { useT } from '../i18n';
 import { Empty, ErrorBox, Loading } from '../util/Status';

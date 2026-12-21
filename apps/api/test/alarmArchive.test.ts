@@ -16,7 +16,7 @@ import type {
   LiveSample,
   NodeMapping,
   OnlineConfig,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { acknowledge, evaluateReading, initialRuntime, step, type Runtime } from '../src/alarmTree/evaluate.js';
 import { shouldStore, type Archiver } from '../src/archiver/archiver.js';
 import type { AlarmServer } from '../src/alarmTree/server.js';
@@ -146,7 +146,7 @@ describe('alarm tree and archiver (API)', () => {
   };
   const post = (url: string, payload: unknown, cookie = c.admin, method: 'POST' | 'PUT' = 'POST') => c.app.inject({ method, url, headers: { cookie }, payload: payload as object });
   const tree = () => get<AlarmTree>(`/api/machines/${c.machineId}/alarm-tree`);
-  const services = () => (c.app as unknown as { technicianServices: { alarmServer: AlarmServer; archiver: Archiver } }).technicianServices;
+  const services = () => (c.app as unknown as { tagzonServices: { alarmServer: AlarmServer; archiver: Archiver } }).tagzonServices;
   const node = (t: AlarmTree, id: string) => t.nodes.find((n) => n.id === id)!;
 
   beforeAll(async () => {

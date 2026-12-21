@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import type { IoPoint, LoopCheck, LoopPointResult, LoopResult } from '@technician/api-contract';
+import type { IoPoint, LoopCheck, LoopPointResult, LoopResult } from '@tagzon/api-contract';
 import { api, isMock } from '../api/client';
 import { qk, useIoList, useLoopCheck, useLoopPointHistory } from '../api/hooks';
 import { useUser } from '../auth/AuthContext';
@@ -15,7 +15,7 @@ import { CountsBar } from './IoTab';
 import { countStates, latestResults, positionText, type PointState } from './ioUtil';
 import { flushSoon, loadNames, saveNames, useLoopQueue } from './useLoopQueue';
 import { useLiveValues } from '../online/useLive';
-import type { LoopLiveEvidence } from '@technician/api-contract';
+import type { LoopLiveEvidence } from '@tagzon/api-contract';
 
 const MAX_PHOTO = 15 * 1024 * 1024;
 const PHOTO_TYPES = /^image\/(jpeg|png|webp)$/;

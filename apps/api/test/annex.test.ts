@@ -3,7 +3,7 @@
  * sections, the source check gate, four-role review with password signatures, approved copy as a document.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { MaintenanceAnnex } from '@technician/api-contract';
+import type { MaintenanceAnnex } from '@tagzon/api-contract';
 import type { AssistantProvider, ProviderRequest, ProviderResponse } from '../src/assistant/provider.js';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
 

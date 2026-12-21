@@ -1,4 +1,4 @@
-import type { Access, Language } from '@technician/api-contract';
+import type { Access, Language } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import { lineSegments } from './syntax';

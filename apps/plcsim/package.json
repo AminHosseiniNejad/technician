@@ -1,5 +1,5 @@
 {
-  "name": "@technician/plcsim",
+  "name": "@tagzon/plcsim",
   "version": "0.5.1",
   "private": true,
   "license": "UNLICENSED",
@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "node-opcua-server": "^2.192.0",
-    "@technician/parser": "*",
-    "@technician/program-model": "*"
+    "@tagzon/parser": "*",
+    "@tagzon/program-model": "*"
   }
 }

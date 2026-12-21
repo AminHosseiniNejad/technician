@@ -5,7 +5,7 @@
  */
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import type { StepUp, WriteAction } from '@technician/api-contract';
+import type { StepUp, WriteAction } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useUser } from '../auth/AuthContext';
 import { useT } from '../i18n';

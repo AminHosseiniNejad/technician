@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { OnlineConfig, OnlineProtocol } from '@technician/api-contract';
+import type { OnlineConfig, OnlineProtocol } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useVersions } from '../api/hooks';
 import { useI18n, type MessageKey } from '../i18n';
@@ -258,7 +258,7 @@ export function pairingText(origin: string, code: string): string {
 function PairGateway({ pairing, pending, error, onCreate }: { pairing?: { code: string; expiresAt: string }; pending: boolean; error: unknown; onCreate: () => void }) {
   const { t, locale } = useI18n();
   const [copied, setCopied] = useState(false);
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://technician.example.com';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://tagzon.example.com';
   const text = pairing ? pairingText(origin, pairing.code) : '';
   return (
     <div className="pair-gateway">
@@ -302,14 +302,14 @@ function PairGateway({ pairing, pending, error, onCreate }: { pairing?: { code: 
 function TokenOnce({ token, gatewayId, protocol, onDone }: { token: string; gatewayId: string; protocol: OnlineProtocol; onDone: () => void }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState<string | null>(null);
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://technician.example.com';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://tagzon.example.com';
   const run = [
     `GATEWAY_API_URL=${origin}`,
     `GATEWAY_ID=${gatewayId}`,
     `GATEWAY_TOKEN=${token}`,
     ...(protocol === 'opcua' ? [`GATEWAY_OPCUA_PASSWORD=<${t('online.token.pwPlaceholder')}>`] : []),
     ...(protocol === 'webapi' ? [`GATEWAY_PLC_PASSWORD=<${t('online.token.webapiPwPlaceholder')}>`] : []),
-    'npm start -w @technician/gateway',
+    'npm start -w @tagzon/gateway',
   ].join('\n');
   const copy = async (what: string, text: string) => {
     try {

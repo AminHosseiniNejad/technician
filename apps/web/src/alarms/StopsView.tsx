@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { AlarmDataset, CauseCandidate, StopCard } from '@technician/api-contract';
+import type { AlarmDataset, CauseCandidate, StopCard } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useStops } from '../api/hooks';
 import { useI18n, type MessageKey } from '../i18n';

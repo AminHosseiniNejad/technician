@@ -1,13 +1,13 @@
 /**
  * S-Edge mTLS uplink: a second listener only for POST /api/gateway/sync that requires a client certificate from the
  * gateway CA, and binds it to the gateway: the certificate's CN must equal the gatewayId in the request (and the bearer
- * token is still checked by the normal route). With TECHNICIAN_GATEWAY_MTLS=required the plain route refuses gateways.
+ * token is still checked by the normal route). With TAGZON_GATEWAY_MTLS=required the plain route refuses gateways.
  *
- *   TECHNICIAN_GATEWAY_MTLS_PORT   e.g. 8443 (off when unset)
- *   TECHNICIAN_GATEWAY_TLS_CERT    server certificate (PEM file) presented to gateways
- *   TECHNICIAN_GATEWAY_TLS_KEY     its private key (PEM file)
- *   TECHNICIAN_GATEWAY_CLIENT_CA   CA (PEM file) that signs gateway certificates, CN = gateway id
- *   TECHNICIAN_GATEWAY_MTLS        "required": refuse /api/gateway/sync on the normal port
+ *   TAGZON_GATEWAY_MTLS_PORT   e.g. 8443 (off when unset)
+ *   TAGZON_GATEWAY_TLS_CERT    server certificate (PEM file) presented to gateways
+ *   TAGZON_GATEWAY_TLS_KEY     its private key (PEM file)
+ *   TAGZON_GATEWAY_CLIENT_CA   CA (PEM file) that signs gateway certificates, CN = gateway id
+ *   TAGZON_GATEWAY_MTLS        "required": refuse /api/gateway/sync on the normal port
  */
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -25,28 +25,28 @@ export interface GatewayMtlsConfig {
 }
 
 export function gatewayMtlsFromEnv(env: NodeJS.ProcessEnv, host: string): GatewayMtlsConfig | undefined {
-  const port = env.TECHNICIAN_GATEWAY_MTLS_PORT;
+  const port = env.TAGZON_GATEWAY_MTLS_PORT;
   if (!port) {
-    if (env.TECHNICIAN_GATEWAY_MTLS === 'required') throw new Error('TECHNICIAN_GATEWAY_MTLS=required needs TECHNICIAN_GATEWAY_MTLS_PORT and the certificate files');
+    if (env.TAGZON_GATEWAY_MTLS === 'required') throw new Error('TAGZON_GATEWAY_MTLS=required needs TAGZON_GATEWAY_MTLS_PORT and the certificate files');
     return undefined;
   }
   const file = (name: string) => {
     const p = env[name];
-    if (!p) throw new Error(`${name} is required with TECHNICIAN_GATEWAY_MTLS_PORT`);
+    if (!p) throw new Error(`${name} is required with TAGZON_GATEWAY_MTLS_PORT`);
     return readFileSync(p, 'utf8');
   };
   return {
     port: Number(port),
     host,
-    cert: file('TECHNICIAN_GATEWAY_TLS_CERT'),
-    key: file('TECHNICIAN_GATEWAY_TLS_KEY'),
-    clientCa: file('TECHNICIAN_GATEWAY_CLIENT_CA'),
-    required: env.TECHNICIAN_GATEWAY_MTLS === 'required',
+    cert: file('TAGZON_GATEWAY_TLS_CERT'),
+    key: file('TAGZON_GATEWAY_TLS_KEY'),
+    clientCa: file('TAGZON_GATEWAY_CLIENT_CA'),
+    required: env.TAGZON_GATEWAY_MTLS === 'required',
   };
 }
 
 /** Header the mTLS listener sets on the forwarded request; a per-process secret, so it cannot be sent from outside. */
-export const MTLS_HEADER = 'x-technician-gateway-mtls';
+export const MTLS_HEADER = 'x-tagzon-gateway-mtls';
 export const mtlsSecret = randomBytes(24).toString('hex');
 
 const MAX_BODY = 32 * 1024 * 1024; // same as the route's bodyLimit

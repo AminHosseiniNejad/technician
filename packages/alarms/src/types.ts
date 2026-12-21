@@ -1,5 +1,5 @@
-/** Local (package-internal) record types. Contract types come from @technician/api-contract (r2.ts). */
-import type { AlarmFile, Cone, MachineState, OccurrenceLabel, StateConfig } from '@technician/api-contract';
+/** Local (package-internal) record types. Contract types come from @tagzon/api-contract (r2.ts). */
+import type { AlarmFile, Cone, MachineState, OccurrenceLabel, StateConfig } from '@tagzon/api-contract';
 
 export type TimeFlag = 'dst-ambiguous' | 'out-of-order';
 

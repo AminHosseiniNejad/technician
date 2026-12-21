@@ -3,10 +3,10 @@ import { createServer as netServer } from 'node:net';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { GatewayInstructions, GatewaySync, LiveSample, PlcEvent } from '@technician/api-contract';
+import type { GatewayInstructions, GatewaySync, LiveSample, PlcEvent } from '@tagzon/api-contract';
 import { Gateway } from '../src/gateway.js';
 
-export const TEST_PKI = join(tmpdir(), 'technician-test-pki');
+export const TEST_PKI = join(tmpdir(), 'tagzon-test-pki');
 
 export function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -77,7 +77,7 @@ export class FakeApi {
 }
 
 export function makeGateway(api: FakeApi, opts: { password?: string } = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), 'technician-gw-'));
+  const dataDir = mkdtempSync(join(tmpdir(), 'tagzon-gw-'));
   return new Gateway(
     {
       apiUrl: api.url,

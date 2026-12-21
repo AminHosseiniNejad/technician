@@ -3,7 +3,7 @@
  * Console counts) and its cost at list price. Every feature that calls the model goes through `metered`, so a call is
  * recorded even when the feature fails afterwards (the tokens were still billed).
  */
-import type { AiFeature, AiTokenUsage } from '@technician/api-contract';
+import type { AiFeature, AiTokenUsage } from '@tagzon/api-contract';
 import type { Db } from '../db.js';
 import { callCost, roundUsd } from './pricing.js';
 import type { AssistantProvider, ProviderRequest, ProviderResponse } from './provider.js';

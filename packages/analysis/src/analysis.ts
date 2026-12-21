@@ -1,6 +1,6 @@
-import type { Assignment, NetworkText } from '@technician/api-contract';
-import { parseAddress, type Block, type ProgramModel, type Tag } from '@technician/program-model';
-import { buildIndex, type XrefIndex } from '@technician/xref';
+import type { Assignment, NetworkText } from '@tagzon/api-contract';
+import { parseAddress, type Block, type ProgramModel, type Tag } from '@tagzon/program-model';
+import { buildIndex, type XrefIndex } from '@tagzon/xref';
 import { channelForAddress } from './io.js';
 import { blockText } from './networkText.js';
 

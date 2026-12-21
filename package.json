@@ -1,9 +1,9 @@
 {
-  "name": "technician",
+  "name": "tagzon",
   "private": true,
   "license": "UNLICENSED",
   "version": "0.5.1",
-  "description": "LogiPulse Technician: migration handover record (base product)",
+  "description": "LogiPulse Tagzon: migration handover record (base product)",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -13,21 +13,25 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "npm run dev --workspace @technician/api & npm run dev --workspace @technician/web",
-    "dev:api": "npm run dev --workspace @technician/api",
-    "dev:web": "npm run dev --workspace @technician/web",
-    "build": "npm run build --workspace @technician/web && npm run build --workspace @technician/api",
+    "dev": "npm run dev --workspace @tagzon/api & npm run dev --workspace @tagzon/web",
+    "dev:api": "npm run dev --workspace @tagzon/api",
+    "dev:web": "npm run dev --workspace @tagzon/web",
+    "build": "npm run build --workspace @tagzon/web && npm run build --workspace @tagzon/api",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck --workspace @technician/web",
-    "seed": "npm run seed --workspace @technician/api",
-    "reset-password": "npm run reset-password --workspace @technician/api --",
-    "feed:sign": "npm run feed:sign --workspace @technician/api --",
-    "feed:keygen": "npm run feed:keygen --workspace @technician/api --",
-    "plcsim": "npm run start --workspace @technician/plcsim",
-    "gateway": "npm run start --workspace @technician/gateway"
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck --workspace @tagzon/web",
+    "seed": "npm run seed --workspace @tagzon/api",
+    "reset-password": "npm run reset-password --workspace @tagzon/api --",
+    "feed:sign": "npm run feed:sign --workspace @tagzon/api --",
+    "feed:keygen": "npm run feed:keygen --workspace @tagzon/api --",
+    "licence": "npm run licence --workspace @tagzon/api --",
+    "plcsim": "npm run start --workspace @tagzon/plcsim",
+    "gateway": "npm run start --workspace @tagzon/gateway",
+    "gateway:installer": "tsx tools/gateway-installer/build.ts",
+    "gateway:linux": "tsx tools/gateway-installer/build-linux.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"

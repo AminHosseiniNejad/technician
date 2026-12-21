@@ -1,4 +1,4 @@
-import type { SourceTool } from '@technician/api-contract';
+import type { SourceTool } from '@tagzon/api-contract';
 
 export function formatDate(iso: string | undefined, locale: string): string {
   if (!iso) return '';

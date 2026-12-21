@@ -5,14 +5,14 @@
  * The gateway's own checks and the PLC side are tested in apps/gateway/test/writer.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { GatewayInstructions, GatewayStatus, GatewaySync, LiveSample, OnlineConfig, WriteOverview, WriteRequest } from '@technician/api-contract';
+import type { GatewayInstructions, GatewayStatus, GatewaySync, LiveSample, OnlineConfig, WriteOverview, WriteRequest } from '@tagzon/api-contract';
 import { createUser } from '../src/auth.js';
 import { loadConfig } from '../src/config.js';
 import { allowProblems, valueProblems } from '../src/write/service.js';
 import { FakePasskey } from './fakePasskey.js';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
 
-const ENABLE = 'db:Plant_Data.Conveyor.Running'; // a Bool of the fixture, standing in for "Technician_Write".Enable
+const ENABLE = 'db:Plant_Data.Conveyor.Running'; // a Bool of the fixture, standing in for "Tagzon_Write".Enable
 const LEVEL = 'db:Plant_Data.Limits.Max_Level'; // Real
 const REMOTE = '203.0.113.7';
 const cfg0 = loadConfig({});
@@ -79,7 +79,7 @@ describe('writing values (API side)', () => {
       add(username, u.id, await login(username, `${username}-pass-123`), `${username}-pass-123`);
     }
     // the online connection (OPC UA) and a connected gateway that sees the enable bit on
-    const r = await c.app.inject({ method: 'PUT', url: `/api/machines/${c.machineId}/online`, headers: { cookie: c.admin }, payload: { enabled: true, endpointUrl: 'opc.tcp://127.0.0.1:4999', username: 'technician-ro', samplingMs: 200 } });
+    const r = await c.app.inject({ method: 'PUT', url: `/api/machines/${c.machineId}/online`, headers: { cookie: c.admin }, payload: { enabled: true, endpointUrl: 'opc.tcp://127.0.0.1:4999', username: 'tagzon-ro', samplingMs: 200 } });
     expect(r.statusCode, r.body).toBe(200);
     cfg = r.json();
   });
@@ -106,7 +106,7 @@ describe('writing values (API side)', () => {
   });
 
   it('the AI assistant can never reach the write service', async () => {
-    const h = { cookie: c.admin, 'x-technician-assistant': '1' };
+    const h = { cookie: c.admin, 'x-tagzon-assistant': '1' };
     for (const [method, url] of [
       ['GET', `/api/machines/${c.machineId}/write`],
       ['POST', `/api/machines/${c.machineId}/write/requests`],
@@ -229,7 +229,7 @@ describe('writing values (API side)', () => {
     expect((await request('tech', 85, { proof })).statusCode).toBe(201);
     expect((await request('tech', 85, { proof })).statusCode).toBe(403);
     // phishing: signed for another origin
-    expect((await request('tech', 85, { proof: await stepUp('tech', requestAction(LEVEL, 85), { tamper: { origin: 'https://technician.evil.example' } }) })).statusCode).toBe(403);
+    expect((await request('tech', 85, { proof: await stepUp('tech', requestAction(LEVEL, 85), { tamper: { origin: 'https://tagzon.evil.example' } }) })).statusCode).toBe(403);
     // a bad signature
     expect((await request('tech', 85, { proof: await stepUp('tech', requestAction(LEVEL, 85), { tamper: { badSignature: true } }) })).statusCode).toBe(403);
     // someone else's passkey

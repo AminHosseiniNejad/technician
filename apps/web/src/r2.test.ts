@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AlarmOccurrence, Assignment, Cone, ConeNode, Expr } from '@technician/api-contract';
+import type { AlarmOccurrence, Assignment, Cone, ConeNode, Expr } from '@tagzon/api-contract';
 import { assignmentTokens, exprRefs, exprTokens, splitAnnotation, tokenizeText, tokensText } from './code/exprText';
 import { coneAsText, coneStats, flattenCone } from './code/coneUtil';
 import { clip, layoutTimeline, ticks, timeScale } from './alarms/timeline';

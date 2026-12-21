@@ -14,7 +14,7 @@ import type {
   AssistantTrace,
   AssistantTurn,
   WatchdogSettings,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import type { AppDeps } from '../app.js';
 import { audit } from '../audit.js';
 import { requireAdmin, requireUser } from '../auth.js';
@@ -30,8 +30,8 @@ import { builtInFlags, siteRuleFlags, type Flag, type WatchdogRule } from '../as
 import { conversationUsage, metered, sumUsage } from '../assistant/usage.js';
 import { noteBody, transcriptHtml } from '../assistant/transcript.js';
 
-/** Questions per user per hour (cost guard); TECHNICIAN_AI_MAX_QUESTIONS_PER_HOUR. */
-const perHour = Math.max(Number(process.env.TECHNICIAN_AI_MAX_QUESTIONS_PER_HOUR) || 60, 1);
+/** Questions per user per hour (cost guard); TAGZON_AI_MAX_QUESTIONS_PER_HOUR. */
+const perHour = Math.max(Number(process.env.TAGZON_AI_MAX_QUESTIONS_PER_HOUR) || 60, 1);
 
 export const assistantRoutes =
   ({ db, assistant, config }: AppDeps): FastifyPluginAsync =>
@@ -89,11 +89,11 @@ export const assistantRoutes =
       const user = requireAdmin(req);
       const b = req.body ?? ({} as AssistantSettingsInput);
       if (typeof b.enabled !== 'boolean') throw badRequest('enabled must be true or false');
-      if (b.enabled && !assistant) throw new HttpError(409, 'not-configured', 'No AI provider is configured on the server (TECHNICIAN_AI_PROVIDER)');
+      if (b.enabled && !assistant) throw new HttpError(409, 'not-configured', 'No AI provider is configured on the server (TAGZON_AI_PROVIDER)');
       const before = await aiSwitch(db, assistant);
       let models: ModelSettings | undefined;
       if (b.models !== undefined) {
-        if (!assistant) throw new HttpError(409, 'not-configured', 'No AI provider is configured on the server (TECHNICIAN_AI_PROVIDER)');
+        if (!assistant) throw new HttpError(409, 'not-configured', 'No AI provider is configured on the server (TAGZON_AI_PROVIDER)');
         try {
           models = checkModelSettings(b.models, assistant);
         } catch (e) {

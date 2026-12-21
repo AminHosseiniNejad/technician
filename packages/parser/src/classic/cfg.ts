@@ -1,4 +1,4 @@
-import { normalizeOrderNumber, type HardwareItem, type HardwareType } from '@technician/program-model';
+import { normalizeOrderNumber, type HardwareItem, type HardwareType } from '@tagzon/program-model';
 import type { DecodedFile, ParseContext } from '../types.js';
 
 /**

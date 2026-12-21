@@ -12,7 +12,7 @@
  * approved exactly that thumbprint. S7comm: no certificate, no login; the admin confirmed that when choosing it.
  * All PLC access goes through ./webapi/webApiReadOnly.ts and ./s7/s7ReadOnly.ts.
  */
-import type { ConnectionState, GatewayInstructions, GatewayStatus, PlcEvent } from '@technician/api-contract';
+import type { ConnectionState, GatewayInstructions, GatewayStatus, PlcEvent } from '@tagzon/api-contract';
 import type { Link } from './link.js';
 import type { NodeView } from './plc.js';
 import { certInfo } from './plc.js';
@@ -28,9 +28,9 @@ export type PolledEvent = Omit<PlcEvent, 'seq' | 'serverTime'>;
 const EXPIRY_WARN_MS = 60 * 24 * 3600 * 1000;
 const MISSING = /NodeIdUnknown|TypeMismatch/;
 
-export const S7_WARNING = 'S7comm is unencrypted and has no login. "Permit access with PUT/GET" also lets other S7 clients write; Technician only sends read requests.';
+export const S7_WARNING = 'S7comm is unencrypted and has no login. "Permit access with PUT/GET" also lets other S7 clients write; LogiPulse only sends read requests.';
 export const WEBAPI_WRITE_WARNING =
-  'The Web API user has the permission to write PLC values (write_value). Technician never writes, but a user with read rights only is safer.';
+  'The Web API user for reading has the permission to write PLC values (write_value). LogiPulse only reads with it (approved writes use the separate write user), but a user with read rights only is safer.';
 
 export interface PollLinkOptions {
   protocol: 'webapi' | 's7';

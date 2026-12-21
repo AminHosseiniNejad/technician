@@ -1,6 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import { NavLink } from 'react-router-dom';
-import type { BlockKind, BlockSummary } from '@technician/api-contract';
+import type { BlockKind, BlockSummary } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import { LangBadge, LockBadge, SafetyBadge } from './Badges';

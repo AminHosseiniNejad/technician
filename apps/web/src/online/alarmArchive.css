@@ -12,10 +12,11 @@
   color: var(--ok);
   border-color: var(--ok);
 }
+/* v0.17: major red, minor yellow (the usual alarm-panel colours) */
 .alarm-minor {
-  background: var(--write-line);
-  color: #1d1300;
-  border-color: var(--write-line);
+  background: #f5c400;
+  color: #1d1600;
+  border-color: #c99f00;
 }
 .alarm-major {
   background: var(--danger);
@@ -34,8 +35,8 @@
 }
 /* acknowledged: outlined in the severity colour, no fill */
 .alarm-acked.alarm-minor {
-  background: var(--write-bg);
-  color: var(--write);
+  background: #fff8cc;
+  color: #6b5400;
 }
 .alarm-acked.alarm-major {
   background: var(--danger-bg);
@@ -51,6 +52,49 @@
 }
 .alarm-ack-mark {
   font-weight: 500;
+}
+/* table rows: a stripe in the severity colour; unacknowledged rows also tinted */
+.alarm-row > td:first-child {
+  box-shadow: inset 5px 0 0 transparent;
+}
+.alarm-row-major > td:first-child {
+  box-shadow: inset 5px 0 0 var(--danger);
+}
+.alarm-row-minor > td:first-child {
+  box-shadow: inset 5px 0 0 #f5c400;
+}
+.alarm-row-invalid > td:first-child {
+  box-shadow: inset 5px 0 0 #6d28d9;
+}
+.alarm-row-major:not(.alarm-row-acked) > td {
+  background: var(--danger-bg);
+}
+.alarm-row-minor:not(.alarm-row-acked) > td {
+  background: #fffbe0;
+}
+@media (prefers-color-scheme: dark) {
+  .alarm-row-major:not(.alarm-row-acked) > td {
+    background: #3a1714;
+  }
+  .alarm-row-minor:not(.alarm-row-acked) > td {
+    background: #332b05;
+  }
+}
+/* v0.17 alarm notifications */
+.alarm-notify .table td {
+  vertical-align: top;
+}
+.alarm-notify-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+  margin: 0.5rem 0 1rem;
+}
+.alarm-notify-text {
+  white-space: pre-wrap;
+  max-width: 36rem;
+  margin: 0.25rem 0 0;
 }
 
 .alarm-summary {

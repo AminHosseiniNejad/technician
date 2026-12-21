@@ -3,7 +3,7 @@
  * default, and each user picks one by service level and cost. The approval of the AI (approval.ts) then names the
  * whole offered set, so data never goes to a model nobody approved.
  */
-import type { AssistantModelOption } from '@technician/api-contract';
+import type { AssistantModelOption } from '@tagzon/api-contract';
 import type { Db } from '../db.js';
 import type { AssistantProvider } from './provider.js';
 import { json } from './store.js';

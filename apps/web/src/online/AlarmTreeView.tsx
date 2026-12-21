@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { AlarmCondition, AlarmLogEntry, AlarmNodeInput, AlarmState, AlarmTree, AlarmTreeNode } from '@technician/api-contract';
+import type { AlarmCondition, AlarmLogEntry, AlarmNodeInput, AlarmState, AlarmTree, AlarmTreeNode } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useAlarmLog, useAlarmTree, useNodeMappings } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';
@@ -12,9 +12,10 @@ import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 import { formatLive } from './liveValues';
 import { useParamState } from './OnlineTab';
 import { xrefHref } from './WatchTablesView';
+import { AlarmNotifyView } from './AlarmNotifyView';
 import './alarmArchive.css';
 
-type Sub = 'tree' | 'active' | 'acked' | 'log';
+type Sub = 'tree' | 'active' | 'acked' | 'log' | 'notify';
 type Row = AlarmTreeNode & { live: NonNullable<AlarmTreeNode['live']>; point: NonNullable<AlarmTreeNode['point']> };
 
 const SEVERITY_LABEL: Record<string, MessageKey> = {
@@ -61,7 +62,7 @@ export function AlarmTreeView({ machineId, versionId }: { machineId: string; ver
   const tree = useAlarmTree(machineId);
   const qc = useQueryClient();
   const [params, set] = useParamState();
-  const sub: Sub = (['active', 'acked', 'log'] as const).find((s) => s === params.get('sub')) ?? 'tree';
+  const sub: Sub = (['active', 'acked', 'log', 'notify'] as const).find((s) => s === params.get('sub')) ?? 'tree';
   const selectedId = params.get('node') ?? undefined;
   const [editing, setEditing] = useState<{ node?: AlarmTreeNode; kind: 'area' | 'point'; parentId?: string | null } | null>(null);
 
@@ -90,6 +91,7 @@ export function AlarmTreeView({ machineId, versionId }: { machineId: string; ver
     { id: 'active', label: t('alarmtree.sub.active', { n: active.length }) },
     { id: 'acked', label: t('alarmtree.sub.acked', { n: acked.length }) },
     { id: 'log', label: t('alarmtree.sub.log') },
+    { id: 'notify', label: t('alarmnotify.tab') },
   ];
 
   return (
@@ -160,6 +162,7 @@ export function AlarmTreeView({ machineId, versionId }: { machineId: string; ver
       )}
       {sub === 'active' && <AlarmTable rows={active} kind="active" busy={busy} onAck={(ids) => ack.mutate(ids)} onOpen={(id) => set({ sub: undefined, node: id })} />}
       {sub === 'acked' && <AlarmTable rows={acked} kind="acked" busy={busy} onAck={(ids) => unack.mutate(ids)} onOpen={(id) => set({ sub: undefined, node: id })} />}
+      {sub === 'notify' && <AlarmNotifyView machineId={machineId} />}
       {sub === 'log' && <AlarmLogView machineId={machineId} nodes={data.nodes} nodeId={selectedId} />}
 
       {editing && (
@@ -423,7 +426,7 @@ function AlarmTable({ rows, kind, busy, onAck, onOpen }: { rows: Row[]; kind: 'a
             </thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={r.id} className={picked.has(r.id) ? 'is-selected' : ''}>
+                <tr key={r.id} className={`alarm-row alarm-row-${sevOf(r.state).toLowerCase()}${isAcked(r.state) ? ' alarm-row-acked' : ''}${picked.has(r.id) ? ' is-selected' : ''}`}>
                   <td>
                     <input type="checkbox" checked={picked.has(r.id)} aria-label={t('alarmtree.pickOne', { name: r.name })} onChange={() => toggle(r.id)} />
                   </td>

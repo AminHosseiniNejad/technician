@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Access, GraphBody, TextBody } from '@technician/program-model';
+import type { Access, GraphBody, TextBody } from '@tagzon/program-model';
 import { parseSimaticMl } from '../../src/tia/simaticml.js';
 import { blockXml, fixtureFile, inlineFile, newCtx } from './helpers.js';
 

@@ -1,5 +1,5 @@
 /** Alarm analysis display helpers: categories, the "hide nominal" filter and counts. Pure. */
-import type { AlarmCategory, AlarmOccurrence, MachineState } from '@technician/api-contract';
+import type { AlarmCategory, AlarmOccurrence, MachineState } from '@tagzon/api-contract';
 
 export const CATEGORIES: readonly AlarmCategory[] = ['N1', 'N2', 'N3', 'N4', 'N5', 'X1', 'X2'];
 /** Folded away by default (N5 nuisance stays visible: it needs fixing). Same as NOMINAL in the contract. */

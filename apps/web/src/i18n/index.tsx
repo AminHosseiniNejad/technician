@@ -6,7 +6,7 @@ export type Locale = 'sv' | 'en';
 export type { MessageKey };
 
 const DICTS: Record<Locale, Messages> = { sv, en };
-const STORAGE_KEY = 'technician.locale';
+const STORAGE_KEY = 'tagzon.locale';
 
 export type TFunction = (key: MessageKey, vars?: Record<string, string | number>) => string;
 

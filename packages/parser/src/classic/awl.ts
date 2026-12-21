@@ -7,7 +7,7 @@ import {
   type Language,
   type Member,
   type SectionName,
-} from '@technician/program-model';
+} from '@tagzon/program-model';
 import type { DecodedFile, ParseContext } from '../types.js';
 import { analyzeStl, systemParamDirection, type CallAnalyzeOptions, type ParamDirection } from '../text/stl.js';
 

@@ -1,4 +1,4 @@
-import type { ProgramStatusState } from '@technician/api-contract';
+import type { ProgramStatusState } from '@tagzon/api-contract';
 import type { Db } from './db.js';
 
 /**

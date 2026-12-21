@@ -2,7 +2,7 @@
  * A plot the assistant drew from stored samples: one panel per signal (own value axis, shared time axis), logbook
  * entries in the window as dashed markers. The data behind the answer, shown with it.
  */
-import type { AssistantChart as Chart } from '@technician/api-contract';
+import type { AssistantChart as Chart } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 
 const W = 640;

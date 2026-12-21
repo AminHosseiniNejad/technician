@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { ProgramStatus, VersionSummary } from '@technician/api-contract';
+import type { ProgramStatus, VersionSummary } from '@tagzon/api-contract';
 import { useProgramStatus, useVersion, useVersions } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';
 import { useI18n } from '../i18n';

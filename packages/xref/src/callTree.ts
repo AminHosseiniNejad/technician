@@ -1,5 +1,5 @@
-import { parseBlockRef, type Block, type Member } from '@technician/program-model';
-import type { CallTreeNode } from '@technician/api-contract';
+import { parseBlockRef, type Block, type Member } from '@tagzon/program-model';
+import type { CallTreeNode } from '@tagzon/api-contract';
 import type { XrefIndex } from './xrefIndex.js';
 
 interface CallEdge {

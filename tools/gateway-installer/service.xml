@@ -1,0 +1,43 @@
+<!--
+  WinSW 2.15 service definition for the LogiPulse gateway (installed as LogiPulseGateway.xml next to
+  LogiPulseGateway.exe, the renamed WinSW-x64.exe). %BASE% is the install folder; WinSW expands %Name% itself.
+  @PORT@ is replaced by the installer with the status page port.
+
+  The gateway only opens outbound connections: to the PLC (read-only) and HTTPS to LogiPulse. The status page
+  listens on 127.0.0.1 only, so no firewall rule is needed.
+-->
+<service>
+  <id>LogiPulseGateway</id>
+  <name>LogiPulse Gateway</name>
+  <description>Reads the PLC (read-only) and sends the values to LogiPulse over outbound HTTPS. Status page: http://127.0.0.1:@PORT@/</description>
+
+  <executable>%BASE%\node\node.exe</executable>
+  <arguments>"%BASE%\app\gateway.mjs"</arguments>
+  <workingdirectory>%BASE%\app</workingdirectory>
+
+  <env name="GATEWAY_DATA_DIR" value="%ProgramData%\LogiPulse Gateway"/>
+  <env name="GATEWAY_PORT" value="@PORT@"/>
+  <env name="NODE_ENV" value="production"/>
+
+  <!-- least privilege: no admin rights, no access to users' files; the installer gives it the data folder only -->
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+
+  <startmode>Automatic</startmode>
+  <delayedAutoStart/>
+
+  <!-- Ctrl+C first: the gateway closes the PLC session and flushes its buffer -->
+  <stoptimeout>15 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+
+  <logpath>%ProgramData%\LogiPulse Gateway\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

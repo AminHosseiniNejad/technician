@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { MachineCompliance, PublicMachineR1 } from '@technician/api-contract';
+import type { MachineCompliance, PublicMachineR1 } from '@tagzon/api-contract';
 import { notFound } from '../errors.js';
 import { cycloneDx } from '../lifecycle/installed.js';
 import { listDocuments } from '../repo.js';

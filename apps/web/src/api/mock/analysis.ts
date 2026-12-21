@@ -1,6 +1,6 @@
 /**
  * Mock-side analysis over a ProgramModel: xref keys, xref results, search, call tree,
- * unresolved list, diffs and stats. A simplified stand-in for @technician/xref so the
+ * unresolved list, diffs and stats. A simplified stand-in for @tagzon/xref so the
  * demo behaves like the real API.
  */
 import type {
@@ -21,7 +21,7 @@ import type {
   XrefLocation,
   XrefResult,
   XrefTarget,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 
 // ---------------------------------------------------------------- addresses
 

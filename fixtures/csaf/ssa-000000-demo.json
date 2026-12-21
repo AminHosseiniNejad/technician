@@ -5,14 +5,14 @@
     "title": "DEMO ONLY - SSA-000000: Fictional Vulnerabilities in Demo Controllers (not a real advisory)",
     "publisher": {
       "category": "other",
-      "name": "Technician test fixture (fictional)",
+      "name": "Tagzon test fixture (fictional)",
       "namespace": "https://example.invalid"
     },
     "notes": [
       {
         "category": "summary",
         "title": "Summary",
-        "text": "FAKE advisory for automated tests and demos of the Technician lifecycle watch. Nothing in it describes a real product weakness."
+        "text": "FAKE advisory for automated tests and demos of the Tagzon lifecycle watch. Nothing in it describes a real product weakness."
       }
     ],
     "references": [

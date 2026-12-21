@@ -2,7 +2,7 @@
  * Code-to-text display helpers (R2): turn an Assignment / Expr into tokens so every operand
  * can be a button that opens the xref sheet. Pure, no React.
  */
-import type { Assignment, Expr } from '@technician/api-contract';
+import type { Assignment, Expr } from '@tagzon/api-contract';
 
 export type ExprToken =
   | { t: 'ref'; text: string; key: string; label: string; target?: boolean }

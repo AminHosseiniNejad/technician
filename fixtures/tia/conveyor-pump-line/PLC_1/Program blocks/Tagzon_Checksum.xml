@@ -14,8 +14,8 @@
   <SW.Blocks.GlobalDB ID="0">
     <AttributeList>
       <AutoNumber>true</AutoNumber>
-      <HeaderAuthor>Technician</HeaderAuthor>
-      <HeaderFamily>Technician</HeaderFamily>
+      <HeaderAuthor>Tagzon</HeaderAuthor>
+      <HeaderFamily>Tagzon</HeaderFamily>
       <HeaderName />
       <HeaderVersion>0.1</HeaderVersion>
       <Interface><Sections xmlns="http://www.siemens.com/automation/Openness/SW/Interface/v5">
@@ -44,7 +44,7 @@
 </Sections></Interface>
       <MemoryLayout>Optimized</MemoryLayout>
       <MemoryReserve>100</MemoryReserve>
-      <Name>Technician_Checksum</Name>
+      <Name>Tagzon_Checksum</Name>
       <Number>900</Number>
       <ProgrammingLanguage>DB</ProgrammingLanguage>
     </AttributeList>
@@ -54,7 +54,7 @@
           <MultilingualTextItem ID="2" CompositionName="Items">
             <AttributeList>
               <Culture>en-US</Culture>
-              <Text>Program checksums for Technician's drift check (read-only over OPC UA)</Text>
+              <Text>Program checksums for Tagzon's drift check (read-only over OPC UA)</Text>
             </AttributeList>
           </MultilingualTextItem>
         </ObjectList>

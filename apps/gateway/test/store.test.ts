@@ -8,7 +8,7 @@ const sample = (i: number) => ({ t: 's' as const, key: 'tag:Level_Raw', serverTi
 
 describe('SampleStore', () => {
   it('keeps unacked rows across a restart and continues the sequence', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'technician-store-'));
+    const dir = mkdtempSync(join(tmpdir(), 'tagzon-store-'));
     const a = new SampleStore({ dir });
     for (let i = 0; i < 10; i++) a.add(sample(i));
     a.flush();
@@ -20,7 +20,7 @@ describe('SampleStore', () => {
   });
 
   it('drops the oldest segments above the size cap and counts them', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'technician-store-'));
+    const dir = mkdtempSync(join(tmpdir(), 'tagzon-store-'));
     const s = new SampleStore({ dir, maxBytes: 4000, segmentBytes: 1000 });
     for (let i = 0; i < 100; i++) {
       s.add(sample(i));

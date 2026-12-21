@@ -1,4 +1,4 @@
-import type { AlarmCategory, MachineState } from '@technician/api-contract';
+import type { AlarmCategory, MachineState } from '@tagzon/api-contract';
 import { useT, type MessageKey } from '../i18n';
 import { CATEGORIES } from './alarmUtil';
 

@@ -5,7 +5,7 @@
  * The queue holds only the signed-in user's own unsynced entries and photos; nothing
  * read from the API is ever stored here.
  */
-import type { EntryInput, EntryPhoto, LogbookEntry, SaveEntryResponse } from '@technician/api-contract';
+import type { EntryInput, EntryPhoto, LogbookEntry, SaveEntryResponse } from '@tagzon/api-contract';
 
 export interface QueuedEntry {
   /** Entry id (UUID created on the device). */

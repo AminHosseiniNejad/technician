@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { DeviceNode, EntryLink, OnlineConfig, PlcEvent } from '@technician/api-contract';
+import type { DeviceNode, EntryLink, OnlineConfig, PlcEvent } from '@tagzon/api-contract';
 import { useAlarmCards, useDeviceTree, useIoList, usePlcEvents } from '../api/hooks';
 import { useI18n, type MessageKey } from '../i18n';
 import { useOpenEntryForm } from '../logbook/EntryForm';

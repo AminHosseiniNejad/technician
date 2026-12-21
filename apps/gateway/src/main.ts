@@ -1,13 +1,15 @@
 /**
- * npm start -w @technician/gateway
+ * npm start -w @tagzon/gateway
  * Config: GATEWAY_CONFIG (JSON file) and/or GATEWAY_* env, see config.ts. Without GATEWAY_ID / GATEWAY_TOKEN:
- * first-run mode, set up on the local page http://127.0.0.1:8088/ with a pairing code from Technician (v0.13).
+ * first-run mode, set up on the local page http://127.0.0.1:8088/ with a pairing code from Tagzon (v0.13).
  */
 import { existsSync } from 'node:fs';
 import { loadConfig, withSetup, type GatewayConfig } from './config.js';
 import { Gateway, GATEWAY_VERSION } from './gateway.js';
 import { SetupController } from './setup.js';
 import { startStatusUi } from './statusUi.js';
+import { describeProxy } from './proxy.js';
+import { makeUplink } from './uplink.js';
 
 const base = loadConfig();
 let gw: Gateway | undefined;
@@ -32,14 +34,20 @@ const setup = new SetupController(
     run(withSetup(base, s));
   },
   () => existsSync(base.localStopFile),
+  // pairing goes the same way as the sync: through the proxy if one is set, with the configured CA
+  makeUplink({ tlsCa: base.tlsCa, proxy: base.proxy }),
+  base.proxy?.url
+    ? ''
+    : '. If this network reaches the internet only through a proxy, set it: GATEWAY_PROXY, or the installer (see README)',
 );
 const ui = await startStatusUi(() => gw, base.port, setup);
 
-console.log(`Technician gateway ${GATEWAY_VERSION} (reads OPC UA, S7-1500 Web API, S7comm; protocol set in Technician)`);
+console.log(`LogiPulse gateway ${GATEWAY_VERSION} (reads OPC UA, S7-1500 Web API, S7comm; protocol set in LogiPulse)`);
 console.log(`  data         ${base.dataDir}`);
+console.log(`  proxy        ${describeProxy(base.proxy ?? {})}${base.proxy?.url ? ' (traffic to LogiPulse only; never the PLC)' : ''}`);
 console.log(`  status page  http://127.0.0.1:${ui.port}/`);
 console.log(`  stop file    ${base.localStopFile}${existsSync(base.localStopFile) ? ' (PRESENT: sending stopped)' : ''}`);
-// v0.14: the launcher downloaded from Technician (Online -> Start gateway) passes its one-time pairing code here
+// v0.14: the launcher downloaded from Tagzon (Online -> Start gateway) passes its one-time pairing code here
 const pairing = process.env.GATEWAY_PAIRING?.trim();
 // A fresh code replaces a pairing saved on an earlier run (the machine may have been removed and added again, which
 // makes the old gateway token invalid). A code that was already used leaves the saved pairing as it is.
@@ -62,7 +70,7 @@ if (pairing && base.source !== 'settings') {
 // S7comm gateway itself, the other protocols start once the passwords are saved on the page)
 if (base.source === 'none' && setup.state().mode === 'unpaired') {
   console.log('');
-  console.log(`  FIRST RUN: open http://127.0.0.1:${ui.port}/ on this PC and paste the pairing code from Technician`);
+  console.log(`  FIRST RUN: open http://127.0.0.1:${ui.port}/ on this PC and paste the pairing code from LogiPulse`);
   console.log('             (Online -> Settings -> Pair a gateway).');
 }
 if (base.source === 'settings' || (base.source === 'setup' && !repaired)) run(base);

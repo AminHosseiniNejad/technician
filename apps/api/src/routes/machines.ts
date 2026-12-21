@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import type { MachineInput, MachineRemoval } from '@technician/api-contract';
+import type { MachineInput, MachineRemoval } from '@tagzon/api-contract';
 import { requireAdmin } from '../auth.js';
 import { audit } from '../audit.js';
 import { badRequest, HttpError } from '../errors.js';

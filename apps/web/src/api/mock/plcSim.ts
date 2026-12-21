@@ -7,7 +7,7 @@
  *   every 15 min motor 1 feedback fault for 60 s (alarm 3 + common fault 4), acknowledged after 55 s
  *   every 2 min  tank level ramps up; Level_High above 85 %
  */
-import type { PlcEvent } from '@technician/api-contract';
+import type { PlcEvent } from '@tagzon/api-contract';
 
 export type SimValue = boolean | number | string | null;
 export interface SimSample {

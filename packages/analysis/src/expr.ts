@@ -1,4 +1,4 @@
-import type { Expr } from '@technician/api-contract';
+import type { Expr } from '@tagzon/api-contract';
 
 /** Arithmetic boxes / SCL operators kept as calls but rendered infix. */
 const INFIX = new Set(['+', '-', '*', '/', 'MOD', '**']);

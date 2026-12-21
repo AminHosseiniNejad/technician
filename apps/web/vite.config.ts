@@ -12,8 +12,8 @@ export default defineConfig(({ mode }) => ({
       injectRegister: 'auto',
       includeAssets: ['icons/icon.svg', 'icons/icon-maskable.svg'],
       manifest: {
-        name: 'Technician',
-        short_name: 'Technician',
+        name: 'Tagzon',
+        short_name: 'Tagzon',
         description: 'Migration handover record: PLC code, program versions and documents per machine.',
         theme_color: THEME,
         background_color: '#f4f5f7',
@@ -45,7 +45,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: 'dist',
     // No source maps in shipped builds: they would let anyone rebuild our React source in the browser.
-    // For local debugging only: TECHNICIAN_SOURCEMAP=1 npm run build --workspace @technician/web
-    sourcemap: process.env.TECHNICIAN_SOURCEMAP === '1',
+    // For local debugging only: TAGZON_SOURCEMAP=1 npm run build --workspace @tagzon/web
+    sourcemap: (process.env.TAGZON_SOURCEMAP ?? process.env.TECHNICIAN_SOURCEMAP) === '1',
   },
 }));

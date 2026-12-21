@@ -3,8 +3,8 @@
  * the trigger and its condition cone from 30 s before to 10 s after the alarm, and the cone evaluated with the last
  * known value of every tag at the alarm time. Deterministic; it never guesses a value that was not sampled.
  */
-import type { AlarmCapture, AlarmCard, PlcEvent, SampleSeries } from '@technician/api-contract';
-import { cone, evaluateCone, type RecordedValue } from '@technician/analysis';
+import type { AlarmCapture, AlarmCard, PlcEvent, SampleSeries } from '@tagzon/api-contract';
+import { cone, evaluateCone, type RecordedValue } from '@tagzon/analysis';
 import type { Db } from '../db.js';
 import { notFound } from '../errors.js';
 import type { VersionCache } from '../versionCache.js';

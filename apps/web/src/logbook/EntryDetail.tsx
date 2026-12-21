@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import type { EntryPhoto, LogbookRevision } from '@technician/api-contract';
+import type { EntryPhoto, LogbookRevision } from '@tagzon/api-contract';
 import { api, isApiError } from '../api/client';
 import { qk, useEntry, useProgramStatus, useRevisions, useVersions } from '../api/hooks';
 import { programChangedOf } from '../sync/programSync';

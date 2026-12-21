@@ -1,7 +1,7 @@
 /** Details of one HMI item (side sheet on wide screens, bottom sheet on tablets in portrait). Display only. */
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import type { HmiItemTagRef, HmiScreenView } from '@technician/api-contract';
+import type { HmiItemTagRef, HmiScreenView } from '@tagzon/api-contract';
 import { useT, type MessageKey } from '../i18n';
 import { LiveValueView, useLive, useLiveCell } from '../online/LiveContext';
 import { Icon } from '../util/Status';

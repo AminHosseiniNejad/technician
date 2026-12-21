@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Access } from '@technician/program-model';
+import type { Access } from '@tagzon/program-model';
 import { analyzeStl } from '../../src/text/stl.js';
 
 /** Compact form: "line kind target [unresolved note]". */

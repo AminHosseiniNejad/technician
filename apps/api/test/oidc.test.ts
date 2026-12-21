@@ -73,19 +73,19 @@ describe('OIDC single sign-on', () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tech-oidc-'));
     const config = {
       ...loadConfig({
-        TECHNICIAN_OIDC_ISSUER: ISSUER,
-        TECHNICIAN_OIDC_CLIENT_ID: 'technician',
-        TECHNICIAN_OIDC_CLIENT_SECRET: 's3cret',
-        TECHNICIAN_OIDC_ROLE_CLAIM: 'realm_access.roles',
-        TECHNICIAN_OIDC_USER_ROLE: 'technician-user',
-        TECHNICIAN_OIDC_LABEL: 'Plant login',
-        PUBLIC_BASE_URL: 'https://technician.test',
+        TAGZON_OIDC_ISSUER: ISSUER,
+        TAGZON_OIDC_CLIENT_ID: 'technician',
+        TAGZON_OIDC_CLIENT_SECRET: 's3cret',
+        TAGZON_OIDC_ROLE_CLAIM: 'realm_access.roles',
+        TAGZON_OIDC_USER_ROLE: 'tagzon-user',
+        TAGZON_OIDC_LABEL: 'Plant login',
+        PUBLIC_BASE_URL: 'https://tagzon.test',
       }),
       dataDir,
     };
     db = await openDb({ dataDir, inMemory: true });
     await createUser(db, { username: 'admin', displayName: 'Admin', role: 'admin', password: 'admin-pass-123' });
-    app = await buildApp(config, db, { logger: false, fetchImpl: idp.fetch });
+    app = await buildApp(config, db, { logger: false, licensing: 'unlimited', fetchImpl: idp.fetch });
   });
   afterAll(async () => {
     await app.close();
@@ -108,18 +108,18 @@ describe('OIDC single sign-on', () => {
     const u = new URL(await start());
     expect(u.origin + u.pathname).toBe(`${ISSUER}/auth`);
     expect(u.searchParams.get('code_challenge_method')).toBe('S256');
-    expect(u.searchParams.get('redirect_uri')).toBe('https://technician.test/api/public/auth/oidc/callback');
+    expect(u.searchParams.get('redirect_uri')).toBe('https://tagzon.test/api/public/auth/oidc/callback');
     expect(u.searchParams.get('client_id')).toBe('technician');
   });
 
   it('creates a technician on first login, maps the admin role, and re-maps the role on the next login', async () => {
-    const r = await callback(idp.authorize(await start('/machines'), { sub: 'u-1', preferred_username: 'kim', name: 'Kim Service', realm_access: { roles: ['technician-user'] } }));
+    const r = await callback(idp.authorize(await start('/machines'), { sub: 'u-1', preferred_username: 'kim', name: 'Kim Service', realm_access: { roles: ['tagzon-user'] } }));
     expect(r.statusCode).toBe(302);
     expect(r.headers.location).toBe('/machines');
     const u = (await me(cookieOf(r))).json();
     expect(u).toMatchObject({ username: 'kim', displayName: 'Kim Service', role: 'technician' });
 
-    const r2 = await callback(idp.authorize(await start(), { sub: 'u-1', preferred_username: 'kim', name: 'Kim Service', realm_access: { roles: ['technician-admin'] } }));
+    const r2 = await callback(idp.authorize(await start(), { sub: 'u-1', preferred_username: 'kim', name: 'Kim Service', realm_access: { roles: ['tagzon-admin'] } }));
     expect((await me(cookieOf(r2))).json()).toMatchObject({ id: u.id, role: 'admin' });
     // the IdP owns username, role and password
     const p = await app.inject({ method: 'PATCH', url: `/api/users/${u.id}`, headers: { cookie: cookieOf(r2) }, payload: { password: 'new-password-123' } });
@@ -129,24 +129,24 @@ describe('OIDC single sign-on', () => {
     expect(l.statusCode).toBe(401);
   });
 
-  it('refuses users without a Technician role, forged tokens, replayed state and a takeover of a local account', async () => {
+  it('refuses users without a Tagzon role, forged tokens, replayed state and a takeover of a local account', async () => {
     const noRole = await callback(idp.authorize(await start(), { sub: 'u-2', preferred_username: 'guest', realm_access: { roles: ['other-app'] } }));
-    expect(noRole.headers.location).toMatch(/^\/login\?sso_error=.*no%20Technician%20role/);
+    expect(noRole.headers.location).toMatch(/^\/login\?sso_error=.*no%20Tagzon%20role/);
     expect(noRole.cookies.find((c) => c.name === 'tsid')).toBeUndefined();
 
-    const forged = await callback(idp.authorize(await start(), { sub: 'u-3', preferred_username: 'eve', realm_access: { roles: ['technician-admin'] } }, idp.other.privateKey));
+    const forged = await callback(idp.authorize(await start(), { sub: 'u-3', preferred_username: 'eve', realm_access: { roles: ['tagzon-admin'] } }, idp.other.privateKey));
     expect(forged.headers.location).toMatch(/signature/);
 
-    const q = idp.authorize(await start(), { sub: 'u-4', preferred_username: 'lee', realm_access: { roles: ['technician-user'] } });
+    const q = idp.authorize(await start(), { sub: 'u-4', preferred_username: 'lee', realm_access: { roles: ['tagzon-user'] } });
     expect((await callback(q)).headers.location).toBe('/machines');
     expect((await callback(q)).headers.location).toMatch(/expired%20or%20was%20already%20used/);
 
-    const takeover = await callback(idp.authorize(await start(), { sub: 'u-5', preferred_username: 'admin', realm_access: { roles: ['technician-admin'] } }));
-    expect(takeover.headers.location).toMatch(/local%20Technician%20user/);
+    const takeover = await callback(idp.authorize(await start(), { sub: 'u-5', preferred_username: 'admin', realm_access: { roles: ['tagzon-admin'] } }));
+    expect(takeover.headers.location).toMatch(/local%20Tagzon%20user/);
 
     const evil = await app.inject({ method: 'GET', url: '/api/public/auth/oidc/start?returnTo=//evil.example' });
     const st = new URL(evil.headers.location as string).searchParams.get('state');
-    const back = await callback(idp.authorize(evil.headers.location as string, { sub: 'u-4', preferred_username: 'lee', realm_access: { roles: ['technician-user'] } }));
+    const back = await callback(idp.authorize(evil.headers.location as string, { sub: 'u-4', preferred_username: 'lee', realm_access: { roles: ['tagzon-user'] } }));
     expect(st).toBeTruthy();
     expect(back.headers.location).toBe('/'); // open redirect refused
 

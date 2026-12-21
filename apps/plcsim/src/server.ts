@@ -2,14 +2,14 @@
  * S7-1500-shaped OPC UA server for development and CI. Never used against a real plant.
  *
  * - Sessions only over SignAndEncrypt (Basic256Sha256, Aes128_Sha256_RsaOaep); no anonymous login, one user
- *   "technician-ro". A None channel is accepted for GetEndpoints (certificate discovery) only.
+ *   "tagzon-ro". A None channel is accepted for GetEndpoints (certificate discovery) only.
  * - Namespace "http://www.siemens.com/simatic-s7-opcua" registered at index 3 (a placeholder for the
  *   OPC UA DI namespace takes index 2, as on a real CPU).
  * - Every variable is CurrentRead only, except the names listed in `writable` (to test the gateway's warning).
- * - v0.12: with `writeUser`, a second user ("technician-rw") may write the keys it lists; the read user may not
+ * - v0.12: with `writeUser`, a second user ("tagzon-rw") may write the keys it lists; the read user may not
  *   (role permissions: AuthenticatedUser reads, Operator writes). Written values stay until the simulated program
  *   changes them, as on a real CPU.
- * - "Technician_Checksum"."Standard" / "Safety" (Array[0..7] of Byte, v0.6 drift check) serve fixed checksums;
+ * - "Tagzon_Checksum"."Standard" / "Safety" (Array[0..7] of Byte, v0.6 drift check) serve fixed checksums;
  *   setChecksum() simulates a download (tests), checksumChangeAfterS changes it once after N seconds (demos).
  * - Alarms (motor fault, low level) are raised from the Server object as AlarmConditionType events,
  *   module faults as DeviceFailureEventType ("diagnostic") events.
@@ -28,15 +28,15 @@ import { startS7Sim, startWebApiSim, type S7Sim, type WebApiSim } from './protoc
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_PKI_DIR = resolve(here, '../.pki');
-export const SIM_USER = 'technician-ro';
-export const SIM_WRITE_USER = 'technician-rw';
-/** With `writeUser`, the simulator also serves "Technician_Write".Enable (tools/plc/Technician_Write.scl), false at start. */
-export const WRITE_ENABLE_KEY = 'db:Technician_Write.Enable';
+export const SIM_USER = 'tagzon-ro';
+export const SIM_WRITE_USER = 'tagzon-rw';
+/** With `writeUser`, the simulator also serves "Tagzon_Write".Enable (tools/plc/Tagzon_Write.scl), false at start. */
+export const WRITE_ENABLE_KEY = 'db:Tagzon_Write.Enable';
 /** OPC UA PermissionType bits (Part 3): Browse, ReadRolePermissions, Read, Write. */
 const PERM = { browse: 0x1, readRolePermissions: 0x2, read: 0x20, write: 0x40 } as const;
 
-/** Checksum DB of the v0.6 drift check (tools/plc/Technician_Checksum.scl) and the simulator's fixed values. */
-export const CHECKSUM_KEYS = { standard: 'db:Technician_Checksum.Standard', safety: 'db:Technician_Checksum.Safety' } as const;
+/** Checksum DB of the v0.6 drift check (tools/plc/Tagzon_Checksum.scl) and the simulator's fixed values. */
+export const CHECKSUM_KEYS = { standard: 'db:Tagzon_Checksum.Standard', safety: 'db:Tagzon_Checksum.Safety' } as const;
 export const DEFAULT_CHECKSUM = { standard: '3fa1c27e9b4d0856', safety: '7c0e5a19d2b4f863' } as const;
 /** What PLCSIM_CHECKSUM_CHANGE_AFTER_S switches the standard checksum to (a "download" of a changed program). */
 export const CHANGED_STANDARD_CHECKSUM = '91d04be2c7a35f18';
@@ -120,12 +120,12 @@ export async function startPlcSim(opts: PlcSimOptions = {}): Promise<PlcSim> {
   if (opts.writeUser)
     variables.push({
       key: WRITE_ENABLE_KEY,
-      identifier: '"Technician_Write"."Enable"',
-      path: ['Technician_Write', 'Enable'],
+      identifier: '"Tagzon_Write"."Enable"',
+      path: ['Tagzon_Write', 'Enable'],
       folder: 'DataBlocksGlobal',
       type: 'Bool',
       initial: false,
-      comment: 'Writing from Technician allowed (set by the PLC program, e.g. a key switch)',
+      comment: 'Writing from Tagzon allowed (set by the PLC program, e.g. a key switch)',
     });
 
   const serverCertificateManager = new OPCUACertificateManager({
@@ -155,7 +155,7 @@ export async function startPlcSim(opts: PlcSimOptions = {}): Promise<PlcSim> {
         return writeUser && u === writeUser.name ? [authenticatedRole, operatorRole] : [authenticatedRole];
       },
     },
-    buildInfo: { productName: 'Technician plcsim (S7-1500 shaped)', manufacturerName: 'Technician dev', softwareVersion: '0.3.0' },
+    buildInfo: { productName: 'Tagzon plcsim (S7-1500 shaped)', manufacturerName: 'Tagzon dev', softwareVersion: '0.3.0' },
     serverInfo: { applicationUri: 'urn:technician:plcsim', productUri: 'urn:technician:plcsim' },
     serverCapabilities: opts.maxItems ? { maxMonitoredItemsPerSubscription: opts.maxItems } : undefined,
   });
@@ -317,6 +317,10 @@ export async function startPlcSim(opts: PlcSimOptions = {}): Promise<PlcSim> {
     model,
     value: (key: string) => sim.values.get(key),
     bytes: (key: string) => (key === CHECKSUM_KEYS.standard ? checksum.standard : key === CHECKSUM_KEYS.safety ? checksum.safety : undefined),
+    set: (key: string, value: boolean | number) => {
+      sim.values.set(key, value);
+      push();
+    },
   };
   const webApi =
     opts.webApiPort !== undefined
@@ -327,6 +331,7 @@ export async function startPlcSim(opts: PlcSimOptions = {}): Promise<PlcSim> {
           user: SIM_USER,
           password,
           writePermission: opts.webApiWritePermission,
+          ...(writeUser ? { writeUser: { name: writeUser.name, password: writeUser.password, keys: writeUser.keys, enableKey: WRITE_ENABLE_KEY } } : {}),
         })
       : undefined;
   if (webApi) eventSinks.push((e) => webApi.pushEvent(e));

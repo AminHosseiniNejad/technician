@@ -4,7 +4,7 @@
  * waits for admin approval (approve it on the Online tab to see live values). Nothing here, like
  * the real API, has a way to change a PLC value.
  */
-import { cone } from '@technician/analysis';
+import { cone } from '@tagzon/analysis';
 import type {
   DeviceNode,
   GatewayStatus,
@@ -19,7 +19,7 @@ import type {
   TrendDef,
   User,
   WatchTable,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { ApiRequestError, type Api, type LiveSource, type SampleQuery } from '../client';
 import { parseWatchTableXml, previewKeys } from '../../online/watchXml';
 import { activeDiagnostics, isSimulated, MISSING_KEYS, simEvents, simSample, STALE_KEYS, WRITABLE_KEYS } from './plcSim';
@@ -97,7 +97,7 @@ export function createR3(d: R3Deps): { api: R3Api } {
       enabled: true,
       protocol: 'opcua',
       endpointUrl: 'opc.tcp://192.168.0.1:4840',
-      username: 'technician-read',
+      username: 'tagzon-read',
       samplingMs: 1000,
       maxItems: 200,
       retentionDays: 7,
@@ -170,10 +170,10 @@ export function createR3(d: R3Deps): { api: R3Api } {
       base.serverCertificate = undefined;
       base.certificateExpiresSoon = undefined;
       base.writableNodes = [];
-      base.warnings = ['S7comm is unencrypted and has no login. "Permit access with PUT/GET" also lets other S7 clients write; Technician only sends read requests.'];
+      base.warnings = ['S7comm is unencrypted and has no login. "Permit access with PUT/GET" also lets other S7 clients write; Tagzon only sends read requests.'];
     }
     if (!s.config.enabled) return { ...base, state: 'disabled', subscribedItems: 0, backlog: 0 };
-    if (s.config.protocol !== 's7' && !s.cert.approved) return { ...base, state: 'connecting', subscribedItems: 0, error: 'Server certificate is waiting for approval in Technician (pinning).' };
+    if (s.config.protocol !== 's7' && !s.cert.approved) return { ...base, state: 'connecting', subscribedItems: 0, error: 'Server certificate is waiting for approval in Tagzon (pinning).' };
     return base;
   }
 

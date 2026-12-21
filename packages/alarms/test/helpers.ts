@@ -1,8 +1,8 @@
-/** Test helpers: stub cones (the real ones come from @technician/analysis). */
+/** Test helpers: stub cones (the real ones come from @tagzon/analysis). */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Cone, ConeNode, StateConfig } from '@technician/api-contract';
+import type { Cone, ConeNode, StateConfig } from '@tagzon/api-contract';
 
 export const DEMO_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../fixtures/alarms/demo');
 export const readDemo = (name: string): Buffer => readFileSync(join(DEMO_DIR, name));

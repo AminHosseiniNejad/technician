@@ -4,7 +4,7 @@
  *   AttributeList { Name, DataTypeName, LogicalAddress } + ObjectList > MultilingualText "Comment".
  * User constants (SW.Tags.PlcUserConstant) are counted and skipped.
  */
-import { normalizeAddress, type Tag } from '@technician/program-model';
+import { normalizeAddress, type Tag } from '@tagzon/program-model';
 import type { DecodedFile, ParseContext } from '../types.js';
 import { descendants, kid, kidText, kids, multilingualText, parseXmlDocument, setToolVersion, type XNode } from './simaticml.js';
 

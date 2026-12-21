@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { GatewayStatus, LiveValue, OnlineConfig } from '@technician/api-contract';
+import type { GatewayStatus, LiveValue, OnlineConfig } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { isStale, keepKeys, mergeValues, type LiveCell } from './liveValues';
 

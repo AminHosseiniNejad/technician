@@ -2,22 +2,22 @@
  * R0 single sign-on: OpenID Connect authorization code flow with PKCE, for Keycloak, Entra ID, Okta or any OIDC
  * provider. Local users keep working next to it (break-glass admin, small sites without an IdP).
  *
- * Configuration (all from the environment; SSO is off while TECHNICIAN_OIDC_ISSUER is empty):
- *   TECHNICIAN_OIDC_ISSUER         https://sso.example.com/realms/plant   (discovery: <issuer>/.well-known/openid-configuration)
- *   TECHNICIAN_OIDC_CLIENT_ID      technician
- *   TECHNICIAN_OIDC_CLIENT_SECRET  (confidential client; empty = public client with PKCE only)
- *   TECHNICIAN_OIDC_ROLE_CLAIM     roles      dotted path into the ID token, e.g. realm_access.roles (Keycloak realm
- *                                             roles) or resource_access.technician.roles (client roles)
- *   TECHNICIAN_OIDC_ADMIN_ROLE     technician-admin   -> Technician role "admin"
- *   TECHNICIAN_OIDC_USER_ROLE      technician-user    -> "technician"; empty = every authenticated user is a technician
- *   TECHNICIAN_OIDC_LABEL          Company login      (text of the button on the login page)
+ * Configuration (all from the environment; SSO is off while TAGZON_OIDC_ISSUER is empty):
+ *   TAGZON_OIDC_ISSUER         https://sso.example.com/realms/plant   (discovery: <issuer>/.well-known/openid-configuration)
+ *   TAGZON_OIDC_CLIENT_ID      technician
+ *   TAGZON_OIDC_CLIENT_SECRET  (confidential client; empty = public client with PKCE only)
+ *   TAGZON_OIDC_ROLE_CLAIM     roles      dotted path into the ID token, e.g. realm_access.roles (Keycloak realm
+ *                                             roles) or resource_access.tagzon.roles (client roles)
+ *   TAGZON_OIDC_ADMIN_ROLE     tagzon-admin   -> Tagzon role "admin"
+ *   TAGZON_OIDC_USER_ROLE      tagzon-user    -> "technician"; empty = every authenticated user is a technician
+ *   TAGZON_OIDC_LABEL          Company login      (text of the button on the login page)
  *
  * The IdP is the source of truth for the role: it is set again on every SSO login. A local account with the same
  * username is never taken over (the login is refused). The ID token is verified here: RS256/PS256/ES256 signature
  * from the provider's JWKS, issuer, audience, expiry and the nonce of this login.
  */
 import { createHash, createPublicKey, randomBytes, randomUUID, verify as cryptoVerify, type JsonWebKey, type KeyObject } from 'node:crypto';
-import type { Role, User } from '@technician/api-contract';
+import type { Role, User } from '@tagzon/api-contract';
 import type { Db } from './db.js';
 import { HttpError } from './errors.js';
 import { toUser } from './auth.js';
@@ -35,20 +35,20 @@ export interface OidcConfig {
 }
 
 export function oidcConfigFromEnv(env: NodeJS.ProcessEnv, publicBaseUrl: string): OidcConfig | undefined {
-  const issuer = (env.TECHNICIAN_OIDC_ISSUER ?? '').trim().replace(/\/$/, '');
+  const issuer = (env.TAGZON_OIDC_ISSUER ?? '').trim().replace(/\/$/, '');
   if (!issuer) return undefined;
-  const clientId = (env.TECHNICIAN_OIDC_CLIENT_ID ?? '').trim();
-  if (!clientId) throw new Error('TECHNICIAN_OIDC_CLIENT_ID is required when TECHNICIAN_OIDC_ISSUER is set');
+  const clientId = (env.TAGZON_OIDC_CLIENT_ID ?? '').trim();
+  if (!clientId) throw new Error('TAGZON_OIDC_CLIENT_ID is required when TAGZON_OIDC_ISSUER is set');
   return {
     issuer,
     clientId,
-    clientSecret: env.TECHNICIAN_OIDC_CLIENT_SECRET || undefined,
-    redirectUri: env.TECHNICIAN_OIDC_REDIRECT_URI || `${publicBaseUrl}/api/public/auth/oidc/callback`,
-    roleClaim: env.TECHNICIAN_OIDC_ROLE_CLAIM || 'roles',
-    adminRole: env.TECHNICIAN_OIDC_ADMIN_ROLE || 'technician-admin',
-    userRole: env.TECHNICIAN_OIDC_USER_ROLE || undefined,
-    label: env.TECHNICIAN_OIDC_LABEL || 'Single sign-on',
-    scopes: env.TECHNICIAN_OIDC_SCOPES || 'openid profile email',
+    clientSecret: env.TAGZON_OIDC_CLIENT_SECRET || undefined,
+    redirectUri: env.TAGZON_OIDC_REDIRECT_URI || `${publicBaseUrl}/api/public/auth/oidc/callback`,
+    roleClaim: env.TAGZON_OIDC_ROLE_CLAIM || 'roles',
+    adminRole: env.TAGZON_OIDC_ADMIN_ROLE || 'tagzon-admin',
+    userRole: env.TAGZON_OIDC_USER_ROLE || undefined,
+    label: env.TAGZON_OIDC_LABEL || 'Single sign-on',
+    scopes: env.TAGZON_OIDC_SCOPES || 'openid profile email',
   };
 }
 
@@ -220,21 +220,21 @@ export function roleFor(config: OidcConfig, claims: Record<string, unknown>): Ro
   return undefined;
 }
 
-/** Find or create the Technician user for an SSO login and bring name and role up to date. */
+/** Find or create the Tagzon user for an SSO login and bring name and role up to date. */
 export async function upsertSsoUser(db: Db, config: OidcConfig, claims: Record<string, unknown>): Promise<{ user: User; created: boolean; roleChanged: boolean }> {
   const role = roleFor(config, claims);
-  if (!role) throw new HttpError(403, 'forbidden', `Your account has no Technician role at the identity provider (${config.userRole ?? config.adminRole})`);
+  if (!role) throw new HttpError(403, 'forbidden', `Your account has no Tagzon role at the identity provider (${config.userRole ?? config.adminRole})`);
   const subject = `${config.issuer}|${claims.sub as string}`;
   const preferred = String(claims.preferred_username ?? claims.email ?? claims.sub).slice(0, 100);
   const displayName = String(claims.name ?? preferred).slice(0, 200);
   const { rows } = await db.query<{ id: string; role: Role; disabled: boolean }>('SELECT id, role, disabled FROM users WHERE external_subject = $1', [subject]);
   if (rows[0]) {
-    if (rows[0].disabled) throw new HttpError(403, 'forbidden', 'This account is disabled in Technician');
+    if (rows[0].disabled) throw new HttpError(403, 'forbidden', 'This account is disabled in Tagzon');
     const r = await db.query<Parameters<typeof toUser>[0]>('UPDATE users SET display_name = $1, role = $2 WHERE id = $3 RETURNING *', [displayName, role, rows[0].id]);
     return { user: toUser(r.rows[0]!), created: false, roleChanged: rows[0].role !== role };
   }
   const clash = await db.query('SELECT 1 FROM users WHERE lower(username) = lower($1)', [preferred]);
-  if (clash.rows.length) throw new HttpError(409, 'conflict', `A local Technician user "${preferred}" already exists; an admin must rename or remove it before this person can sign in with SSO`);
+  if (clash.rows.length) throw new HttpError(409, 'conflict', `A local Tagzon user "${preferred}" already exists; an admin must rename or remove it before this person can sign in with SSO`);
   const id = randomUUID();
   const r = await db.query<Parameters<typeof toUser>[0]>(
     `INSERT INTO users (id, username, display_name, role, password_hash, auth_source, external_subject) VALUES ($1,$2,$3,$4,'sso','oidc',$5) RETURNING *`,

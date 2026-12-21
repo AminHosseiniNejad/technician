@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { emptyModel, type ProgramModel, type SourceTool } from '@technician/program-model';
+import { emptyModel, type ProgramModel, type SourceTool } from '@tagzon/program-model';
 import { decodeText } from './decode.js';
 import { detectKind } from './detect.js';
 import type { DecodedFile, InputFile, ParseContext } from './types.js';

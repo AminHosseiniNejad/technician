@@ -1,5 +1,5 @@
-import type { EntryLink } from '@technician/api-contract';
-import { diffVersions } from '@technician/xref';
+import type { EntryLink } from '@tagzon/api-contract';
+import { diffVersions } from '@tagzon/xref';
 import type { VersionCache } from './versionCache.js';
 
 /**

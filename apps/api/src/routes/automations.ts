@@ -6,7 +6,7 @@
  */
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
-import type { AssistantAutomation, AutomationInput, AutomationRun, AutomationTrigger } from '@technician/api-contract';
+import type { AssistantAutomation, AutomationInput, AutomationRun, AutomationTrigger } from '@tagzon/api-contract';
 import type { AppDeps } from '../app.js';
 import { audit } from '../audit.js';
 import { createSession, logout, requireAdmin, SESSION_COOKIE, tokenHash, toUser } from '../auth.js';
@@ -289,7 +289,8 @@ export const automationRoutes =
 
     /** Another system starts a run. No session: the hook token is the credential. */
     app.post<{ Params: { id: string }; Body: { event?: unknown } }>('/api/assistant/hooks/:id', { bodyLimit: 64 * 1024 }, async (req, reply) => {
-      const given = String(req.headers['x-technician-hook-token'] ?? '');
+      // v0.21: callers set up before the rename to Tagzon still send x-technician-hook-token
+      const given = String(req.headers['x-tagzon-hook-token'] ?? req.headers['x-technician-hook-token'] ?? '');
       const a = isUuid(req.params.id) ? (await db.query<AutoRow>(`${SELECT} WHERE a.id = $1`, [req.params.id])).rows[0] : undefined;
       const ok =
         !!a?.hook_token_hash &&
@@ -308,7 +309,7 @@ export const automationRoutes =
       return reply.code(202).send({ accepted: true, runId });
     });
 
-    if (process.env.TECHNICIAN_AI_AUTOMATIONS?.toLowerCase() === 'off') return;
+    if (process.env.TAGZON_AI_AUTOMATIONS?.toLowerCase() === 'off') return;
 
     // the clock: every 30 s, automations whose HH:MM and weekday match fire once
     let lastMinute = '';

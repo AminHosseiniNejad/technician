@@ -13,7 +13,7 @@ import type {
   HmiScreenView,
   HmiUsage,
   LiveValue,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import type { MessageKey, TFunction } from '../i18n';
 import { formatLive, isGood, isWaiting, type LiveCell } from '../online/liveValues';
 

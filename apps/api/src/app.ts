@@ -49,7 +49,12 @@ import { Archiver } from './archiver/archiver.js';
 import { alarmTreeRoutes } from './routes/alarmTree.js';
 import { archiverRoutes } from './routes/archiver.js';
 import { machineLifecycleRoutes } from './routes/machineLifecycle.js';
+import { alarmNotifyRoutes } from './routes/alarmNotify.js';
+import { AlarmNotifier } from './alarmNotify/notifier.js';
+import { createSenders, notifyConfigFromEnv, type Senders } from './alarmNotify/senders.js';
 import { purgeDueMachines, registerRetiredGuard } from './machineLifecycle.js';
+import { Licensing, registerLicenceGuard, type LicensingMode } from './licence/licensing.js';
+import { licenceRoutes } from './routes/licence.js';
 
 export interface AppDeps {
   config: Config;
@@ -72,6 +77,10 @@ export interface AppDeps {
   alarmServer: AlarmServer;
   /** v0.16: archive policies, archived values and rollups. */
   archiver: Archiver;
+  /** v0.17: major alarms by email / SMS. */
+  notifier: AlarmNotifier;
+  /** v0.18: what the installed licence allows. */
+  licensing: Licensing;
 }
 
 /** Routes reachable without a login. Everything else under /api needs a session. */
@@ -79,14 +88,22 @@ const OPEN_ROUTES = [/^\/api\/health$/, /^\/api\/gateway\/sync$/, /^\/api\/gatew
 /** v0.6: the only route that accepts an upload token (Bearer) instead of a session; the route checks the token. */
 const UPLOAD_TOKEN_ROUTE = /^\/api\/machines\/[^/]+\/versions$/;
 
-export async function buildApp(config: Config, db: Db, opts: { logger?: boolean; scanner?: MalwareScanner; fetchImpl?: typeof fetch; assistant?: AssistantProvider | null; aiConsole?: ConsoleSource | null } = {}): Promise<FastifyInstance> {
+export async function buildApp(config: Config, db: Db, opts: { logger?: boolean; scanner?: MalwareScanner; fetchImpl?: typeof fetch; assistant?: AssistantProvider | null; aiConsole?: ConsoleSource | null; notifySenders?: Senders; notifyBatchMs?: number; licensing?: LicensingMode; licenceKeys?: string[] } = {}): Promise<FastifyInstance> {
   const scanner = opts.scanner ?? scannerFromEnv();
   const app = Fastify({ logger: opts.logger ?? true, bodyLimit: 1024 * 1024, trustProxy: true });
   // the live config object (tests switch settings such as the mTLS requirement on a running app)
-  app.decorate('technicianConfig', config);
+  app.decorate('tagzonConfig', config);
   const versions = new VersionCache(db);
   const hub = new OnlineHub();
-  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files'), scanner), versions, changed: new ChangedSince(versions), alarmResults: new AlarmResults(db), hub, fetchImpl: opts.fetchImpl, assistant: opts.assistant === null ? undefined : (opts.assistant ?? providerFromConfig(aiConfigFromEnv())), aiConsole: opts.aiConsole === null ? undefined : (opts.aiConsole ?? consoleFromEnv()), alarmServer: new AlarmServer(db, hub, versions), archiver: new Archiver(db) };
+  const deps: AppDeps = { config, db, files: new FileStore(path.join(config.dataDir, 'files'), scanner), versions, changed: new ChangedSince(versions), alarmResults: new AlarmResults(db), hub, fetchImpl: opts.fetchImpl, assistant: opts.assistant === null ? undefined : (opts.assistant ?? providerFromConfig(aiConfigFromEnv())), aiConsole: opts.aiConsole === null ? undefined : (opts.aiConsole ?? consoleFromEnv()), alarmServer: new AlarmServer(db, hub, versions), archiver: new Archiver(db), notifier: undefined as unknown as AlarmNotifier, licensing: new Licensing(db, opts.licensing ?? 'enforce', opts.licenceKeys) };
+  // v0.18 licence: enforced unless the code that builds the app says otherwise (tests); never from configuration
+  await deps.licensing.load();
+  // v0.17 alarm notifications: senders from .env (tests pass their own), fed by the alarm server's log
+  deps.notifier = new AlarmNotifier(db, opts.notifySenders ?? createSenders(notifyConfigFromEnv(), opts.fetchImpl ?? fetch), {
+    publicBaseUrl: config.publicBaseUrl,
+    batchMs: opts.notifyBatchMs,
+  });
+  deps.alarmServer.onLogs = (machineId, logs) => deps.notifier.onLogs(machineId, logs);
 
   await app.register(cookie);
   await app.register(multipart, {
@@ -107,6 +124,8 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean;
   registerScope(app, db);
   // v0.17: retired machines are read-only
   registerRetiredGuard(app, db);
+  // v0.18: what the licence does not allow is refused (403 'licence')
+  registerLicenceGuard(app, db, deps.licensing);
 
   app.addHook('onSend', async (req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
@@ -156,6 +175,8 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean;
   await app.register(alarmTreeRoutes(deps));
   await app.register(archiverRoutes(deps));
   await app.register(machineLifecycleRoutes(deps));
+  await app.register(alarmNotifyRoutes(deps));
+  await app.register(licenceRoutes(deps));
 
   // R3 raw sample retention: on start and every hour.
   const retention = () => applyRetention(db).then((n) => n && app.log.info({ deleted: n }, 'sample retention')).catch(() => undefined);
@@ -165,12 +186,13 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean;
   void retention();
 
   // v0.16: alarm tree sweep (every 2 s) and archive rollups / retention (on start and every hour)
-  app.decorate('technicianServices', { alarmServer: deps.alarmServer, archiver: deps.archiver });
+  app.decorate('tagzonServices', { alarmServer: deps.alarmServer, archiver: deps.archiver, notifier: deps.notifier });
   deps.alarmServer.start();
   deps.archiver.start((msg, n) => n && app.log.info({ rows: n }, msg));
   app.addHook('onClose', async () => {
     deps.alarmServer.stop();
     deps.archiver.stop();
+    deps.notifier.stop();
   });
 
   // v0.17: machines whose deletion grace period has run out are deleted for good (on start and every hour)
@@ -178,6 +200,7 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean;
     purgeDueMachines(db, deps.files, Date.now(), (id) => {
       deps.alarmServer.invalidate(id);
       deps.archiver.invalidate(id);
+      deps.licensing.invalidate();
     })
       .then((ids) => ids.length && app.log.info({ machines: ids }, 'machine deletion'))
       .catch((err) => app.log.error({ err }, 'machine deletion failed'));
@@ -185,6 +208,12 @@ export async function buildApp(config: Config, db: Db, opts: { logger?: boolean;
   purgeTimer.unref();
   app.addHook('onClose', async () => clearInterval(purgeTimer));
   void purge();
+
+  // v0.18: the licence clock (a clock set back does not revive an expired licence)
+  const licenceTimer = setInterval(() => void deps.licensing.touch().catch(() => undefined), 3600_000);
+  licenceTimer.unref();
+  app.addHook('onClose', async () => clearInterval(licenceTimer));
+  void deps.licensing.touch().catch(() => undefined);
 
   // Built web app with SPA fallback (deep links like /machines/:id/... and /m/:slug).
   if (config.webDist && fs.existsSync(path.join(config.webDist, 'index.html'))) {

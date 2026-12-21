@@ -1,4 +1,4 @@
-import { parseAddress, type HardwareItem, type ProgramModel } from '@technician/program-model';
+import { parseAddress, type HardwareItem, type ProgramModel } from '@tagzon/program-model';
 
 /** "<station>/<rack>/<slot>/<subslot>/<channel>", missing parts left empty (same as the I/O list). */
 export function locationKey(item: Pick<HardwareItem, 'station' | 'rack' | 'slot' | 'subslot'>, channel: number): string {

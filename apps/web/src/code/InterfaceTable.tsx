@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { InterfaceSection, Member } from '@technician/api-contract';
+import type { InterfaceSection, Member } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import { LiveValueBadge, useLive } from '../online/LiveContext';

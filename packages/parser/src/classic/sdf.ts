@@ -1,4 +1,4 @@
-import { normalizeAddress, parseBlockRef, type Tag } from '@technician/program-model';
+import { normalizeAddress, parseBlockRef, type Tag } from '@tagzon/program-model';
 import type { DecodedFile, ParseContext } from '../types.js';
 
 /**

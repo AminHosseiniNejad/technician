@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AlarmCard, Cone, NetworkText, TagCard } from '@technician/api-contract';
-import { alarmCards, cone, networkText, tagCard } from '@technician/analysis';
+import type { AlarmCard, Cone, NetworkText, TagCard } from '@tagzon/api-contract';
+import { alarmCards, cone, networkText, tagCard } from '@tagzon/analysis';
 import { latestDatasetId, loadRecords, logbookCountForKey, toHmiInputs } from '../alarmStore.js';
 import { badRequest, notFound } from '../errors.js';
 import type { AppDeps } from '../app.js';

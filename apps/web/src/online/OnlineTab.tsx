@@ -40,7 +40,7 @@ function StartGateway({ machineId }: { machineId: string }) {
     mutationFn: () => api.createGatewayPairing(machineId),
     onSuccess: (p) => {
       const script = launcherScript({ machineName: machine.data?.name ?? 'machine', pairingText: pairingText(window.location.origin, p.code), expiresAt: p.expiresAt });
-      downloadText('start-technician-gateway.cmd', script);
+      downloadText('start-tagzon-gateway.cmd', script);
     },
   });
   if (!open) {

@@ -19,8 +19,8 @@
  * and count a hit when it matches the labelled cause; weight = (hits + 1) / (stops where the
  * feature was present + 2) (Laplace smoothing). Otherwise the defaults below are used.
  */
-import type { AlarmOccurrence, CauseCandidate, Cone, ConeNode, Stop } from '@technician/api-contract';
-import { NOMINAL } from '@technician/api-contract';
+import type { AlarmOccurrence, CauseCandidate, Cone, ConeNode, Stop } from '@tagzon/api-contract';
+import { NOMINAL } from '@tagzon/api-contract';
 import type { Feature, LogbookPrior, RankingWeights, StopLabel } from './types.js';
 import { looselyMatches, ms, normKey } from './util.js';
 

@@ -1,9 +1,14 @@
 /**
- * Typed client for every route in @technician/api-contract.
+ * Typed client for every route in @tagzon/api-contract.
  * `api` is the single instance the app uses; in mock mode (VITE_MOCK=1) main.tsx swaps
  * the in-memory implementation in before the first render.
  */
 import type {
+  LicenceStatus,
+  AlarmNotification,
+  AlarmNotifyOverview,
+  AlarmRecipient,
+  AlarmRecipientInput,
   DeletedMachine,
   MachineDeletionInput,
   AiCreditInput,
@@ -131,7 +136,7 @@ import type {
   ArchivePv,
   ArchivePvInput,
   ArchiveSeries,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 
 /** v0.16 alarm log query. kind: comma-separated AlarmLogKind values. */
 export interface AlarmLogQuery {
@@ -207,7 +212,7 @@ export interface DocumentUpload {
   title: string;
   category: string;
   visibility: DocumentVisibility;
-  /** Made with AI outside Technician. */
+  /** Made with AI outside Tagzon. */
   aiGenerated?: boolean;
 }
 
@@ -298,6 +303,11 @@ export interface Api {
   requestMachineDeletion(machineId: string, input: MachineDeletionInput): Promise<Machine>;
   cancelMachineDeletion(machineId: string): Promise<Machine>;
   listDeletedMachines(): Promise<DeletedMachine[]>;
+  // v0.18 licence
+  licence(): Promise<LicenceStatus>;
+  installLicence(file: string): Promise<LicenceStatus>;
+  removeLicence(): Promise<LicenceStatus>;
+  setLicenceSeats(machineIds: string[]): Promise<LicenceStatus>;
 
   // v0.12 writing values (exclusive: write right, password + passkey per action, four eyes)
   listPasskeys(): Promise<Passkey[]>;
@@ -535,7 +545,7 @@ export interface Api {
   /** Where a PLC operand (XrefKey) appears on the HMI. */
   hmiUsage(versionId: string, key: string): Promise<HmiUsage[]>;
 
-  // v0.16 alarm tree and tables. Acknowledging and shelving change Technician's alarm state only, never the PLC.
+  // v0.16 alarm tree and tables. Acknowledging and shelving change Tagzon's alarm state only, never the PLC.
   alarmTree(machineId: string): Promise<AlarmTree>;
   createAlarmNode(machineId: string, input: AlarmNodeInput): Promise<AlarmTreeNode>;
   updateAlarmNode(machineId: string, nodeId: string, input: AlarmNodeInput): Promise<AlarmTreeNode>;
@@ -555,6 +565,12 @@ export interface Api {
   deleteArchivePv(machineId: string, pvId: string, deleteData: boolean): Promise<void>;
   archiveData(machineId: string, q: ArchiveQuery): Promise<ArchiveSeries[]>;
   archiveCsvUrl(machineId: string, q: ArchiveQuery): string;
+  // v0.17 alarm notifications (email / SMS of major alarms)
+  alarmNotify(machineId: string): Promise<AlarmNotifyOverview>;
+  addAlarmRecipient(machineId: string, input: AlarmRecipientInput): Promise<AlarmRecipient>;
+  updateAlarmRecipient(recipientId: string, patch: Partial<AlarmRecipientInput>): Promise<AlarmRecipient>;
+  removeAlarmRecipient(recipientId: string): Promise<void>;
+  testAlarmRecipient(recipientId: string): Promise<AlarmNotification>;
 }
 
 export type { GatewayStatus };
@@ -695,7 +711,7 @@ export const httpApi: Api = {
     }
     const blob = await res.blob();
     const sha256 = await sha256Hex(await blob.arrayBuffer());
-    const server = res.headers.get('X-Technician-Export-Sha256');
+    const server = res.headers.get('X-Tagzon-Export-Sha256');
     if (server && server !== sha256) throw new ApiRequestError(0, 'export-corrupt', 'The downloaded export does not match the server’s checksum; download it again');
     const fileName = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? `machine-${id}.zip`;
     saveBlob(blob, fileName);
@@ -704,6 +720,10 @@ export const httpApi: Api = {
   requestMachineDeletion: (id, input) => request('POST', `/machines/${enc(id)}/deletion`, input),
   cancelMachineDeletion: (id) => request('DELETE', `/machines/${enc(id)}/deletion`),
   listDeletedMachines: () => request('GET', '/deleted-machines'),
+  licence: () => request('GET', '/licence'),
+  installLicence: (file) => request('PUT', '/licence', { file }),
+  removeLicence: () => request('DELETE', '/licence'),
+  setLicenceSeats: (machineIds) => request('PUT', '/licence/seats', { machineIds }),
 
   listPasskeys: () => request('GET', '/auth/passkeys'),
   passkeyOptions: () => request('POST', '/auth/passkeys/options'),
@@ -983,6 +1003,11 @@ export const httpApi: Api = {
   deleteArchivePv: (mid, id, deleteData) => request('DELETE', `/machines/${enc(mid)}/archive/pvs/${enc(id)}${deleteData ? '?deleteData=1' : ''}`),
   archiveData: (mid, q) => request('GET', `/machines/${enc(mid)}/archive/data${archiveQueryString(q)}`),
   archiveCsvUrl: (mid, q) => `${BASE}/machines/${enc(mid)}/archive/data.csv${archiveQueryString(q)}`,
+  alarmNotify: (mid) => request('GET', `/machines/${enc(mid)}/alarm-notify`),
+  addAlarmRecipient: (mid, input) => request('POST', `/machines/${enc(mid)}/alarm-notify/recipients`, input),
+  updateAlarmRecipient: (id, patch) => request('PATCH', `/alarm-recipients/${enc(id)}`, patch),
+  removeAlarmRecipient: (id) => request('DELETE', `/alarm-recipients/${enc(id)}`),
+  testAlarmRecipient: (id) => request('POST', `/alarm-recipients/${enc(id)}/test`),
 };
 
 /** `?keys=a,b&from=..&to=..&process=..` (keys comma-separated, each encoded). */

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { Operand } from '@technician/api-contract';
+import type { Operand } from '@tagzon/api-contract';
 import { useBlocks, useOnlineConfig, useTags } from '../api/hooks';
 import { LiveContext, LiveKeysProvider, type LiveCtx } from '../online/LiveContext';
 import { onlineReady, useLiveValues } from '../online/useLive';

@@ -1,5 +1,5 @@
-import type { GraphEdgeKind } from '@technician/api-contract';
-import type { ProgramModel } from '@technician/program-model';
+import type { GraphEdgeKind } from '@tagzon/api-contract';
+import type { ProgramModel } from '@tagzon/program-model';
 import { analysisFor } from './analysis.js';
 import { channelForAddress } from './io.js';
 import { labelForKey } from './operands.js';

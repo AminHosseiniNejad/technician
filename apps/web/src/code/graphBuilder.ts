@@ -2,7 +2,7 @@
  * Tiny builder for GraphBody values (LAD/FBD networks). Used by the mock API and by tests.
  * Accesses are derived from operand wires the way the parser fills them.
  */
-import type { Access, AccessKind, CallInfo, Endpoint, GraphBody, Operand, Part } from '@technician/api-contract';
+import type { Access, AccessKind, CallInfo, Endpoint, GraphBody, Operand, Part } from '@tagzon/api-contract';
 
 export function op(raw: string): Operand {
   const s = raw.trim();

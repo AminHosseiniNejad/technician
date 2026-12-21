@@ -1,4 +1,4 @@
-import type { Block, Member } from '@technician/program-model';
+import type { Block, Member } from '@tagzon/program-model';
 import type { OperandCtx } from './operands.js';
 
 export type Dir = 'in' | 'out' | 'inout';

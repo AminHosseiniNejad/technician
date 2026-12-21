@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Access } from '@technician/program-model';
+import type { Access } from '@tagzon/program-model';
 import { alarmCards, bitOfAddress, channelForAddress, cone, locationKey, networkText, programGraph, tagCard } from '../src/index.js';
 import { block, model, op, textNet } from './build.js';
 import { classicModel, tiaModel } from './fixtures.js';

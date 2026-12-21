@@ -1,4 +1,4 @@
-import type { EntryInput, EntryLink, EntryPhoto, EntryStatus, EntryType, LogbookEntry, LogbookRevision } from '@technician/api-contract';
+import type { EntryInput, EntryLink, EntryPhoto, EntryStatus, EntryType, LogbookEntry, LogbookRevision } from '@tagzon/api-contract';
 import { canonicalJson, type AuditActor } from './audit.js';
 import type { ChangedSince } from './changedSince.js';
 import type { Db } from './db.js';

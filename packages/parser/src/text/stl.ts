@@ -6,7 +6,7 @@ import {
   type AccessKind,
   type BlockKind,
   type Operand,
-} from '@technician/program-model';
+} from '@tagzon/program-model';
 import { classifyOperand, unquotePath, type ClassifyOptions } from '../operand.js';
 
 export type ParamDirection = 'in' | 'out' | 'inout';

@@ -5,7 +5,7 @@
  */
 export type Theme = 'engineering' | 'standard';
 export const THEMES: readonly Theme[] = ['engineering', 'standard'];
-const KEY = 'technician.theme';
+const KEY = 'tagzon.theme';
 
 export function getTheme(): Theme {
   try {

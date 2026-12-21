@@ -5,7 +5,7 @@ import type { MalwareScanner } from './malwareScan.js';
 
 /**
  * Content-addressed file store: files/<aa>/<sha256>. Identical uploads are stored once. Every file is checked by the
- * malware scanner first (malwareScan.ts; a no-op unless TECHNICIAN_CLAMD is set).
+ * malware scanner first (malwareScan.ts; a no-op unless TAGZON_CLAMD is set).
  */
 export class FileStore {
   constructor(

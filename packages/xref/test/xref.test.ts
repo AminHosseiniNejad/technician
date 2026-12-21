@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyModel, type Access, type Block, type Network, type ProgramModel } from '@technician/program-model';
+import { emptyModel, type Access, type Block, type Network, type ProgramModel } from '@tagzon/program-model';
 import { buildIndex, callTree, diffBlock, diffVersions, search, versionStats } from '../src/index.js';
 
 const net = (index: number, text: string, accesses: Access[]): Network => ({

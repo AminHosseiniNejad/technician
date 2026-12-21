@@ -1,5 +1,5 @@
-import type { IoPoint } from '@technician/api-contract';
-import { parseAddress, type HardwareItem, type Tag } from '@technician/program-model';
+import type { IoPoint } from '@tagzon/api-contract';
+import { parseAddress, type HardwareItem, type Tag } from '@tagzon/program-model';
 import type { LoadedVersion } from './versionCache.js';
 
 /**

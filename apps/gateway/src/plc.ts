@@ -8,7 +8,7 @@
  * All OPC UA access goes through ./opcua/readOnlySession.ts.
  */
 import { X509Certificate, createHash } from 'node:crypto';
-import type { GatewayInstructions, GatewayStatus, ConnectionState } from '@technician/api-contract';
+import type { GatewayInstructions, GatewayStatus, ConnectionState } from '@tagzon/api-contract';
 import type { Link } from './link.js';
 import { connectReadOnly, type EventFields, type ReadOnlyConnection, type ReadOnlySession, type ReadOnlySubscription, type ReadResult } from './opcua/readOnlySession.js';
 

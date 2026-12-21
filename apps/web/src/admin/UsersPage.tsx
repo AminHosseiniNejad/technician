@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { Role, UserInput, UserWithStatus, WriteLevel } from '@technician/api-contract';
+import type { Role, UserInput, UserWithStatus, WriteLevel } from '@tagzon/api-contract';
 import { api, isMock } from '../api/client';
 import { qk, useMachines, useUsers } from '../api/hooks';
 import { useUser } from '../auth/AuthContext';

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { zipSync } from 'fflate';
-import { NOMINAL } from '@technician/api-contract';
+import { NOMINAL } from '@tagzon/api-contract';
 import type {
   AlarmCard,
   AlarmDataset,
@@ -19,7 +19,7 @@ import type {
   StateSuggestion,
   StopCard,
   TagCard,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { buildApp } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { openDb, type Db } from '../src/db.js';
@@ -90,12 +90,12 @@ describe('R2 API: code to text, cone, alarm datasets', () => {
   }
 
   beforeAll(async () => {
-    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'technician-r2-'));
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagzon-r2-'));
     config = { ...loadConfig({}), dataDir };
     db = await openDb({ dataDir, inMemory: true });
     await createUser(db, { username: 'admin', displayName: 'Admin', role: 'admin', password: 'admin-pass-123' });
     await createUser(db, { username: 'tech', displayName: 'Tech One', role: 'technician', password: 'tech-pass-123' });
-    app = await buildApp(config, db, { logger: false });
+    app = await buildApp(config, db, { logger: false, licensing: 'unlimited' });
     admin = await loginAs('admin', 'admin-pass-123');
     tech = await loginAs('tech', 'tech-pass-123');
     const m = await app.inject({ method: 'POST', url: '/api/machines', headers: { cookie: admin }, payload: { name: 'Pump line S7-1500' } });

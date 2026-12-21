@@ -1,6 +1,6 @@
 /** Versioner tab additions (v0.6): source, export manifest, "confirmed against the CPU", checksum panel. */
 import { useState } from 'react';
-import type { ExportManifest, ProgramStatus, VersionSummary } from '@technician/api-contract';
+import type { ExportManifest, ProgramStatus, VersionSummary } from '@tagzon/api-contract';
 import { useIsAdmin } from '../auth/AuthContext';
 import { useI18n } from '../i18n';
 import { formatDateTime } from '../util/format';

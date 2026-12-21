@@ -15,7 +15,7 @@
  *   <HMI>/Graphic lists/<name>.xml        Hmi.TextGraphicList.GraphicList {ListRange} > Entries {From, To, DefaultEntry}
  *                                         > LinkList > Picture > Name  (v0.8: graphic I/O fields)
  *   <HMI>/Graphics/<name>.<ext>           pictures of the project graphics collection (v0.8, see hmiGraphics.ts)
- *   <HMI>/device.xml                      TechnicianHmiDevice (written by the export helper: type, order number)
+ *   <HMI>/device.xml                      TagzonHmiDevice (written by the export helper: type, order number)
  *
  * Assumed screen shape (Comfort):
  *   Hmi.Screen.Screen > AttributeList {Name, Number, Width, Height, BackColor "r, g, b"}
@@ -42,7 +42,7 @@ import {
   type HmiTag,
   type HmiTagRole,
   type ProgramModel,
-} from '@technician/program-model';
+} from '@tagzon/program-model';
 import type { DecodedFile, ParseContext } from '../types.js';
 import { classifyOperand } from '../operand.js';
 import { kid, kidText, kids, parseXmlDocument, setToolVersion, type XNode } from './simaticml.js';
@@ -70,8 +70,11 @@ const SECTION: Record<string, HmiFileKind> = {
   'graphic lists': 'graphic-list',
 };
 
+/** device.xml written by the export helper: TagzonHmiDevice, or TechnicianHmiDevice from helpers before v0.21. */
+const isDeviceRoot = (root: string) => root === 'TagzonHmiDevice' || root === 'TechnicianHmiDevice';
+
 function kindFromRoot(root: string): HmiFileKind | undefined {
-  if (root === 'TechnicianHmiDevice') return 'device';
+  if (isDeviceRoot(root)) return 'device';
   if (/^Hmi\.Screen\.ScreenTemplate$/.test(root)) return 'template';
   if (/^Hmi\.Screen\.(Screen|ScreenPopup|ScreenSlidein)$/.test(root)) return 'screen';
   if (/^Hmi\.Tag\.TagTable$/.test(root)) return 'tag-table';
@@ -82,13 +85,13 @@ function kindFromRoot(root: string): HmiFileKind | undefined {
 }
 
 /**
- * Is this export file part of an HMI device? By root element (Hmi.* / TechnicianHmiDevice) and the path segment
+ * Is this export file part of an HMI device? By root element (Hmi.* / TagzonHmiDevice) and the path segment
  * (Screens, Templates, HMI tags, Connections, ... under the device folder). Undefined for anything else.
  */
 export function detectHmiFile(path: string, text: string): HmiFileInfo | undefined {
   if (!/\.xml$/i.test(path)) return undefined;
   const head = text.slice(0, 6000);
-  const rootMatch = /<(Hmi\.[\w.]+|TechnicianHmiDevice)\b/.exec(head);
+  const rootMatch = /<(Hmi\.[\w.]+|TagzonHmiDevice|TechnicianHmiDevice)\b/.exec(head);
   if (!rootMatch) return undefined;
   if (/<SW\.(Blocks|Types|Tags)\./.test(head)) return undefined;
   const rootType = rootMatch[1]!;
@@ -599,7 +602,7 @@ export function parseHmiFiles(ctx: ParseContext, files: HmiInputFile[], graphics
       if (!root) continue;
       const doc = kid(root, 'Document') ?? root;
       setToolVersion(ctx, doc);
-      const el = kids(doc).find((c) => c.name.startsWith('Hmi.') || c.name === 'TechnicianHmiDevice');
+      const el = kids(doc).find((c) => c.name.startsWith('Hmi.') || isDeviceRoot(c.name));
       if (!el) {
         ctx.diag({ severity: 'info', code: 'hmi-unknown-file', message: 'HMI file without a known root element; skipped', file: f.path });
         continue;

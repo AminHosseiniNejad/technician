@@ -72,7 +72,7 @@ export const ai10En: Record<keyof typeof ai10Sv, string> = {
   'aiadm.auto.runs': 'Runs',
   'aiadm.auto.noRuns': 'No runs yet.',
   'aiadm.auto.report': 'Report',
-  'aiadm.auto.token': 'Webhook token (shown only now): send it in the x-technician-hook-token header to POST {url}',
+  'aiadm.auto.token': 'Webhook token (shown only now): send it in the x-tagzon-hook-token header to POST {url}',
   'aiadm.auto.rotate': 'New token',
   'aiadm.auto.empty': 'No automations.',
   'aiadm.auto.owner': 'Runs as {name}',

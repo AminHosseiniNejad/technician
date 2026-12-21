@@ -1,11 +1,11 @@
 /**
  * Synthetic three-week alarm history for the demo conveyor (machine m1, program version m1-v2).
  * Deterministic (seeded). Trigger tags match the demo program in ./program.ts, so the real
- * @technician/analysis cones and @technician/alarms ranking produce meaningful stop cards.
+ * @tagzon/analysis cones and @tagzon/alarms ranking produce meaningful stop cards.
  * All texts are generic; nothing here describes a real plant.
  */
-import type { AlarmRecord, HmiAlarmDef, StopListEntry, TagSample } from '@technician/alarms';
-import type { StateConfig } from '@technician/api-contract';
+import type { AlarmRecord, HmiAlarmDef, StopListEntry, TagSample } from '@tagzon/alarms';
+import type { StateConfig } from '@tagzon/api-contract';
 
 export const DEMO_TZ = 'Europe/Stockholm';
 

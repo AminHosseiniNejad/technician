@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AdvisoryReview, FeedStatus, InstalledBase } from '@technician/api-contract';
+import type { AdvisoryReview, FeedStatus, InstalledBase } from '@tagzon/api-contract';
 import { requireAdmin } from '../auth.js';
 import { audit } from '../audit.js';
 import { getCompliance } from '../compliance.js';
@@ -41,7 +41,7 @@ export const lifecycleRoutes =
       if (req.query.format !== 'html') return g;
       const name = (await getBranding(db)).companyName;
       reply.header('content-type', 'text/html; charset=utf-8').header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'");
-      return digestHtml(g, name || 'Technician');
+      return digestHtml(g, name || 'Tagzon');
     });
 
     app.post('/api/lifecycle/feed', async (req, reply): Promise<FeedStatus> => {
@@ -52,7 +52,7 @@ export const lifecycleRoutes =
       const sigFile = files.find((f) => f.fieldname === 'signature');
       const signature = sigFile ? sigFile.data.toString('utf8') : fields.signature;
       if (!bundleBytes || !signature) throw badRequest('"bundle" and "signature" are required');
-      if (!config.feedKeys.length) throw badRequest('No feed keys configured (TECHNICIAN_FEED_KEYS)');
+      if (!config.feedKeys.length) throw badRequest('No feed keys configured (TAGZON_FEED_KEYS)');
       const keyId = verifyBundle(bundleBytes, signature, config.feedKeys);
       if (!keyId) {
         await audit(db, user, 'lifecycle.feed.refused', 'lifecycle-feed', null, 'Refused a feed bundle: signature does not verify against a configured key');

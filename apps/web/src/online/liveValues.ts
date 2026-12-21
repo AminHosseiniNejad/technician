@@ -2,7 +2,7 @@
  * Pure helpers for live values (R3): merging SSE `values` events, staleness, quality and display
  * formats. Display only: nothing here (or anywhere in the web app) can change a PLC value.
  */
-import type { LiveValue, WatchTable } from '@technician/api-contract';
+import type { LiveValue, WatchTable } from '@tagzon/api-contract';
 
 export type LiveFormat = NonNullable<WatchTable['keys'][number]['format']>;
 

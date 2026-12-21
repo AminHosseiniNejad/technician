@@ -5,7 +5,7 @@
  *
  * Pure logic: storage, API and clock are injected.
  */
-import type { LoopCheck, LoopPointInput } from '@technician/api-contract';
+import type { LoopCheck, LoopPointInput } from '@tagzon/api-contract';
 
 export interface PendingPoint {
   checkId: string;
@@ -145,7 +145,7 @@ export class PointQueue {
 }
 
 /** localStorage store; falls back to memory when storage is blocked. */
-export function localPointStore(storageKey = 'technician.loopQueue'): PointStore {
+export function localPointStore(storageKey = 'tagzon.loopQueue'): PointStore {
   let memory: PendingPoint[] = [];
   return {
     load() {

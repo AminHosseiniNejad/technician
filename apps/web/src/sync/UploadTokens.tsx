@@ -4,7 +4,7 @@
  */
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { UploadToken, UploadTokenCreated } from '@technician/api-contract';
+import type { UploadToken, UploadTokenCreated } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useUploadTokens } from '../api/hooks';
 import { useI18n } from '../i18n';
@@ -121,7 +121,7 @@ function TokenTable({ tokens, onRevoke, busyId }: { tokens: UploadToken[]; onRev
 function TokenCreatedDialog({ token, onClose }: { token: UploadTokenCreated; onClose: () => void }) {
   const { t } = useI18n();
   const [projectPath, setProjectPath] = useState('C:\\...\\Projekt.ap20');
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://technician.example.com';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://tagzon.example.com';
   const cmd = buildHelperCommand({ projectPath, apiUrl: origin, machineId: token.machineId, token: token.token });
   return (
     <Modal

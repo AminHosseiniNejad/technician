@@ -3,8 +3,8 @@
  * Three-valued: true, false, or undefined when a value is missing or the logic cannot be evaluated from outside the
  * PLC (edges, timers, counters, calls, opaque code). Nothing is guessed: unknown stays unknown.
  */
-import type { Expr } from '@technician/api-contract';
-import type { ProgramModel } from '@technician/program-model';
+import type { Expr } from '@tagzon/api-contract';
+import type { ProgramModel } from '@tagzon/program-model';
 import { analysisFor } from './analysis.js';
 import { cone } from './cone.js';
 

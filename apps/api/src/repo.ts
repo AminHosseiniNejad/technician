@@ -1,5 +1,5 @@
-import type { ExportManifest, Machine, MachineDocument, ProgramStatusState, VersionStats, VersionSummary } from '@technician/api-contract';
-import type { PlcInfo, SourceTool } from '@technician/program-model';
+import type { ExportManifest, Machine, MachineDocument, ProgramStatusState, VersionStats, VersionSummary } from '@tagzon/api-contract';
+import type { PlcInfo, SourceTool } from '@tagzon/program-model';
 import type { Db } from './db.js';
 import { notFound } from './errors.js';
 import { programStates } from './programState.js';

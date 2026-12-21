@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { zipSync, type Zippable } from 'fflate';
-import type { Machine } from '@technician/api-contract';
+import type { Machine } from '@tagzon/api-contract';
 import type { Db } from './db.js';
 import type { FileStore } from './fileStore.js';
 import { allAuditEvents, audit, verifyAudit, type AuditActor } from './audit.js';
@@ -197,7 +197,7 @@ export async function buildMachineExport(db: Db, files: FileStore, machineId: st
     auditEvents: auditEvents.length,
   };
   const manifest = {
-    format: 'technician-machine-export',
+    format: 'tagzon-machine-export',
     formatVersion: 1,
     appVersion,
     machine: { id: machine.id, name: machine.name, site: machine.site, line: machine.line, serial: machine.serial },
@@ -217,7 +217,7 @@ export async function buildMachineExport(db: Db, files: FileStore, machineId: st
     sha256: createHash('sha256').update(zip).digest('hex'),
     fingerprint,
     counts,
-    fileName: `technician-machine-${safeName(machine.name).replace(/\s+/g, '_')}-${manifest.exportedAt.slice(0, 10)}.zip`,
+    fileName: `tagzon-machine-${safeName(machine.name).replace(/\s+/g, '_')}-${manifest.exportedAt.slice(0, 10)}.zip`,
   };
 }
 
@@ -312,7 +312,7 @@ export async function purgeDueMachines(db: Db, files: FileStore, now = Date.now(
   for (const r of rows) {
     await purgeMachine(db, files, r.id, {
       byName: r.deletion_by_name ?? '-',
-      actor: { displayName: `Technician (deletion requested by ${r.deletion_by_name ?? '-'})` },
+      actor: { displayName: `Tagzon (deletion requested by ${r.deletion_by_name ?? '-'})` },
       reason: r.deletion_reason ?? undefined,
       requestedAt: r.deletion_requested_at ? iso(r.deletion_requested_at) : undefined,
       exportSha256: r.deletion_export_sha256 ?? undefined,

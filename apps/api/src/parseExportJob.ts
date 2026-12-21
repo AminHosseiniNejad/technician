@@ -3,12 +3,12 @@
  * `tsx` (dev) it runs the TypeScript file directly; the Compose image runs the bundled parseWorker.js next to main.js
  * (apps/api/build.mjs). Where a worker cannot load it (the test
  * runner, which transforms TypeScript in-process), the parse runs inline and that is logged once.
- * TECHNICIAN_PARSE_WORKER=off forces inline parsing.
+ * TAGZON_PARSE_WORKER=off forces inline parsing.
  */
 import { Worker } from 'node:worker_threads';
-import { exportHash, parseExport, type InputFile } from '@technician/parser';
-import type { ProgramModel } from '@technician/program-model';
-import { versionStats } from '@technician/xref';
+import { exportHash, parseExport, type InputFile } from '@tagzon/parser';
+import type { ProgramModel } from '@tagzon/program-model';
+import { versionStats } from '@tagzon/xref';
 
 export interface ParsedExport {
   model: ProgramModel;
@@ -17,7 +17,7 @@ export interface ParsedExport {
 }
 
 // The test runner transforms TypeScript in-process; a worker there cannot load the .ts sources.
-let workerUnavailable = process.env.TECHNICIAN_PARSE_WORKER === 'off' || !!process.env.VITEST;
+let workerUnavailable = process.env.TAGZON_PARSE_WORKER === 'off' || !!process.env.VITEST;
 
 function parseInline(input: InputFile[]): ParsedExport {
   const model = parseExport(input);

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { AlarmCapture, PlcEvent } from '@technician/api-contract';
+import type { AlarmCapture, PlcEvent } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useI18n } from '../i18n';
 import { formatDateTime } from '../util/format';

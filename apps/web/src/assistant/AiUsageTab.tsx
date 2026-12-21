@@ -5,7 +5,7 @@
  */
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AiFeature, AiTokenUsage, AiUsageReport } from '@technician/api-contract';
+import type { AiFeature, AiTokenUsage, AiUsageReport } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useI18n, type MessageKey } from '../i18n';
 import { ErrorBox, Icon, Loading } from '../util/Status';

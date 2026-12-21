@@ -1,5 +1,5 @@
 /** Pure helpers for the I/O list: grouping by station/rack/slot, safety split, search, xref key. */
-import type { IoPoint, LoopCheck, LoopPointResult, LoopResult } from '@technician/api-contract';
+import type { IoPoint, LoopCheck, LoopPointResult, LoopResult } from '@tagzon/api-contract';
 
 export interface IoGroup {
   /** Stable group id: "<station>/<rack>/<slot>" or "no-module". */

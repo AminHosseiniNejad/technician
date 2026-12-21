@@ -9,7 +9,7 @@
  *
  * TLS pinning: the CPU's certificate (usually self-signed or from the TIA project CA) is not checked against a CA.
  * Instead probeCertificate() fetches it without sending anything, an admin approves its SHA-1 thumbprint in
- * Technician, and every later connection is handed to HTTP only after the server presented exactly that certificate.
+ * Tagzon, and every later connection is handed to HTTP only after the server presented exactly that certificate.
  * The password is therefore only ever sent to the approved CPU.
  */
 import { createHash } from 'node:crypto';
@@ -39,7 +39,7 @@ export interface WebApiReadResult {
 
 const sha1 = (der: Buffer) => createHash('sha1').update(der).digest('hex');
 
-function target(url: string): { host: string; port: number } {
+export function webApiTarget(url: string): { host: string; port: number } {
   const u = new URL(url);
   if (u.protocol !== 'https:') throw new Error('The Web API endpoint must be https://');
   return { host: u.hostname.replace(/^\[|\]$/g, ''), port: Number(u.port || 443) };
@@ -54,7 +54,7 @@ function tlsOptions(host: string, port: number): ConnectionOptions {
 
 /** TLS handshake only (no HTTP request, no credentials): the server certificate as DER. */
 export function probeCertificate(url: string, timeoutMs = 5000): Promise<Buffer> {
-  const { host, port } = target(url);
+  const { host, port } = webApiTarget(url);
   return new Promise((resolve, reject) => {
     const sock = tlsConnect(tlsOptions(host, port));
     const t = setTimeout(() => {
@@ -76,7 +76,7 @@ export function probeCertificate(url: string, timeoutMs = 5000): Promise<Buffer>
 }
 
 /** HTTPS agent that hands a socket to HTTP only after the server showed the pinned certificate. */
-class PinnedAgent extends Agent {
+export class PinnedAgent extends Agent {
   constructor(private readonly thumbprint: string) {
     super({ keepAlive: true, maxSockets: 1 });
   }
@@ -162,7 +162,7 @@ export function qualityOfError(e: { code: number; message?: string }): string {
  * the connection is refused before the password is sent if the server shows any other certificate.
  */
 export async function openWebApiSession(opts: { url: string; thumbprint: string; username: string; password: string; timeoutMs?: number }): Promise<WebApiSession> {
-  const { host, port } = target(opts.url);
+  const { host, port } = webApiTarget(opts.url);
   const agent = new PinnedAgent(opts.thumbprint);
   const timeoutMs = opts.timeoutMs ?? 10_000;
   let token: string | undefined;

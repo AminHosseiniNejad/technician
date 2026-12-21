@@ -18,7 +18,7 @@ describe('exportHash: identity of a program version', () => {
   it('ignores export timestamps, an added manifest.json and the file order', () => {
     const reexport = rewrite(files, /<Created>[^<]*<\/Created>/g, '<Created>2027-01-15T08:00:00.0000000Z</Created>');
     expect(reexport.some((f, i) => f.data.length === files[i]!.data.length && dec.decode(f.data) !== dec.decode(files[i]!.data))).toBe(true);
-    const withManifest = [...reexport, { path: 'manifest.json', data: enc.encode('{"tool":"technician-tia-export","exportedAt":"2027-01-15T08:00:00Z"}') }];
+    const withManifest = [...reexport, { path: 'manifest.json', data: enc.encode('{"tool":"tagzon-tia-export","exportedAt":"2027-01-15T08:00:00Z"}') }];
     expect(exportHash(parseExport(withManifest))).toBe(base);
     expect(exportHash(parseExport([...files].reverse()))).toBe(base);
   });

@@ -11,8 +11,8 @@ import type {
   OccurrenceLabel,
   StateConfig,
   StopCard,
-} from '@technician/api-contract';
-import { alarmCards, cone, type HmiAlarmInput } from '@technician/analysis';
+} from '@tagzon/api-contract';
+import { alarmCards, cone, type HmiAlarmInput } from '@tagzon/analysis';
 import {
   analyse,
   importFile,
@@ -23,8 +23,8 @@ import {
   type StopLabel,
   type StopListEntry,
   type TagSample,
-} from '@technician/alarms';
-import type { ProgramModel } from '@technician/program-model';
+} from '@tagzon/alarms';
+import type { ProgramModel } from '@tagzon/program-model';
 import type { Db } from './db.js';
 import { audit } from './audit.js';
 import { HttpError, notFound } from './errors.js';
@@ -34,7 +34,7 @@ import type { VersionCache } from './versionCache.js';
 
 /**
  * R2 alarm datasets: storage and the glue between the database, the program model
- * (@technician/analysis) and the offline alarm analysis (@technician/alarms).
+ * (@tagzon/analysis) and the offline alarm analysis (@tagzon/alarms).
  */
 
 export const FILE_KINDS: AlarmFileKind[] = ['alarm-log', 'hmi-alarms', 'tag-log', 'stops'];

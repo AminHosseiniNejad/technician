@@ -6,8 +6,8 @@
  */
 import { createHash } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { sniffImage } from '@technician/parser';
-import { BRANDING_LOGO_TYPES, BRANDING_MAX_LOGO_BYTES, BRANDING_MAX_NAME, type Branding } from '@technician/api-contract';
+import { sniffImage } from '@tagzon/parser';
+import { BRANDING_LOGO_TYPES, BRANDING_MAX_LOGO_BYTES, BRANDING_MAX_NAME, type Branding } from '@tagzon/api-contract';
 import { requireAdmin } from '../auth.js';
 import { audit } from '../audit.js';
 import type { Db } from '../db.js';

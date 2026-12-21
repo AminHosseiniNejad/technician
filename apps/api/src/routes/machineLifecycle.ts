@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import type { DeletedMachine, MachineDeletionInput } from '@technician/api-contract';
+import type { DeletedMachine, MachineDeletionInput } from '@tagzon/api-contract';
 import { requireAdmin } from '../auth.js';
 import { audit } from '../audit.js';
 import { badRequest, HttpError } from '../errors.js';
@@ -66,8 +66,10 @@ export const machineLifecycleRoutes =
       return reply
         .type('application/zip')
         .header('Content-Disposition', `attachment; filename="${x.fileName}"`)
+        .header('X-Tagzon-Export-Sha256', x.sha256)
+        // v0.21: also the old name, for a web app still cached from before the rename to Tagzon
         .header('X-Technician-Export-Sha256', x.sha256)
-        .header('Access-Control-Expose-Headers', 'X-Technician-Export-Sha256')
+        .header('Access-Control-Expose-Headers', 'X-Tagzon-Export-Sha256, X-Technician-Export-Sha256')
         .header('Cache-Control', 'no-store')
         .send(x.zip);
     });

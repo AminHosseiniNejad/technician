@@ -5,7 +5,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { unzipSync, zipSync } from 'fflate';
-import type { CatalogueRecord, FeedBundle, InstalledBase, IoPoint, LoopCheck } from '@technician/api-contract';
+import type { CatalogueRecord, FeedBundle, InstalledBase, IoPoint, LoopCheck } from '@tagzon/api-contract';
 import { buildApp } from '../src/app.js';
 import { loadConfig, type Config } from '../src/config.js';
 import { openDb, type Db } from '../src/db.js';
@@ -177,7 +177,7 @@ describe('R1 API', () => {
   }
 
   const bundle = (version: string): FeedBundle => ({
-    format: 'technician-feed/1',
+    format: 'tagzon-feed/1',
     version,
     createdAt: '2026-12-08T10:00:00Z',
     catalogue: [{ orderNumber: '6ES7315-2AH14-0AB0', family: 'SIMATIC S7-300', status: 'end-of-support', endOfSupportDate: '2033-10-01', source: 'test feed', confirmed: true }],
@@ -185,12 +185,12 @@ describe('R1 API', () => {
   });
 
   beforeAll(async () => {
-    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'technician-r1-'));
-    config = { ...loadConfig({}), dataDir, publicBaseUrl: 'https://technician.example.test' };
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tagzon-r1-'));
+    config = { ...loadConfig({}), dataDir, publicBaseUrl: 'https://tagzon.example.test' };
     db = await openDb({ dataDir, inMemory: true });
     await createUser(db, { username: 'admin', displayName: 'Admin', role: 'admin', password: 'admin-pass-123' });
     await createUser(db, { username: 'tech', displayName: 'Tech One', role: 'technician', password: 'tech-pass-123' });
-    app = await buildApp(config, db, { logger: false });
+    app = await buildApp(config, db, { logger: false, licensing: 'unlimited' });
     admin = await loginAs('admin', 'admin-pass-123');
     tech = await loginAs('tech', 'tech-pass-123');
     [classicMachine, classicVersion] = await machineWithVersion('Conveyor S7-300', 'classic/conveyor-demo', 'SN-CLASSIC');
@@ -304,7 +304,7 @@ describe('R1 API', () => {
     expect(bom.serialNumber).toMatch(/^urn:uuid:[0-9a-f-]{36}$/);
     const cpu = bom.components.find((c: { name: string }) => c.name === 'PLC_1');
     expect(cpu).toMatchObject({ type: 'device', version: 'V2.9' });
-    expect(cpu.properties).toContainEqual({ name: 'technician:orderNumber', value: '6ES7515-2AM02-0AB0' });
+    expect(cpu.properties).toContainEqual({ name: 'tagzon:orderNumber', value: '6ES7515-2AM02-0AB0' });
   });
 
   // ------------------------------------------------------------ I/O list
@@ -557,7 +557,7 @@ describe('R1 API', () => {
     expect(labels.statusCode).toBe(200);
     expect(labels.headers['content-type']).toContain('image/svg+xml');
     const classicSlug = (await app.inject({ url: `/api/machines/${classicMachine}`, headers: { cookie: tech } })).json().publicSlug;
-    for (const slug of [...created.map((m) => m.publicSlug), classicSlug]) expect(labels.body).toContain(`https://technician.example.test/m/${slug}`);
+    for (const slug of [...created.map((m) => m.publicSlug), classicSlug]) expect(labels.body).toContain(`https://tagzon.example.test/m/${slug}`);
     expect(labels.body).toContain('>i</text>');
     expect((await app.inject({ url: `/api/labels?machineIds=${created[0]!.id},00000000-0000-4000-8000-000000000000`, headers: { cookie: tech } })).statusCode).toBe(404);
   });

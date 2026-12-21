@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { HmiDeviceSummary, HmiScreenView, HmiUsage } from '@technician/api-contract';
-import type { HmiDevice, HmiGraphic, HmiGraphicList, HmiScreen, HmiTag } from '@technician/program-model';
-import { DISPLAYABLE_IMAGE_TYPES } from '@technician/parser';
+import type { HmiDeviceSummary, HmiScreenView, HmiUsage } from '@tagzon/api-contract';
+import type { HmiDevice, HmiGraphic, HmiGraphicList, HmiScreen, HmiTag } from '@tagzon/program-model';
+import { DISPLAYABLE_IMAGE_TYPES } from '@tagzon/parser';
 import { badRequest, notFound } from '../errors.js';
 import type { LoadedVersion } from '../versionCache.js';
 import type { AppDeps } from '../app.js';

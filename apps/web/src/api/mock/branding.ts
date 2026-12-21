@@ -1,5 +1,5 @@
 /** Mock customer branding: in memory, the logo as an object URL of the chosen file. Starts empty (product logo). */
-import type { Branding, User } from '@technician/api-contract';
+import type { Branding, User } from '@tagzon/api-contract';
 import { ApiRequestError, type Api } from '../client';
 
 type BrandingApi = Pick<

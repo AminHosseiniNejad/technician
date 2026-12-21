@@ -19,13 +19,16 @@ import { createHash } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { AttributeIds, DataType, MessageSecurityMode, OPCUAClient, SecurityPolicy, UserTokenType, Variant } from 'node-opcua-client';
 import { OPCUACertificateManager } from 'node-opcua-certificate-manager';
-import type { GatewayWrite, WriteResult, WriteValue } from '@technician/api-contract';
+import type { GatewayWrite, WriteResult, WriteValue } from '@tagzon/api-contract';
 
 export interface WriterConfig {
   /** GATEWAY_WRITE_ENABLED=yes: the plant-side consent to let this gateway write at all. */
   enabled: boolean;
   username?: string;
   password?: string;
+  /** v0.17 the Web API user for writing (webapi/webApiWriter.ts); defaults to username / password. */
+  webapiUsername?: string;
+  webapiPassword?: string;
   /** Optional local allow-list of keys (tag:..., db:...); empty = the API's allow-list only. */
   keys: string[];
 }
@@ -83,7 +86,7 @@ export async function executeWrite(cfg: WriterConfig, target: WriteTarget, w: Ga
   const certs = new OPCUACertificateManager({ rootFolder: target.pkiDir, automaticallyAcceptUnknownCertificate: true });
   await certs.initialize();
   const client = OPCUAClient.create({
-    applicationName: 'Technician Gateway (writer)',
+    applicationName: 'LogiPulse Gateway (writer)',
     applicationUri: 'urn:technician:gateway',
     securityMode: MessageSecurityMode.SignAndEncrypt,
     securityPolicy: SecurityPolicy.Basic256Sha256,

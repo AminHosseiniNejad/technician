@@ -3,6 +3,7 @@
  * database allows one process at a time).
  * Usage: npm run reset-password -- <username> <new password>
  */
+import './legacyEnv.js'; // first: TECHNICIAN_* settings still work as TAGZON_*
 import { loadConfig } from './config.js';
 import { openDb } from './db.js';
 import { hashPassword } from './auth.js';

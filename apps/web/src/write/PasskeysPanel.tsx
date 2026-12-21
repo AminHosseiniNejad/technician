@@ -5,7 +5,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { startRegistration, type PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser';
-import type { Passkey } from '@technician/api-contract';
+import type { Passkey } from '@tagzon/api-contract';
 import { api, isMock } from '../api/client';
 import { useUser } from '../auth/AuthContext';
 import { useI18n } from '../i18n';

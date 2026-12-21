@@ -11,7 +11,7 @@
  *  - viewer: every request that is not GET/HEAD is refused (own password and language, and logout, excepted).
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { User, UserScope } from '@technician/api-contract';
+import type { User, UserScope } from '@tagzon/api-contract';
 import type { Db } from './db.js';
 import { HttpError, notFound } from './errors.js';
 import { isUuid } from './repo.js';
@@ -58,6 +58,7 @@ const OBJECT_LOOKUPS: { test: RegExp; param: string; sql?: string }[] = [
   { test: /^\/api\/annexes\/:annexId\b/, param: 'annexId', sql: 'SELECT machine_id FROM maintenance_annexes WHERE id = $1' },
   { test: /^\/api\/document-drafts\/:draftId\b/, param: 'draftId', sql: 'SELECT machine_id FROM document_drafts WHERE id = $1' },
   { test: /^\/api\/write\/requests\/:requestId\b/, param: 'requestId', sql: 'SELECT machine_id FROM write_requests WHERE id = $1' },
+  { test: /^\/api\/alarm-recipients\/:recipientId\b/, param: 'recipientId', sql: 'SELECT machine_id FROM alarm_recipients WHERE id = $1' },
 ];
 
 /** Routes that combine many machines and are not filtered item by item: refused for scoped users. */

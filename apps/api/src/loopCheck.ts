@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { zipSync, type Zippable } from 'fflate';
-import type { IoPoint, LocationKey, LoopCheck, LoopCheckInput, LoopLiveEvidence, LoopPointInput, LoopPointResult, LoopResult } from '@technician/api-contract';
+import type { IoPoint, LocationKey, LoopCheck, LoopCheckInput, LoopLiveEvidence, LoopPointInput, LoopPointResult, LoopResult } from '@tagzon/api-contract';
 import { audit, type AuditActor } from './audit.js';
 import type { Db } from './db.js';
 import { badRequest, HttpError, notFound } from './errors.js';
@@ -412,7 +412,7 @@ export async function completeLoopCheck(db: Db, files: FileStore, versions: Vers
   out['loop-check.html'] = enc(await protocolHtml(versions, lc, machineName, versionLabel, completedAt));
   out['results.json'] = enc(JSON.stringify({ ...lc, status: 'completed', completedAt, machineName, versionLabel }, null, 2));
   const manifest = {
-    format: 'technician-loop-check',
+    format: 'tagzon-loop-check',
     formatVersion: 1,
     loopCheckId: lc.id,
     machineId: lc.machineId,

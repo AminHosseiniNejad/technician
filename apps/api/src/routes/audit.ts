@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { AuditEvent, AuditVerification } from '@technician/api-contract';
+import type { AuditEvent, AuditVerification } from '@tagzon/api-contract';
 import { requireAdmin } from '../auth.js';
 import { listAudit, verifyAudit } from '../audit.js';
 import { badRequest } from '../errors.js';

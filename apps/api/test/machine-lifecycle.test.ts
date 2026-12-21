@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DeletedMachine, Machine, MachineRemoval } from '@technician/api-contract';
+import type { DeletedMachine, Machine, MachineRemoval } from '@tagzon/api-contract';
 import { FileStore } from '../src/fileStore.js';
 import { purgeDueMachines } from '../src/machineLifecycle.js';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
@@ -28,7 +28,7 @@ describe('machine lifecycle', () => {
     expect(r.statusCode, r.body).toBe(200);
     const body = r.rawPayload;
     const sha = createHash('sha256').update(body).digest('hex');
-    expect(r.headers['x-technician-export-sha256']).toBe(sha);
+    expect(r.headers['x-tagzon-export-sha256']).toBe(sha);
     return { sha, files: unzipSync(new Uint8Array(body)) };
   };
 

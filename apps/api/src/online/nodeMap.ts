@@ -1,5 +1,5 @@
-import type { NodeMapping, OnlineProtocol } from '@technician/api-contract';
-import { parseAddress, type Block, type Member, type ProgramModel } from '@technician/program-model';
+import type { NodeMapping, OnlineProtocol } from '@tagzon/api-contract';
+import { parseAddress, type Block, type Member, type ProgramModel } from '@tagzon/program-model';
 
 /**
  * Xref key -> the address the gateway reads, per protocol (GatewayInstructions.nodes[].nodeId).

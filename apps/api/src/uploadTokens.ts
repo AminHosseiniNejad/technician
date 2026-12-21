@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import type { UploadToken, UploadTokenCreated, User } from '@technician/api-contract';
+import type { UploadToken, UploadTokenCreated, User } from '@tagzon/api-contract';
 import type { Db } from './db.js';
 import { badRequest, HttpError, notFound } from './errors.js';
 import { isUuid } from './repo.js';

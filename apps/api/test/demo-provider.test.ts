@@ -1,9 +1,9 @@
 /**
- * Built-in test model (TECHNICIAN_AI_PROVIDER=demo): configured from the environment, free, and good enough to walk
+ * Built-in test model (TAGZON_AI_PROVIDER=demo): configured from the environment, free, and good enough to walk
  * through the assistant and the AI document flow end to end: its answers and drafts pass the source check.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AiDocumentDraft, AssistantTurn, MachineDocument } from '@technician/api-contract';
+import type { AiDocumentDraft, AssistantTurn, MachineDocument } from '@tagzon/api-contract';
 import { DemoProvider, DEMO_MODEL, clean, compose } from '../src/assistant/demoProvider.js';
 import { aiConfigFromEnv, providerFromConfig } from '../src/assistant/provider.js';
 import { costUsd } from '../src/assistant/watchdog.js';
@@ -11,8 +11,8 @@ import { checkAnswer } from '../src/assistant/validate.js';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
 
 describe('test model: configuration and text', () => {
-  it('is chosen with TECHNICIAN_AI_PROVIDER=demo, needs no key and costs nothing', () => {
-    const cfg = aiConfigFromEnv({ TECHNICIAN_AI_PROVIDER: 'demo' });
+  it('is chosen with TAGZON_AI_PROVIDER=demo, needs no key and costs nothing', () => {
+    const cfg = aiConfigFromEnv({ TAGZON_AI_PROVIDER: 'demo' });
     expect(cfg).toMatchObject({ provider: 'demo', model: DEMO_MODEL, fallback: false });
     const p = providerFromConfig(cfg)!;
     expect(p).toBeInstanceOf(DemoProvider);

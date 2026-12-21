@@ -2,8 +2,8 @@
  * v0.15 optional: the Console's own usage and cost figures (platform.claude.com, Usage and Cost pages), read with
  * Anthropic's Usage and Cost Analytics API. Only when an admin puts an Admin API key on the server:
  *
- *   TECHNICIAN_ANTHROPIC_ADMIN_KEY=sk-ant-admin...   (Console organizations only; off when unset)
- *   TECHNICIAN_ANTHROPIC_API_KEY_ID=apikey_...       (optional: only the API key Technician uses)
+ *   TAGZON_ANTHROPIC_ADMIN_KEY=sk-ant-admin...   (Console organizations only; off when unset)
+ *   TAGZON_ANTHROPIC_API_KEY_ID=apikey_...       (optional: only the API key Tagzon uses)
  *
  * An Admin API key can also manage the organization's members and API keys: keep it in the server's .env only,
  * give it an expiry and rotate it. It is never sent to the browser and never logged.
@@ -14,7 +14,7 @@
  * about once a minute).
  */
 import Anthropic from '@anthropic-ai/sdk';
-import type { AiTokenUsage } from '@technician/api-contract';
+import type { AiTokenUsage } from '@tagzon/api-contract';
 
 export type ConsoleUsage = Omit<AiTokenUsage, 'costUsd'>;
 export interface ConsoleTotals {
@@ -132,16 +132,16 @@ export class ConsoleSource {
 }
 
 export function consoleFromEnv(env: NodeJS.ProcessEnv = process.env): ConsoleSource | undefined {
-  const key = env.TECHNICIAN_ANTHROPIC_ADMIN_KEY?.trim();
+  const key = env.TAGZON_ANTHROPIC_ADMIN_KEY?.trim();
   if (!key) return undefined;
-  const keyId = env.TECHNICIAN_ANTHROPIC_API_KEY_ID?.trim() || undefined;
-  return new ConsoleSource(sdkApi(key, env.TECHNICIAN_ANTHROPIC_ADMIN_BASE_URL?.trim() || undefined), keyId);
+  const keyId = env.TAGZON_ANTHROPIC_API_KEY_ID?.trim() || undefined;
+  return new ConsoleSource(sdkApi(key, env.TAGZON_ANTHROPIC_ADMIN_BASE_URL?.trim() || undefined), keyId);
 }
 
 /** An error from the Console without anything that could echo a key. */
 export function consoleError(e: unknown): string {
   const status = (e as { status?: number }).status;
-  if (status === 401) return 'The Console refused the Admin API key (401): check TECHNICIAN_ANTHROPIC_ADMIN_KEY';
+  if (status === 401) return 'The Console refused the Admin API key (401): check TAGZON_ANTHROPIC_ADMIN_KEY';
   if (status === 403 || status === 404) return `The Console refused the request (${status}): the key must be an Admin API key of a Console organization`;
   if (status === 410) return 'The Console refreshed its data during the request; try again';
   if (status === 429) return 'The Console asks to slow down (429); try again in a minute';

@@ -42,7 +42,7 @@ export interface UploadTokenCreated extends UploadToken {
 
 /** manifest.json written by the export helper (stored with the version, shown in Versioner). */
 export interface ExportManifest {
-  tool: 'technician-tia-export';
+  tool: 'tagzon-tia-export';
   toolVersion: string;
   tiaVersion: string; // "V20"
   project: string; // project name (no path)
@@ -110,12 +110,12 @@ export interface DriftStatus {
 /** Logbook: EntryInput and LogbookEntry gain `programChanged?: boolean` (default true for type 'change'). */
 
 /**
- * The PLC side, shipped as an SCL source in tools/plc/Technician_Checksum.scl (imported by the customer's
- * engineer into the program during migration; never added by Technician itself):
- *   DATA_BLOCK "Technician_Checksum" (non-optimised not required) with
+ * The PLC side, shipped as an SCL source in tools/plc/Tagzon_Checksum.scl (imported by the customer's
+ * engineer into the program during migration; never added by Tagzon itself):
+ *   DATA_BLOCK "Tagzon_Checksum" (non-optimised not required) with
  *     Standard : Array[0..7] of Byte; Safety : Array[0..7] of Byte; StatusStandard : Word; StatusSafety : Word;
  *     UpdatedAt : DTL (optional)
- *   FUNCTION_BLOCK "Technician_ChecksumReader" calling GetChecksum for Scope 1 and 2 every few seconds
+ *   FUNCTION_BLOCK "Tagzon_ChecksumReader" calling GetChecksum for Scope 1 and 2 every few seconds
  *   (one call in progress at a time), copying Done results into the DB. Called from a cyclic interrupt OB or OB1.
- * Node ids then follow the usual S7 form: ns=3;s="Technician_Checksum"."Standard".
+ * Node ids then follow the usual S7 form: ns=3;s="Tagzon_Checksum"."Standard".
  */

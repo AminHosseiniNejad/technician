@@ -1,4 +1,4 @@
-import type { AlarmText } from '@technician/program-model';
+import type { AlarmText } from '@tagzon/program-model';
 import type { DecodedFile, ParseContext } from '../types.js';
 
 /**

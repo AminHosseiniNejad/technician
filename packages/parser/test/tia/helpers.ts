@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { emptyModel } from '@technician/program-model';
+import { emptyModel } from '@tagzon/program-model';
 import type { DecodedFile, InputFile, ParseContext } from '../../src/types.js';
 import { decodeText } from '../../src/decode.js';
 import { detectKind } from '../../src/detect.js';

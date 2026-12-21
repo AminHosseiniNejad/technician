@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Machine, User, UserWithStatus } from '@technician/api-contract';
+import type { Machine, User, UserWithStatus } from '@tagzon/api-contract';
 import { ApiRequestError } from '../client';
 import { buildProgram } from './program';
 import { createR0 } from './r0';

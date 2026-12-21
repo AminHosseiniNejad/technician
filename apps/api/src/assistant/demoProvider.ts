@@ -1,5 +1,5 @@
 /**
- * Built-in test model (TECHNICIAN_AI_PROVIDER=demo). No AI and no network: it plays the part of a model so the
+ * Built-in test model (TAGZON_AI_PROVIDER=demo). No AI and no network: it plays the part of a model so the
  * assistant, AI document drafts, the maintenance annex and the watchdog can be tried for free. It calls the same
  * read-only tools a model would, chosen by the topic of the request (signals and I/O, troubleshooting, maintenance,
  * controls and HMI, handover), then writes fixed-pattern sentences from what those tools returned, each citing its
@@ -8,11 +8,11 @@
  * It does not understand the question. Never use it for real work: the admin sees "no AI" before switching it on,
  * and its answers and documents say so in a heading.
  */
-import type { AiDocumentKind } from '@technician/api-contract';
+import type { AiDocumentKind } from '@tagzon/api-contract';
 import { KINDS } from '../documents/aiDocument.js';
 import type { AssistantProvider, Block, Msg, ProviderRequest, ProviderResponse } from './provider.js';
 
-export const DEMO_MODEL = 'technician-demo';
+export const DEMO_MODEL = 'tagzon-demo';
 
 type Lang = 'sv' | 'en';
 export type Topic = Exclude<AiDocumentKind, 'custom'>;

@@ -1,4 +1,4 @@
-import type { AccessKind, Language } from '@technician/api-contract';
+import type { AccessKind, Language } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 

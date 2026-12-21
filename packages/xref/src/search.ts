@@ -1,4 +1,4 @@
-import type { SearchHit } from '@technician/api-contract';
+import type { SearchHit } from '@tagzon/api-contract';
 import type { XrefIndex } from './xrefIndex.js';
 
 /**

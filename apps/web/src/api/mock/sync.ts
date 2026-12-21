@@ -2,7 +2,7 @@
  * Mock of the v0.6 program sync routes: upload tokens, program status (logbook reminder + checksum drift),
  * confirm, plus the extra fields on versions (source, token name, manifest), entries (programChanged,
  * detectedBy) and machines (programStatus). Demo: m1 drifted yesterday, m2 has a logged change after its
- * upload, m3 is ok. Nothing here (or anywhere in Technician) writes to a PLC.
+ * upload, m3 is ok. Nothing here (or anywhere in Tagzon) writes to a PLC.
  */
 import type {
   DriftStatus,
@@ -16,7 +16,7 @@ import type {
   UploadTokenCreated,
   User,
   VersionSummary,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { ApiRequestError, type Api } from '../client';
 import { changesAfterUpload } from '../../sync/programSync';
 import type { EntryInputSync, LogbookEntrySync, MachineSync, VersionSource, VersionSummarySync } from '../../sync/types';
@@ -45,11 +45,11 @@ interface DriftState {
   nodes: DriftStatus['nodes'];
 }
 
-const NODES = { standard: 'ns=3;s="Technician_Checksum"."Standard"', safety: 'ns=3;s="Technician_Checksum"."Safety"' };
+const NODES = { standard: 'ns=3;s="Tagzon_Checksum"."Standard"', safety: 'ns=3;s="Tagzon_Checksum"."Safety"' };
 
 export function demoManifest(project: string, exportedAt: string, skipped: ExportManifest['skipped']): ExportManifest {
   return {
-    tool: 'technician-tia-export',
+    tool: 'tagzon-tia-export',
     toolVersion: '0.6.0',
     tiaVersion: 'V20',
     project,
@@ -154,11 +154,11 @@ export function createSync(d: SyncDeps) {
         occurredAt: since,
         safety: false,
       },
-      { displayName: 'Technician (automatiskt)' },
+      { displayName: 'Tagzon (automatiskt)' },
       iso(26 * H - 60_000),
     );
     entryFlags.set(driftEntry, { programChanged: true, detectedBy: 'checksum' });
-    d.audit('Technician (automatiskt)', 'program.drift', 'machine', 'm1', 'checksum differs from confirmed version #2', iso(26 * H - 60_000));
+    d.audit('Tagzon (automatiskt)', 'program.drift', 'machine', 'm1', 'checksum differs from confirmed version #2', iso(26 * H - 60_000));
     drift.set('m1', {
       current: { standard: 'c4d27a9e01b3f856', safety: '9b0e44a17c2d5e30', quality: 'Good' },
       baseline: { standard: '3fa1c2d4e5f60718', safety: '9b0e44a17c2d5e30', versionId: 'm1-v2', confirmedAt: '2026-11-12T11:00:00Z', confirmedByName: 'Admin (demo)' },

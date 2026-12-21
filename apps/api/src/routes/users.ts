@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import type { Role, UserInput, UserScope, UserWithStatus } from '@technician/api-contract';
+import type { Role, UserInput, UserScope, UserWithStatus } from '@tagzon/api-contract';
 import { scopeOf } from '../scope.js';
 import { hashPassword, requireAdmin } from '../auth.js';
 import { audit } from '../audit.js';

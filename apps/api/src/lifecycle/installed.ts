@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { AdvisoryReview, InstalledBase, InstalledItem, LifecycleStatus } from '@technician/api-contract';
-import type { HardwareItem } from '@technician/program-model';
+import type { AdvisoryReview, InstalledBase, InstalledItem, LifecycleStatus } from '@tagzon/api-contract';
+import type { HardwareItem } from '@tagzon/program-model';
 import type { Db } from '../db.js';
 import type { VersionCache } from '../versionCache.js';
 import { findRecord, LIFECYCLE_STATUSES } from './catalogue.js';
@@ -84,12 +84,12 @@ export function cycloneDx(
     ...(h.firmware ? { version: h.firmware } : {}),
     ...(h.orderNumber?.startsWith('6E') ? { supplier: { name: 'Siemens' } } : {}),
     properties: [
-      ...prop('technician:orderNumber', h.orderNumber),
-      ...prop('technician:hardwareType', h.type),
-      ...prop('technician:station', h.station),
-      ...prop('technician:rack', h.rack),
-      ...prop('technician:slot', h.slot),
-      ...prop('technician:subslot', h.subslot),
+      ...prop('tagzon:orderNumber', h.orderNumber),
+      ...prop('tagzon:hardwareType', h.type),
+      ...prop('tagzon:station', h.station),
+      ...prop('tagzon:rack', h.rack),
+      ...prop('tagzon:slot', h.slot),
+      ...prop('tagzon:subslot', h.subslot),
     ],
   }));
   return {
@@ -99,16 +99,16 @@ export function cycloneDx(
     version: 1,
     metadata: {
       timestamp: new Date().toISOString(),
-      tools: { components: [{ type: 'application', name: 'Technician', version: opts.appVersion }] },
+      tools: { components: [{ type: 'application', name: 'Tagzon', version: opts.appVersion }] },
       component: {
         type: 'device',
         'bom-ref': 'machine',
         name: machine.name,
         ...(machine.manufacturer ? { supplier: { name: machine.manufacturer } } : {}),
         properties: [
-          ...prop('technician:serial', machine.serial),
-          ...prop('technician:model', machine.model),
-          ...(opts.publicView ? [] : [...prop('technician:machineId', machine.id), ...prop('technician:versionId', opts.versionId)]),
+          ...prop('tagzon:serial', machine.serial),
+          ...prop('tagzon:model', machine.model),
+          ...(opts.publicView ? [] : [...prop('tagzon:machineId', machine.id), ...prop('tagzon:versionId', opts.versionId)]),
         ],
       },
     },

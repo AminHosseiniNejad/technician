@@ -23,6 +23,7 @@ import { UsersPage } from './admin/UsersPage';
 import { AuditPage } from './admin/AuditPage';
 import { ExportPage } from './admin/ExportPage';
 import { BrandingPage } from './admin/BrandingPage';
+import { LicencePage } from './admin/LicencePage';
 import { SettingsPage } from './settings/SettingsPage';
 import { LifecyclePage } from './lifecycle/LifecyclePage';
 import { AdvisoryPage } from './lifecycle/AdvisoryPage';
@@ -195,6 +196,14 @@ export function App() {
                 element={
                   <RequireAdmin>
                     <BrandingPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="admin/licence"
+                element={
+                  <RequireAdmin>
+                    <LicencePage />
                   </RequireAdmin>
                 }
               />

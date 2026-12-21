@@ -5,7 +5,7 @@
  */
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AiDocumentDraft, AiDocumentKind, DocumentVisibility } from '@technician/api-contract';
+import type { AiDocumentDraft, AiDocumentKind, DocumentVisibility } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useAssistantStatus } from '../assistant/AssistantPage';
 import { useI18n, type MessageKey } from '../i18n';

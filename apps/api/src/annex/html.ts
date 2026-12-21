@@ -2,7 +2,7 @@
  * Printable maintenance annex. AI Act Art. 50 marking: a visible notice, an "AI" mark on every AI-drafted
  * paragraph, and machine-readable metadata (meta tags and a JSON-LD block) naming the model and the reviewers.
  */
-import type { MaintenanceAnnex } from '@technician/api-contract';
+import type { MaintenanceAnnex } from '@tagzon/api-contract';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const md = (s: string) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
@@ -81,7 +81,7 @@ export function annexHtml(a: MaintenanceAnnex, ctx: { machineName: string; publi
 <title>${esc(l.title)} – ${esc(ctx.machineName)}</title>
 <meta name="ai-generated" content="${a.aiGenerated ? 'partially' : 'false'}">
 ${a.model ? `<meta name="ai-model" content="${esc(a.model)}">` : ''}
-<meta name="generator" content="Technician maintenance annex">
+<meta name="generator" content="Tagzon maintenance annex">
 <script type="application/ld+json">${JSON.stringify(meta).replace(/</g, '\\u003c')}</script>
 <style>
 body{font:11pt/1.4 system-ui,sans-serif;margin:16mm;color:#111}

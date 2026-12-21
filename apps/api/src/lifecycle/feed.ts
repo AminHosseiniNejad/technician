@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto';
-import type { CatalogueRecord, FeedBundle, FeedStatus } from '@technician/api-contract';
+import type { CatalogueRecord, FeedBundle, FeedStatus } from '@tagzon/api-contract';
 import type { Db } from '../db.js';
 import { HttpError } from '../errors.js';
 import { BUILT_IN_CATALOGUE, cleanRecord } from './catalogue.js';
@@ -7,7 +7,7 @@ import { readAdvisory, type AdvisoryInfo } from './csaf.js';
 
 /**
  * Signed lifecycle feed bundles (catalogue records + CSAF advisories).
- * Ed25519 over the exact bundle bytes; trusted keys come from TECHNICIAN_FEED_KEYS.
+ * Ed25519 over the exact bundle bytes; trusted keys come from TAGZON_FEED_KEYS.
  */
 
 /** DER prefix of an Ed25519 SubjectPublicKeyInfo; the raw 32-byte key follows. */
@@ -53,7 +53,8 @@ export function parseBundle(text: string): ParsedBundle {
   } catch {
     throw new HttpError(400, 'bad-request', 'The bundle is not valid JSON');
   }
-  if (!b || b.format !== 'technician-feed/1') throw new HttpError(400, 'bad-request', 'format must be "technician-feed/1"');
+  // v0.21: "technician-feed/1" = a bundle signed before the rename to Tagzon
+  if (!b || (b.format !== 'tagzon-feed/1' && b.format !== 'technician-feed/1')) throw new HttpError(400, 'bad-request', 'format must be "tagzon-feed/1"');
   if (typeof b.version !== 'string' || !b.version.trim() || b.version.length > 64) throw new HttpError(400, 'bad-request', 'version is required');
   if (typeof b.createdAt !== 'string' || Number.isNaN(Date.parse(b.createdAt))) throw new HttpError(400, 'bad-request', 'createdAt must be an ISO date');
   if (!Array.isArray(b.catalogue) || !Array.isArray(b.advisories)) throw new HttpError(400, 'bad-request', 'catalogue and advisories must be lists');

@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { LoginRequest } from '@technician/api-contract';
+import type { LoginRequest } from '@tagzon/api-contract';
 import { createSession, hashPassword, login, logout, requireUser, SESSION_COOKIE, setSessionCookie, tokenHash, verifyPassword } from '../auth.js';
 import { OidcClient, upsertSsoUser } from '../oidc.js';
 import { audit } from '../audit.js';

@@ -3,7 +3,7 @@
  * with a sandbox CSP. Test logos are generated stand-ins (no real company logos in the repository).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Branding } from '@technician/api-contract';
+import type { Branding } from '@tagzon/api-contract';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');

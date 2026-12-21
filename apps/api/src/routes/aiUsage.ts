@@ -7,7 +7,7 @@
  *  - the credit balance an admin copied from the Console's Billing page (Anthropic has no API for it).
  */
 import type { FastifyPluginAsync } from 'fastify';
-import type { AiCredit, AiCreditInput, AiFeature, AiUsageReport } from '@technician/api-contract';
+import type { AiCredit, AiCreditInput, AiFeature, AiUsageReport } from '@tagzon/api-contract';
 import type { AppDeps } from '../app.js';
 import { audit } from '../audit.js';
 import { requireAdmin } from '../auth.js';

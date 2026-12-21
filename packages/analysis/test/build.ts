@@ -1,4 +1,4 @@
-import { emptyModel, type Access, type Block, type Endpoint, type Language, type Network, type Operand, type Part, type ProgramModel, type Wire } from '@technician/program-model';
+import { emptyModel, type Access, type Block, type Endpoint, type Language, type Network, type Operand, type Part, type ProgramModel, type Wire } from '@tagzon/program-model';
 
 /** Operand from short text: "Start" -> symbol, "#x" -> local, "%I0.0" -> address, "5" -> literal. */
 export function op(text: string): Operand {

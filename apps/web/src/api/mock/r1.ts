@@ -22,7 +22,7 @@ import type {
   ProgramModel,
   SaveEntryResponse,
   User,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { ApiRequestError, type Api } from '../client';
 import * as an from './analysis';
 
@@ -312,10 +312,10 @@ export function createR1(d: R1Deps): { api: R1Api; publicCompliance: (machineId:
         name: h.name,
         ...(h.firmware ? { version: h.firmware } : {}),
         properties: [
-          ...(h.orderNumber ? [{ name: 'technician:orderNumber', value: h.orderNumber }] : []),
-          ...(h.station ? [{ name: 'technician:station', value: h.station }] : []),
-          ...(h.rack !== undefined ? [{ name: 'technician:rack', value: String(h.rack) }] : []),
-          ...(h.slot !== undefined ? [{ name: 'technician:slot', value: String(h.slot) }] : []),
+          ...(h.orderNumber ? [{ name: 'tagzon:orderNumber', value: h.orderNumber }] : []),
+          ...(h.station ? [{ name: 'tagzon:station', value: h.station }] : []),
+          ...(h.rack !== undefined ? [{ name: 'tagzon:rack', value: String(h.rack) }] : []),
+          ...(h.slot !== undefined ? [{ name: 'tagzon:slot', value: String(h.slot) }] : []),
         ],
       })),
     };
@@ -511,7 +511,7 @@ export function createR1(d: R1Deps): { api: R1Api; publicCompliance: (machineId:
       } catch {
         throw bad('bundle is not JSON');
       }
-      if (bundle.format !== 'technician-feed/1') throw bad('unknown bundle format (expected technician-feed/1)');
+      if (bundle.format !== 'tagzon-feed/1' && bundle.format !== 'technician-feed/1') throw bad('unknown bundle format (expected tagzon-feed/1)');
       if (!/^[A-Za-z0-9+/]{40,}={0,2}$/.test(signature.trim())) throw bad('signature does not verify against any configured key');
       if (!bundle.version || (feed.bundle && bundle.version <= feed.bundle.version)) throw new ApiRequestError(409, 'conflict', `version must be newer than ${feed.bundle?.version}`);
       const records = Array.isArray(bundle.catalogue) ? bundle.catalogue : [];

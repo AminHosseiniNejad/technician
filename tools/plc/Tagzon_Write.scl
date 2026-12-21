@@ -1,24 +1,24 @@
-// Technician write enable: the PLC program's own "yes" before Technician may write a value (v0.12).
+// Tagzon write enable: the PLC program's own "yes" before Tagzon may write a value (v0.12).
 //
 // NOT COMPILED IN TIA PORTAL YET. Import as an external source, generate the blocks, compile and test on a test
 // CPU or in PLCSIM before using it on a production CPU. See tools/plc/README.md.
 //
-// What it does: "Technician_Write".Enable is TRUE only while
+// What it does: "Tagzon_Write".Enable is TRUE only while
 //   - the key switch (or another on-site permission input) is on,
 //   - no local stop / E-stop condition is active,
 //   - and at most MaxOnTime has passed since the key switch was turned on (default 30 min; then it must be turned
 //     off and on again).
-// The Technician gateway reads Enable just before every write and refuses when it is not TRUE. Technician never
+// The Tagzon gateway reads Enable just before every write and refuses when it is not TRUE. Tagzon never
 // writes Enable itself: in the OPC UA server, give the gateway's write user write access to the approved values
 // only, never to this DB.
 // Nothing in this source writes anything but its own DB.
 
-DATA_BLOCK "Technician_Write"
+DATA_BLOCK "Tagzon_Write"
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
 NON_RETAIN
    VAR
-      Enable : Bool;   // TRUE: Technician may write approved values now (read by the gateway, never written by it)
+      Enable : Bool;   // TRUE: Tagzon may write approved values now (read by the gateway, never written by it)
       Remaining : Time;   // Time left before Enable drops (0 when off)
    END_VAR
 
@@ -26,7 +26,7 @@ BEGIN
 
 END_DATA_BLOCK
 
-FUNCTION_BLOCK "Technician_WriteEnable"
+FUNCTION_BLOCK "Tagzon_WriteEnable"
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
    VAR_INPUT
@@ -36,7 +36,7 @@ VERSION : 0.1
    END_VAR
 
    VAR_OUTPUT
-      Enabled : Bool;   // Copy of "Technician_Write".Enable (for a lamp on the panel)
+      Enabled : Bool;   // Copy of "Tagzon_Write".Enable (for a lamp on the panel)
    END_VAR
 
    VAR
@@ -53,20 +53,20 @@ BEGIN
 	    #Expired := TRUE;
 	END_IF;
 
-	"Technician_Write".Enable := #KeySwitch AND NOT #Stop AND NOT #Expired;
-	IF "Technician_Write".Enable THEN
-	    "Technician_Write".Remaining := #MaxOnTime - #OnTimer.ET;
+	"Tagzon_Write".Enable := #KeySwitch AND NOT #Stop AND NOT #Expired;
+	IF "Tagzon_Write".Enable THEN
+	    "Tagzon_Write".Remaining := #MaxOnTime - #OnTimer.ET;
 	ELSE
-	    "Technician_Write".Remaining := T#0S;
+	    "Tagzon_Write".Remaining := T#0S;
 	END_IF;
-	#Enabled := "Technician_Write".Enable;
+	#Enabled := "Tagzon_Write".Enable;
 END_FUNCTION_BLOCK
 
-DATA_BLOCK "Technician_WriteEnable_DB"
+DATA_BLOCK "Tagzon_WriteEnable_DB"
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
 NON_RETAIN
-"Technician_WriteEnable"
+"Tagzon_WriteEnable"
 
 BEGIN
 

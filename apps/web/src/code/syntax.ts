@@ -2,7 +2,7 @@
  * Light syntax highlighting for STL and SCL network text, and operand-token placement
  * (every access in network.accesses becomes a tappable token at its raw text on its line).
  */
-import type { Access, Language } from '@technician/api-contract';
+import type { Access, Language } from '@tagzon/api-contract';
 
 export type TokClass = 'kw' | 'comment' | 'string' | 'number' | 'symbol' | 'local' | 'address' | 'plain';
 

@@ -3,7 +3,7 @@
  * cross-machine exports refused); the viewer role is read-only.
  */
 import { randomUUID } from 'node:crypto';
-import type { Machine } from '@technician/api-contract';
+import type { Machine } from '@tagzon/api-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
 

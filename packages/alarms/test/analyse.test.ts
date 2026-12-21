@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Cone, StateConfig } from '@technician/api-contract';
+import type { Cone, StateConfig } from '@tagzon/api-contract';
 import {
   analyse,
   backtest,

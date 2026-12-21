@@ -1,4 +1,4 @@
-import type { SourceFileKind } from '@technician/program-model';
+import type { SourceFileKind } from '@tagzon/program-model';
 
 /**
  * Decide what an export file is, from its extension and first bytes of text.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LogbookEntry } from '@technician/api-contract';
+import type { LogbookEntry } from '@tagzon/api-contract';
 import { blockLink, groupShift, linkPath, matchesFilter, needsAck, networkCounts, networkLink, xrefLink } from './links';
 
 const entry = (over: Partial<LogbookEntry>): LogbookEntry => ({

@@ -63,7 +63,7 @@ export const exportRoutes =
       putJson('audit.json', auditEvents);
 
       const manifest = {
-        format: 'technician-export',
+        format: 'tagzon-export',
         formatVersion: 1,
         appVersion: config.version,
         exportedAt: new Date().toISOString(),
@@ -87,7 +87,7 @@ export const exportRoutes =
       const stamp = manifest.exportedAt.slice(0, 10);
       return reply
         .type('application/zip')
-        .header('Content-Disposition', `attachment; filename="technician-export-${stamp}.zip"`)
+        .header('Content-Disposition', `attachment; filename="tagzon-export-${stamp}.zip"`)
         .send(Buffer.from(zip.buffer, zip.byteOffset, zip.byteLength));
     });
   };

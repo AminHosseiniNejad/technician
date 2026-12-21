@@ -1,5 +1,5 @@
 /** Timeline layout (plain SVG): time scale, ticks, state bands and one row per alarm. Pure. */
-import type { AlarmOccurrence, MachineState } from '@technician/api-contract';
+import type { AlarmOccurrence, MachineState } from '@tagzon/api-contract';
 
 export interface TimeScale {
   from: number;

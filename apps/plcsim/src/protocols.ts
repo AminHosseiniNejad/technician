@@ -1,18 +1,19 @@
 /**
  * The simulator's other two faces (v0.8), development and CI only:
  *   - S7-1500 Web API: HTTPS JSON-RPC on /api/jsonrpc (Api.Login, Api.Logout, Api.Ping, Api.Browse,
- *     Api.GetPermissions, PlcProgram.Read, Plc.ReadOperatingMode, DiagnosticBuffer.Browse, Alarms.Browse; any other
+ *     Api.GetPermissions, PlcProgram.Read, Plc.ReadOperatingMode, DiagnosticBuffer.Browse, Alarms.Browse; v0.17 with a
+ *     write user, PlcProgram.Write for that user and the keys it may write, like a CPU user with write_value; any other
  *     method answers "method not found" and is recorded in `calls`). Alarm and fault events of the simulation fill
  *     the alarm list and the diagnostic buffer (pushEvent).
  *   - S7comm: ISO-on-TCP with "setup communication" and "read var"; any other S7 function is refused and counted.
  * Both serve the same simulated values as the OPC UA server. Addresses come from the API's node map
- * (apps/api/src/online/nodeMap.ts), so the simulator answers exactly what Technician asks for.
+ * (apps/api/src/online/nodeMap.ts), so the simulator answers exactly what Tagzon asks for.
  */
 import { randomBytes } from 'node:crypto';
 import { createServer as httpsServer, type Server as HttpsServer } from 'node:https';
 import { createServer as tcpServer, type Server as TcpServer, type Socket } from 'node:net';
-import type { ProgramModel } from '@technician/program-model';
-import { buildNodeMap } from '../../api/src/online/nodeMap.js';
+import type { ProgramModel } from '@tagzon/program-model';
+import { buildNodeMap, webApiName } from '../../api/src/online/nodeMap.js';
 import { parseS7Address, type S7Address } from '../../gateway/src/s7/s7ReadOnly.js';
 
 type Value = boolean | number;
@@ -32,6 +33,8 @@ export interface ProtocolSimDeps {
   value(key: string): Value | undefined;
   /** Checksum keys -> 16 hex digits. */
   bytes(key: string): string | undefined;
+  /** v0.17 a Web API write lands in the simulated program's memory. */
+  set?(key: string, value: Value): void;
 }
 
 // ---------------------------------------------------------------- Web API
@@ -48,11 +51,22 @@ export interface WebApiSim {
 
 export async function startWebApiSim(
   deps: ProtocolSimDeps,
-  opts: { port: number; cert: string; key: string; user: string; password: string; writePermission?: boolean },
+  opts: {
+    port: number;
+    cert: string;
+    key: string;
+    user: string;
+    password: string;
+    writePermission?: boolean;
+    /** v0.17 a second user with write_value for these keys (and the PLC enable bit's key, served as "Tagzon_Write".Enable). */
+    writeUser?: { name: string; password: string; keys: Set<string>; enableKey: string };
+  },
 ): Promise<WebApiSim> {
   const byName = new Map<string, string>();
   for (const m of buildNodeMap(deps.model, 'webapi').values()) byName.set(m.nodeId, m.key);
+  if (opts.writeUser) byName.set(webApiName('Tagzon_Write', ['Enable']), opts.writeUser.enableKey);
   const tokens = new Set<string>();
+  const writers = new Set<string>(); // tokens of the write user
   const calls: string[] = [];
   const diag: Record<string, unknown>[] = []; // newest first, like the CPU
   const alarms = new Map<string, Record<string, unknown>>();
@@ -96,9 +110,12 @@ export async function startWebApiSim(
     const id = req.id;
     switch (method) {
       case 'Api.Login': {
-        if (req.params?.user !== opts.user || req.params?.password !== opts.password) return { jsonrpc: '2.0', id, error: { code: 100, message: 'Login failed' } };
+        const w = opts.writeUser;
+        const asWriter = !!w && req.params?.user === w.name && req.params?.password === w.password;
+        if (!asWriter && (req.params?.user !== opts.user || req.params?.password !== opts.password)) return { jsonrpc: '2.0', id, error: { code: 100, message: 'Login failed' } };
         const t = randomBytes(16).toString('hex');
         tokens.add(t);
+        if (asWriter) writers.add(t);
         return { jsonrpc: '2.0', id, result: { token: t } };
       }
       case 'Api.Ping':
@@ -114,11 +131,23 @@ export async function startWebApiSim(
     switch (method) {
       case 'Api.Logout':
         tokens.delete(token);
+        writers.delete(token);
         return { jsonrpc: '2.0', id, result: true };
       case 'Api.GetPermissions':
-        return { jsonrpc: '2.0', id, result: [{ name: 'read_value' }, ...(opts.writePermission ? [{ name: 'write_value' }] : [])] };
+        return { jsonrpc: '2.0', id, result: [{ name: 'read_value' }, ...(opts.writePermission || writers.has(token) ? [{ name: 'write_value' }] : [])] };
       case 'PlcProgram.Read':
         return { jsonrpc: '2.0', id, ...readVar(String(req.params?.var ?? '')) };
+      case 'PlcProgram.Write': {
+        // like a CPU: write_value only for the write user, and only the values it may write
+        const name = String(req.params?.var ?? '');
+        const key = byName.get(name);
+        if (!writers.has(token) || !key || !opts.writeUser?.keys.has(key) || !deps.set) return { jsonrpc: '2.0', id, error: { code: 2, message: 'Permission denied' } };
+        const value = req.params?.value;
+        const cur = deps.value(key);
+        if (typeof value !== typeof cur || (typeof value !== 'number' && typeof value !== 'boolean')) return { jsonrpc: '2.0', id, error: { code: 201, message: 'Invalid value' } };
+        deps.set(key, value);
+        return { jsonrpc: '2.0', id, result: true };
+      }
       case 'Plc.ReadOperatingMode':
         return { jsonrpc: '2.0', id, result: 'run' };
       case 'DiagnosticBuffer.Browse': {

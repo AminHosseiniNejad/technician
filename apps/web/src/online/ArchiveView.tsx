@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ArchiveMethod, ArchivePv, SampleSeries } from '@technician/api-contract';
+import type { ArchiveMethod, ArchivePv, SampleSeries } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useArchive, useArchiveData, useNodeMappings } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';
@@ -74,7 +74,9 @@ function DataBrowser({ machineId, pvs }: { machineId: string; pvs: ArchivePv[] }
   const { t, locale } = useI18n();
   const [params, set] = useParamState();
   const range = (RANGES.find((r) => r.id === params.get('arange'))?.id ?? '24h') as RangeId;
-  const rangeMs = RANGES.find((r) => r.id === range)!.ms;
+  // v0.17: a zoomed / panned window has its own span (ms); the range buttons go back to a fixed one
+  const spanParam = Number(params.get('aspan'));
+  const rangeMs = spanParam >= 1000 && spanParam <= 400 * 86_400_000 ? spanParam : RANGES.find((r) => r.id === range)!.ms;
   const process = PROCESSES.find((p) => p === params.get('process')) ?? 'optimized_1000';
   const endParam = params.get('aend');
   const live = !endParam;
@@ -85,6 +87,12 @@ function DataBrowser({ machineId, pvs }: { machineId: string; pvs: ArchivePv[] }
   const q = useMemo(() => ({ keys: selected, from: new Date(end - rangeMs).toISOString(), to: new Date(end).toISOString(), process }), [selected.join(','), end, rangeMs, process]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = useArchiveData(machineId, q, live ? Math.max(10_000, rangeMs / 200) : undefined);
   const svgRef = useRef<SVGSVGElement>(null);
+  // The chart's zoom / pan tools: load that window (archived data at full resolution after zooming in).
+  const onTimeWindow = (a: number, b: number) => {
+    const follow = b >= Date.now() - 1000;
+    set({ aspan: String(b - a), aend: follow ? undefined : String(b) });
+    if (follow) setAnchor(Date.now());
+  };
 
   const toggle = (k: string) => {
     const next = selected.includes(k) ? selected.filter((x) => x !== k) : [...selected, k].slice(0, 20);
@@ -122,7 +130,7 @@ function DataBrowser({ machineId, pvs }: { machineId: string; pvs: ArchivePv[] }
       <div className="row wrap trend-tools">
         <div className="seg" role="group" aria-label={t('archive.range')}>
           {RANGES.map((r) => (
-            <button key={r.id} type="button" className="seg-btn" aria-pressed={range === r.id} onClick={() => set({ arange: r.id === '24h' ? undefined : r.id })}>
+            <button key={r.id} type="button" className="seg-btn" aria-pressed={range === r.id && !params.get('aspan')} onClick={() => set({ arange: r.id === '24h' ? undefined : r.id, aspan: undefined })}>
               {t(`archive.range.${r.id}` as MessageKey)}
             </button>
           ))}
@@ -164,7 +172,7 @@ function DataBrowser({ machineId, pvs }: { machineId: string; pvs: ArchivePv[] }
       ) : data.isError ? (
         <ErrorBox error={data.error} onRetry={() => data.refetch()} />
       ) : (
-        <TrendChart ref={svgRef} series={data.data as SampleSeries[]} t0={end - rangeMs} t1={end} events={[]} locale={locale} title={data.data.map((s) => s.label).join(', ')} />
+        <TrendChart ref={svgRef} series={data.data as SampleSeries[]} t0={end - rangeMs} t1={end} events={[]} locale={locale} title={data.data.map((s) => s.label).join(', ')} onTimeWindow={onTimeWindow} />
       )}
     </div>
   );

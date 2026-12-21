@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { OnlineConfig, WatchTable } from '@technician/api-contract';
+import type { OnlineConfig, WatchTable } from '@tagzon/api-contract';
 import { api, isApiError } from '../api/client';
 import { qk, useSearch, useWatchTables } from '../api/hooks';
 import { useI18n, type MessageKey } from '../i18n';

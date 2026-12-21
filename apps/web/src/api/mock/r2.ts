@@ -1,10 +1,10 @@
 /**
  * Mock of the R2 routes. Runs the real pure packages in the browser:
- * - @technician/analysis for code-to-text, cones, tag and alarm cards on the demo program;
- * - @technician/alarms for imports (uploaded files are really parsed), analysis, KPIs and back-test.
+ * - @tagzon/analysis for code-to-text, cones, tag and alarm cards on the demo program;
+ * - @tagzon/alarms for imports (uploaded files are really parsed), analysis, KPIs and back-test.
  * One analysed demo dataset is seeded for machine m1 (see ./alarmDemo.ts).
  */
-import { alarmCards, cone, networkText, tagCard, type HmiAlarmInput } from '@technician/analysis';
+import { alarmCards, cone, networkText, tagCard, type HmiAlarmInput } from '@tagzon/analysis';
 import {
   analyse,
   backtest,
@@ -16,7 +16,7 @@ import {
   type StopLabel,
   type StopListEntry,
   type TagSample,
-} from '@technician/alarms';
+} from '@tagzon/alarms';
 import type {
   AlarmCategory,
   AlarmDataset,
@@ -29,7 +29,7 @@ import type {
   SaveEntryResponse,
   StopCard,
   User,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { ApiRequestError, type Api } from '../client';
 import { filterOccurrences } from '../../alarms/alarmUtil';
 import { DEMO_HMI, DEMO_STATES, DEMO_TZ, generateDemo } from './alarmDemo';

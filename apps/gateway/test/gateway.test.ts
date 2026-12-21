@@ -32,7 +32,7 @@ describe('gateway against plcsim', () => {
   async function setup(nodes = [LEVEL, MOTOR, DBRUN], approve = true) {
     const api = await new FakeApi({
       endpointUrl: sim.endpointUrl,
-      username: 'technician-ro',
+      username: 'tagzon-ro',
       samplingMs: 100,
       approvedThumbprint: approve ? sim.thumbprint : undefined,
       nodes,
@@ -155,7 +155,7 @@ describe('gateway against plcsim', () => {
     try {
       const api = await new FakeApi({
         endpointUrl: small.endpointUrl,
-        username: 'technician-ro',
+        username: 'tagzon-ro',
         samplingMs: 100,
         approvedThumbprint: small.thumbprint,
         nodes: ['Start_PB', 'Stop_PB', 'Motor_Run', 'Level_Raw', 'Drive_Speed', 'EStop_OK'].map((n) => ({ nodeId: N(`"${n}"`), key: `tag:${n}` })),

@@ -7,6 +7,7 @@ import { EntryFormProvider } from '../logbook/EntryForm';
 import { SyncBanner, SyncBridge } from '../logbook/SyncBanner';
 import { Icon } from '../util/Status';
 import { OfflineBanner } from './OfflineBanner';
+import { LicenceBanner } from '../admin/LicencePage';
 import { Brand } from '../branding/Brand';
 import { useAssistantStatus } from '../assistant/AssistantPage';
 
@@ -94,6 +95,9 @@ export function AppShell() {
                     <Link to="/admin/branding" className="menu-item">
                       {t('nav.branding')}
                     </Link>
+                    <Link to="/admin/licence" className="menu-item">
+                      {t('nav.licence')}
+                    </Link>
                     <Link to="/admin/assistant" className="menu-item">
                       {t('nav.assistantAdmin')}
                     </Link>
@@ -112,6 +116,7 @@ export function AppShell() {
         </header>
         {isMock && <div className="demo-banner">{t('app.demo')}</div>}
         <OfflineBanner />
+        <LicenceBanner />
         <SyncBanner />
         <main id="main" className="main">
           <Outlet />

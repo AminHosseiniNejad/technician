@@ -12,7 +12,7 @@
  * - hmi-alarms.csv    HMI alarm configuration: ID;Name;Alarm text;Class;Trigger tag;Trigger bit.
  * - trigger-map.json  The demo program's logic as "tag <- reads" (block, network, text). Tests build
  *                     stub cones from it: the cone of an alarm is its trigger tag expanded through
- *                     `logic` (tags without logic are inputs). This stands in for @technician/analysis.
+ *                     `logic` (tags without logic are inputs). This stands in for @tagzon/analysis.
  * - state-config.json The StateConfig a technician would confirm for this machine.
  *
  * Content: production 24/7 with background warnings, 23 unplanned stops (E-stop, motor overload,

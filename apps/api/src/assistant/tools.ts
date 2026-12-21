@@ -395,7 +395,7 @@ export function toolRunner(app: FastifyInstance, cookie: string, sources: Source
   const trace: TraceStep[] = [];
   const versionMachine = new Map<string, string>();
   const inject = async (url: string) => {
-    const r = await app.inject({ method: 'GET', url, headers: { cookie, 'x-technician-assistant': '1' } });
+    const r = await app.inject({ method: 'GET', url, headers: { cookie, 'x-tagzon-assistant': '1' } });
     if (r.statusCode === 404) throw new ToolError('Not found, or not visible to this user.');
     if (r.statusCode >= 400) {
       let msg = r.body;

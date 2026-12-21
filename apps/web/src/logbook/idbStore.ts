@@ -6,6 +6,8 @@
  */
 import type { QueueStore, QueuedEntry, QueuedPhoto } from './offlineQueue';
 
+// Kept from before the rename to Tagzon (v0.21): it holds logbook entries saved offline and not yet sent.
+// A new name would hide them. Users never see it.
 const DB_NAME = 'technician-offline';
 const DB_VERSION = 1;
 type StoreName = 'entries' | 'photos';

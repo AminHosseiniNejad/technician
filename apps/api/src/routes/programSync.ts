@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { ProgramStatus, UploadToken, UploadTokenCreated } from '@technician/api-contract';
+import type { ProgramStatus, UploadToken, UploadTokenCreated } from '@tagzon/api-contract';
 import { requireAdmin, requireUser } from '../auth.js';
 import { audit } from '../audit.js';
 import { getMachine } from '../repo.js';
@@ -53,7 +53,7 @@ export const programSyncRoutes =
       const zip = buildKit({ apiUrl, machineId: machine.id, machineName: machine.name, token: created.token, createdAt });
       return reply
         .header('content-type', 'application/zip')
-        .header('content-disposition', 'attachment; filename="Technician-TIA-export.zip"')
+        .header('content-disposition', 'attachment; filename="Tagzon-TIA-export.zip"')
         .header('cache-control', 'no-store')
         .send(Buffer.from(zip));
     });

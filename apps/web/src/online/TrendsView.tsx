@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { OnlineConfig, PlcEvent, SampleSeries } from '@technician/api-contract';
+import type { OnlineConfig } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, usePlcEvents, useSamples, useTrends } from '../api/hooks';
-import { ticks } from '../alarms/timeline';
 import { useI18n, type MessageKey } from '../i18n';
 import { useOpenEntryForm } from '../logbook/EntryForm';
 import { xrefLink } from '../logbook/links';
@@ -12,13 +11,16 @@ import { downloadUrl } from '../util/download';
 import { formatDateTime } from '../util/format';
 import { Empty, ErrorBox, Icon, Loading } from '../util/Status';
 import { useParamState } from './OnlineTab';
-import { boolLane, downsample, fileSafe, isBoolSeries, RANGES, seriesPaths, toPoints, valueExtent, xOf, yOf, type Frame, type RangeId } from './trendChart';
+import { TrendChart } from './PlotChart';
+import { appendLive, fileSafe, MAX_SPAN_MS, MIN_SPAN_MS, num, RANGES, type Pt, type RangeId } from './trendChart';
+import { onlineReady, useLiveValues } from './useLive';
+import { isGood } from './liveValues';
 import { svgToPngFile } from './svgPng';
 import { xrefHref } from './WatchTablesView';
 
 const RANGE_LABEL: Record<RangeId, MessageKey> = { '10m': 'online.range.10m', '1h': 'online.range.1h', '24h': 'online.range.24h', '7d': 'online.range.7d' };
-const REFRESH: Record<RangeId, number> = { '10m': 5_000, '1h': 10_000, '24h': 60_000, '7d': 300_000 };
-const COLORS = ['#1d5fa8', '#b45309', '#6d28d9', '#047857', '#be123c', '#0e7490'];
+/** Reload interval for a window of this length (zoomed windows included). */
+const refreshFor = (ms: number) => (ms <= 15 * 60_000 ? 5_000 : ms <= 2 * 3600_000 ? 10_000 : ms <= 2 * 86_400_000 ? 60_000 : 300_000);
 
 /** "Trender": recorded samples of chosen keys as plain SVG, with PLC alarm markers. */
 export function TrendsView({ machineId, versionId, config }: { machineId: string; versionId: string; config: OnlineConfig }) {
@@ -27,7 +29,9 @@ export function TrendsView({ machineId, versionId, config }: { machineId: string
   const qc = useQueryClient();
   const [params, set] = useParamState();
   const range = (RANGES.find((r) => r.id === params.get('range'))?.id ?? '1h') as RangeId;
-  const rangeMs = RANGES.find((r) => r.id === range)!.ms;
+  // v0.17: a zoomed / panned window has its own span (ms); the range buttons go back to a fixed one
+  const spanParam = Number(params.get('span'));
+  const rangeMs = spanParam >= MIN_SPAN_MS && spanParam <= MAX_SPAN_MS ? spanParam : RANGES.find((r) => r.id === range)!.ms;
   // End of the shown window: absent = now (live tail).
   const endParam = params.get('end');
   const live = !endParam;
@@ -40,10 +44,25 @@ export function TrendsView({ machineId, versionId, config }: { machineId: string
   const from = new Date(end - rangeMs).toISOString();
   const to = new Date(end).toISOString();
   const q = useMemo(() => ({ keys: selected, from, to, maxPoints: 1200 }), [selected.join(','), from, to]); // eslint-disable-line react-hooks/exhaustive-deps
-  const samples = useSamples(machineId, q, { refetchMs: live ? REFRESH[range] : undefined });
-  const events = usePlcEvents(machineId, { kind: 'alarm', from, to, limit: 500 }, live ? REFRESH[range] : undefined);
+  const samples = useSamples(machineId, q, { refetchMs: live ? refreshFor(rangeMs) : undefined });
+  // v0.17 real time: in "Now" mode with the gateway connected, live values are added to the chart as they arrive
+  // and the window moves every second; the recorded samples are reloaded as before to fill in.
+  const streaming = live && onlineReady(config);
+  const liveState = useLiveValues(machineId, selected, streaming);
+  const tails = useLiveTails(liveState.values, selected, streaming, rangeMs);
+  const events = usePlcEvents(machineId, { kind: 'alarm', from, to, limit: 500 }, live ? refreshFor(rangeMs) : undefined);
   // Move the live window forward on every refresh tick.
-  useRefreshAnchor(live, REFRESH[range], setAnchor);
+  useRefreshAnchor(live, refreshFor(rangeMs), setAnchor);
+  // The chart's zoom / pan tools: load that window. Ending at (about) now keeps following the PLC.
+  const onTimeWindow = (a: number, b: number) => {
+    const follow = b >= Date.now() - 1000;
+    set({ span: String(b - a), end: follow ? undefined : String(b) });
+    if (follow) setAnchor(Date.now());
+  };
+  // While streaming, only the drawn window moves every second (the recorded samples reload at their own pace).
+  const [tick, setTick] = useState(() => Date.now());
+  useRefreshAnchor(streaming, 1000, setTick);
+  const shownEnd = streaming ? Math.max(end, tick) : end;
 
   const del = useMutation({
     mutationFn: (id: string) => api.deleteTrend(id),
@@ -119,7 +138,7 @@ export function TrendsView({ machineId, versionId, config }: { machineId: string
       <div className="row wrap trend-tools">
         <div className="seg" role="group" aria-label={t('online.trend.range')}>
           {RANGES.map((r) => (
-            <button key={r.id} type="button" className="seg-btn" aria-pressed={range === r.id} onClick={() => set({ range: r.id === '1h' ? undefined : r.id })}>
+            <button key={r.id} type="button" className="seg-btn" aria-pressed={range === r.id && !params.get('span')} onClick={() => set({ range: r.id === '1h' ? undefined : r.id, span: undefined })}>
               {t(RANGE_LABEL[r.id])}
             </button>
           ))}
@@ -155,7 +174,7 @@ export function TrendsView({ machineId, versionId, config }: { machineId: string
       ) : samples.isError ? (
         <ErrorBox error={samples.error} onRetry={() => samples.refetch()} />
       ) : (
-        <TrendChart ref={svgRef} series={samples.data} t0={end - rangeMs} t1={end} events={events.data ?? []} locale={locale} title={labels.join(', ')} />
+        <TrendChart ref={svgRef} series={samples.data} tails={tails} t0={shownEnd - rangeMs} t1={shownEnd} events={events.data ?? []} locale={locale} title={labels.join(', ')} onTimeWindow={onTimeWindow} />
       )}
       {(events.data?.length ?? 0) > 0 && (
         <details className="trend-events">
@@ -175,6 +194,37 @@ export function TrendsView({ machineId, versionId, config }: { machineId: string
   );
 }
 
+/** Live points per key, collected while streaming (one per new value, at its PLC time; bad quality as a gap). */
+function useLiveTails(values: Map<string, { value: unknown; quality: string; sourceTime?: string; receivedAt: number; ageMs: number }>, keys: string[], on: boolean, keepMs: number) {
+  const [tails, setTails] = useState<Map<string, Pt[]>>(() => new Map());
+  const sig = keys.join(',');
+  useEffect(() => {
+    if (!on) setTails(new Map());
+  }, [on, sig]);
+  useEffect(() => {
+    if (!on) return;
+    setTails((prev) => {
+      const now = Date.now();
+      const next = new Map<string, Pt[]>();
+      for (const k of keys) {
+        const cell = values.get(k);
+        const tail = prev.get(k) ?? [];
+        if (!cell) {
+          next.set(k, tail);
+          continue;
+        }
+        const src = cell.sourceTime ? Date.parse(cell.sourceTime) : NaN;
+        // PLC time when known, never later than arrival (a PLC clock ahead of this one would put it past "now")
+        const t = Math.min(Number.isFinite(src) ? src : cell.receivedAt - cell.ageMs, cell.receivedAt);
+        const v = isGood(cell.quality) ? num(cell.value as number | boolean | string | null) : null;
+        next.set(k, appendLive(tail, { t, v }, now, keepMs));
+      }
+      return next;
+    });
+  }, [values, on, sig, keepMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  return tails;
+}
+
 function useRefreshAnchor(live: boolean, ms: number, setAnchor: (n: number) => void) {
   useEffect(() => {
     if (!live) return;
@@ -183,157 +233,6 @@ function useRefreshAnchor(live: boolean, ms: number, setAnchor: (n: number) => v
   }, [live, ms, setAnchor]);
 }
 
-const W = 960;
-const LEFT = 150;
-const RIGHT = 16;
-const TOP = 18;
-const NUM_H = 110;
-const BOOL_H = 30;
-const GAP = 12;
-const AXIS_H = 28;
 
-/**
- * The chart as one self-contained SVG (presentation attributes, so it also renders as PNG without
- * the page's CSS). One panel per series on a shared time axis: analog values with a min/max band,
- * booleans as step lanes with pulse ticks; PLC alarms as markers across all panels.
- */
-export const TrendChart = function TrendChart({
-  ref,
-  series,
-  t0,
-  t1,
-  events,
-  locale,
-  title,
-}: {
-  ref?: React.Ref<SVGSVGElement>;
-  series: SampleSeries[];
-  t0: number;
-  t1: number;
-  events: PlcEvent[];
-  locale: string;
-  title: string;
-}) {
-  const { t } = useI18n();
-  const x0 = LEFT;
-  const x1 = W - RIGHT;
-  const panels = series.map((s) => {
-    const bool = isBoolSeries(s);
-    const pts = downsample(toPoints(s), t0, t1, x1 - x0);
-    return { s, bool, pts, h: bool ? BOOL_H : NUM_H };
-  });
-  let y = TOP;
-  const placed = panels.map((p) => {
-    const top = y;
-    y += p.h + GAP;
-    return { ...p, top };
-  });
-  const height = y + AXIS_H;
-  const tk = ticks(t0, t1, 6);
-  const fmtTick = (ms: number) => {
-    const d = new Date(ms);
-    return t1 - t0 > 36 * 3600_000
-      ? d.toLocaleDateString(locale, { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-      : d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', ...(t1 - t0 <= 15 * 60_000 ? { second: '2-digit' } : {}) });
-  };
-  const timeFrame: Frame = { t0, t1, x0, x1, yTop: 0, yBottom: 0, vMin: 0, vMax: 1 };
-  const raised = events.filter((e) => e.state === 'raised' && Date.parse(e.sourceTime) >= t0 && Date.parse(e.sourceTime) <= t1);
-  const fmtNum = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString(locale) : (Math.round(v * 100) / 100).toLocaleString(locale));
-
-  return (
-    <div className="trend-chart-wrap">
-      <svg
-        ref={ref}
-        className="trend-chart"
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox={`0 0 ${W} ${height}`}
-        width="100%"
-        role="img"
-        aria-label={t('online.trend.chartLabel', { labels: title })}
-        fontFamily="system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
-        fontSize={11}
-      >
-        <rect x={0} y={0} width={W} height={height} fill="#ffffff" className="tc-bg" />
-        {tk.times.map((tm) => (
-          <line key={tm} x1={xOf(timeFrame, tm)} x2={xOf(timeFrame, tm)} y1={TOP - 4} y2={height - AXIS_H + 2} stroke="#e2e5ea" className="tc-grid" />
-        ))}
-        {placed.map((p, i) => {
-          const color = COLORS[i % COLORS.length]!;
-          const label = p.s.label.length > 22 ? `${p.s.label.slice(0, 21)}…` : p.s.label;
-          if (p.bool) {
-            const lane = boolLane(p.pts, timeFrame, p.top + 4, p.top + p.h - 4, Math.min(t1, Date.now()));
-            return (
-              <g key={p.s.key}>
-                <text x={8} y={p.top + p.h / 2 + 4} fill="#15191f" className="tc-label">
-                  {label}
-                </text>
-                <text x={LEFT - 8} y={p.top + 12} textAnchor="end" fill="#535b67" fontSize={9} className="tc-muted">
-                  1
-                </text>
-                <text x={LEFT - 8} y={p.top + p.h - 4} textAnchor="end" fill="#535b67" fontSize={9} className="tc-muted">
-                  0
-                </text>
-                <rect x={x0} y={p.top} width={x1 - x0} height={p.h} fill="none" stroke="#c9ced6" className="tc-frame" />
-                {lane.fill && <path d={lane.fill} fill={color} fillOpacity={0.22} />}
-                {lane.pulses && <path d={lane.pulses} stroke={color} strokeWidth={1.5} />}
-                {lane.step && <path d={lane.step} fill="none" stroke={color} strokeWidth={2} />}
-                {p.pts.length === 0 && (
-                  <text x={(x0 + x1) / 2} y={p.top + p.h / 2 + 4} textAnchor="middle" fill="#535b67" className="tc-muted">
-                    {t('online.trend.noData')}
-                  </text>
-                )}
-              </g>
-            );
-          }
-          const [vMin, vMax] = valueExtent(p.pts);
-          const f: Frame = { t0, t1, x0, x1, yTop: p.top, yBottom: p.top + p.h, vMin, vMax };
-          const paths = seriesPaths(p.pts, f);
-          const vt = [vMin + (vMax - vMin) * 0.05, (vMin + vMax) / 2, vMax - (vMax - vMin) * 0.05];
-          return (
-            <g key={p.s.key}>
-              <text x={8} y={p.top + 14} fill="#15191f" className="tc-label">
-                {label}
-              </text>
-              {vt.map((v) => (
-                <g key={v}>
-                  <line x1={x0} x2={x1} y1={yOf(f, v)} y2={yOf(f, v)} stroke="#eef0f3" className="tc-grid" />
-                  <text x={LEFT - 8} y={yOf(f, v) + 3} textAnchor="end" fill="#535b67" fontSize={9} className="tc-muted">
-                    {fmtNum(v)}
-                  </text>
-                </g>
-              ))}
-              <rect x={x0} y={p.top} width={x1 - x0} height={p.h} fill="none" stroke="#c9ced6" className="tc-frame" />
-              {paths.band && <path d={paths.band} fill={color} fillOpacity={0.18} stroke="none" />}
-              {paths.line && <path d={paths.line} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" />}
-              {p.pts.length === 0 && (
-                <text x={(x0 + x1) / 2} y={p.top + p.h / 2} textAnchor="middle" fill="#535b67" className="tc-muted">
-                  {t('online.trend.noData')}
-                </text>
-              )}
-            </g>
-          );
-        })}
-        {raised.map((e) => {
-          const x = xOf(timeFrame, Date.parse(e.sourceTime));
-          return (
-            <g key={e.seq} className="tc-alarm">
-              <title>
-                {formatDateTime(e.sourceTime, locale)} {e.id} {e.text}
-              </title>
-              <line x1={x} x2={x} y1={TOP - 6} y2={height - AXIS_H} stroke="#b3261e" strokeDasharray="3 3" strokeWidth={1} />
-              <path d={`M ${x - 5} ${TOP - 12} L ${x + 5} ${TOP - 12} L ${x} ${TOP - 4} Z`} fill="#b3261e" />
-            </g>
-          );
-        })}
-        {tk.times.map((tm) => (
-          <text key={tm} x={xOf(timeFrame, tm)} y={height - AXIS_H + 16} textAnchor="middle" fill="#535b67" fontSize={10} className="tc-muted">
-            {fmtTick(tm)}
-          </text>
-        ))}
-      </svg>
-      <p className="small muted trend-legend">
-        <span aria-hidden="true" className="legend-alarm">▼</span> {t('online.trend.legendAlarm')} · {t('online.trend.legendBand')}
-      </p>
-    </div>
-  );
-};
+// v0.17: the chart with its data-browser tools lives in PlotChart.tsx (archive and alarm capture use it too).
+export { TrendChart };

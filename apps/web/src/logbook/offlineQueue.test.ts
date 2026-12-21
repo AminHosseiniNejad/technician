@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EntryInput, EntryPhoto, LogbookEntry, SaveEntryResponse } from '@technician/api-contract';
+import type { EntryInput, EntryPhoto, LogbookEntry, SaveEntryResponse } from '@tagzon/api-contract';
 import { memoryStore } from './idbStore';
 import {
   backoffMs,

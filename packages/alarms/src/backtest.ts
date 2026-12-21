@@ -1,5 +1,5 @@
 /** Back-test: documented stop causes (stop list) against the ranked candidates. */
-import type { BacktestResult, CauseCandidate, StopCard } from '@technician/api-contract';
+import type { BacktestResult, CauseCandidate, StopCard } from '@tagzon/api-contract';
 import { looselyMatches } from './util.js';
 
 /** A candidate matches a documented cause by case-insensitive inclusion of its label or key, either way. */

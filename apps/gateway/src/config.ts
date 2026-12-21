@@ -2,7 +2,7 @@
  * Gateway configuration: a JSON file (path in GATEWAY_CONFIG) and/or environment variables.
  * Env wins over the file. The OPC UA password lives only here, never in the API.
  *
- *   apiUrl          GATEWAY_API_URL        https://technician.example.com
+ *   apiUrl          GATEWAY_API_URL        https://tagzon.example.com
  *   gatewayId       GATEWAY_ID
  *   gatewayToken    GATEWAY_TOKEN          (shown once when the admin creates the online connection)
  *   opcuaPassword   GATEWAY_OPCUA_PASSWORD
@@ -12,17 +12,22 @@
  *   localStopFile   GATEWAY_STOP_FILE      default <dataDir>/STOP
  *   tlsCert/tlsKey  GATEWAY_TLS_CERT/KEY   client certificate for the mTLS uplink (v0.9; see uplink.ts)
  *   tlsCa           GATEWAY_TLS_CA         CA of the API's server certificate for the mTLS uplink
+ *   proxy/noProxy   GATEWAY_PROXY / GATEWAY_NO_PROXY   HTTP proxy for the traffic to Tagzon (v0.22; also
+ *                   <dataDir>/proxy.json and HTTPS_PROXY / NO_PROXY; see proxy.ts). Never used for the PLC.
  *   write.*         GATEWAY_WRITE_ENABLED=yes, GATEWAY_WRITE_USER, GATEWAY_WRITE_PASSWORD, GATEWAY_WRITE_KEYS (v0.12):
  *                   plant-side consent to write approved values (off unless set here), a separate PLC user with
  *                   write rights, and an optional local allow-list of keys (comma-separated tag:/db: keys)
+ *                   v0.17: GATEWAY_WRITE_WEBAPI_USER / _PASSWORD: the Web API user with write_value for writing over
+ *                   the Web API (default: GATEWAY_WRITE_USER / _PASSWORD)
  *
  * v0.13: without GATEWAY_ID / GATEWAY_TOKEN the gateway starts in first-run mode: the local page pairs it with a
- * code from Technician and keeps what it needs in <dataDir>/gateway.json (setup.ts). Env and GATEWAY_CONFIG win.
+ * code from Tagzon and keeps what it needs in <dataDir>/gateway.json (setup.ts). Env and GATEWAY_CONFIG win.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WriterConfig } from './opcua/writer.js';
+import { readProxyFile, resolveProxy, type ProxySettings } from './proxy.js';
 import { readSetup, type SavedSetup } from './setup.js';
 
 export interface GatewayConfig {
@@ -48,6 +53,8 @@ export interface GatewayConfig {
   tlsCert?: string;
   tlsKey?: string;
   tlsCa?: string;
+  /** v0.22: HTTP proxy for the traffic to Tagzon (resolved by loadConfig; file form: proxy / noProxy strings). */
+  proxy?: ProxySettings;
   /** v0.12: writing approved values (off unless switched on here, on the gateway PC). */
   write?: WriterConfig;
   /** v0.13: where the gateway id and token come from: settings (env / file), the first-run page, or nowhere yet. */
@@ -71,7 +78,7 @@ export function withSetup(base: GatewayConfig, s: SavedSetup): GatewayConfig {
 const here = dirname(fileURLToPath(import.meta.url));
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig {
-  let file: Partial<GatewayConfig> = {};
+  let file: Partial<Omit<GatewayConfig, 'proxy'>> & { proxy?: string; noProxy?: string } = {};
   if (env.GATEWAY_CONFIG) {
     if (!existsSync(env.GATEWAY_CONFIG)) throw new Error(`GATEWAY_CONFIG file not found: ${env.GATEWAY_CONFIG}`);
     file = JSON.parse(readFileSync(env.GATEWAY_CONFIG, 'utf8'));
@@ -94,10 +101,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     tlsCert: env.GATEWAY_TLS_CERT ?? file.tlsCert,
     tlsKey: env.GATEWAY_TLS_KEY ?? file.tlsKey,
     tlsCa: env.GATEWAY_TLS_CA ?? file.tlsCa,
+    proxy: resolveProxy(env, { proxy: file.proxy, noProxy: file.noProxy }, readProxyFile(dataDir)),
     write: {
       enabled: (env.GATEWAY_WRITE_ENABLED ?? (file.write?.enabled ? 'yes' : '')).toLowerCase() === 'yes',
       username: env.GATEWAY_WRITE_USER ?? file.write?.username,
       password: env.GATEWAY_WRITE_PASSWORD ?? file.write?.password,
+      webapiUsername: env.GATEWAY_WRITE_WEBAPI_USER ?? file.write?.webapiUsername,
+      webapiPassword: env.GATEWAY_WRITE_WEBAPI_PASSWORD ?? file.write?.webapiPassword,
       keys: (env.GATEWAY_WRITE_KEYS ?? (file.write?.keys ?? []).join(',')).split(',').map((k) => k.trim()).filter(Boolean),
     },
   };

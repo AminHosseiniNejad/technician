@@ -1,5 +1,5 @@
 import { useMemo, type KeyboardEvent, type ReactNode } from 'react';
-import type { Access, GraphBody, Operand } from '@technician/api-contract';
+import type { Access, GraphBody, Operand } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 import { useLive } from '../online/LiveContext';
 import { boolOf, formatLive, isGood, isWaiting, type LiveCell } from '../online/liveValues';

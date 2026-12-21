@@ -1,5 +1,5 @@
 /** "Varför inte?" helpers: flatten a condition cone into an ordered, indented checklist. Pure. */
-import type { Cone, ConeNode } from '@technician/api-contract';
+import type { Cone, ConeNode } from '@tagzon/api-contract';
 
 export interface ConeRow {
   node: ConeNode;

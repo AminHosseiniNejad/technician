@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import { zipSync, type Zippable } from 'fflate';
-import type { BulkMachineRow, Machine, MachineCompliance } from '@technician/api-contract';
+import type { BulkMachineRow, Machine, MachineCompliance } from '@tagzon/api-contract';
 import { requireAdmin, requireUser } from '../auth.js';
 import { audit } from '../audit.js';
 import { cleanCompliance, getCompliance, setCompliance } from '../compliance.js';
@@ -57,7 +57,7 @@ export const complianceRoutes =
       const bom = cycloneDx({ id: m.id, name: m.name, serial: m.serial, manufacturer: c.manufacturer, model: c.model }, hardware, { appVersion: config.version, publicView: true });
       out['sbom.json'] = enc(JSON.stringify(bom, null, 2));
       const manifest = {
-        format: 'technician-compliance-pack',
+        format: 'tagzon-compliance-pack',
         formatVersion: 1,
         appVersion: config.version,
         exportedAt: new Date().toISOString(),

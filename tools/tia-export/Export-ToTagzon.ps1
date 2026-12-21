@@ -1,10 +1,10 @@
 ﻿<#
 .SYNOPSIS
     Exports a TIA Portal project (blocks, PLC data types, tag tables, hardware, WinCC Comfort/Advanced HMI screens)
-    and uploads it to Technician as a new program version.
+    and uploads it to Tagzon as a new program version.
 
 .DESCRIPTION
-    Export-ToTechnician.ps1 removes the manual export work for Technician program versions.
+    Export-ToTagzon.ps1 removes the manual export work for Tagzon program versions.
 
     Sources (choose one):
       -ProjectPath  A TIA Portal project (.ap20, .ap19, .ap18) or project archive (.zap20, .zap19, .zap18).
@@ -61,25 +61,25 @@
 
 .PARAMETER StateFile
     Where -WatchFolder remembers processed files (path + size + last write time).
-    Default %LOCALAPPDATA%\Technician\tia-export\watch-<hash of folder>.json.
+    Default %LOCALAPPDATA%\Tagzon\tia-export\watch-<hash of folder>.json.
 
 .PARAMETER OutDir
-    Output folder for the export, the zip and export.log. Default: a new folder under %TEMP%\technician-tia-export.
+    Output folder for the export, the zip and export.log. Default: a new folder under %TEMP%\tagzon-tia-export.
 
 .PARAMETER ApiUrl
-    Technician address, e.g. https://technician.example.com
+    Tagzon address, e.g. https://tagzon.example.com
 
 .PARAMETER MachineId
-    The machine's id in Technician (shown with the upload token).
+    The machine's id in Tagzon (shown with the upload token).
 
 .PARAMETER Token
-    Upload token. Default: environment variable TECHNICIAN_UPLOAD_TOKEN. Never written to the console or log.
+    Upload token. Default: environment variable TAGZON_UPLOAD_TOKEN. Never written to the console or log.
 
 .PARAMETER Label
     Version label. Default "<project> <yyyy-MM-dd HH:mm>".
 
 .PARAMETER ConfirmOnline
-    Tell Technician that you compared the project with the CPU in TIA Portal (online/offline compare) and they
+    Tell Tagzon that you compared the project with the CPU in TIA Portal (online/offline compare) and they
     are equal. Asks for confirmation unless -Force is given.
 
 .PARAMETER Force
@@ -94,26 +94,26 @@
 .PARAMETER SelfTest
     Check the engineering PC: 64-bit PowerShell, TIA Portal Openness found, membership of the
     "Siemens TIA Openness" group, and (with -ProjectPath or -Attach) that the project opens and PLCs, blocks,
-    HMI devices and screens can be counted. Nothing is exported or uploaded. With -ApiUrl also checks that Technician answers.
+    HMI devices and screens can be counted. Nothing is exported or uploaded. With -ApiUrl also checks that Tagzon answers.
 
 .PARAMETER TiaVersion
     Use this TIA Portal version (e.g. V19) instead of choosing automatically.
 
 .EXAMPLE
-    .\Export-ToTechnician.ps1 -SelfTest -ProjectPath 'D:\Projects\Line1\Line1.ap20'
+    .\Export-ToTagzon.ps1 -SelfTest -ProjectPath 'D:\Projects\Line1\Line1.ap20'
 
 .EXAMPLE
-    $env:TECHNICIAN_UPLOAD_TOKEN = '<token>'
-    .\Export-ToTechnician.ps1 -ProjectPath 'D:\Archive\Line1.zap20' -ApiUrl https://technician.example.com -MachineId 3f2c...
+    $env:TAGZON_UPLOAD_TOKEN = '<token>'
+    .\Export-ToTagzon.ps1 -ProjectPath 'D:\Archive\Line1.zap20' -ApiUrl https://tagzon.example.com -MachineId 3f2c...
 
 .EXAMPLE
-    .\Export-ToTechnician.ps1 -Attach -ApiUrl https://technician.example.com -MachineId 3f2c... -ConfirmOnline
+    .\Export-ToTagzon.ps1 -Attach -ApiUrl https://tagzon.example.com -MachineId 3f2c... -ConfirmOnline
 
 .EXAMPLE
-    .\Export-ToTechnician.ps1 -FromFolder 'D:\Exports\Line1' -NoUpload -OutDir 'D:\Exports\out'
+    .\Export-ToTagzon.ps1 -FromFolder 'D:\Exports\Line1' -NoUpload -OutDir 'D:\Exports\out'
 
 .EXAMPLE
-    .\Export-ToTechnician.ps1 -WatchFolder 'D:\octoplant\Line1' -Pattern '*.zap20' -IntervalSeconds 300 -ApiUrl https://technician.example.com -MachineId 3f2c...
+    .\Export-ToTagzon.ps1 -WatchFolder 'D:\octoplant\Line1' -Pattern '*.zap20' -IntervalSeconds 300 -ApiUrl https://tagzon.example.com -MachineId 3f2c...
 
 .NOTES
     Windows PowerShell 5.1, 64-bit. Tool version 0.8.1.
@@ -165,7 +165,7 @@ function Write-Log {
 function Initialize-OutDir {
     param([string]$Path)
     if (-not $Path) {
-        $Path = Join-Path (Join-Path $env:TEMP 'technician-tia-export') ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + $PID)
+        $Path = Join-Path (Join-Path $env:TEMP 'tagzon-tia-export') ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-' + $PID)
     }
     if (-not (Test-Path -LiteralPath $Path)) { New-Item -ItemType Directory -Path $Path -Force | Out-Null }
     $full = (Resolve-Path -LiteralPath $Path).ProviderPath
@@ -286,12 +286,12 @@ function Import-TiaOpenness {
     $script:OpennessDir = Split-Path -Parent $Openness.Dll
     # Siemens.Engineering.dll loads further Siemens.Engineering.*.dll from its own folder. The handler is a small
     # compiled class (not a script block): .NET may raise AssemblyResolve on threads without a PowerShell runspace.
-    if (-not ('TechnicianOpennessResolver' -as [type])) {
+    if (-not ('TagzonOpennessResolver' -as [type])) {
         Add-Type -TypeDefinition @'
 using System;
 using System.IO;
 using System.Reflection;
-public static class TechnicianOpennessResolver {
+public static class TagzonOpennessResolver {
     private static string dir;
     public static void Register(string folder) {
         if (dir != null) return;
@@ -307,7 +307,7 @@ public static class TechnicianOpennessResolver {
 }
 '@
     }
-    [TechnicianOpennessResolver]::Register($script:OpennessDir)
+    [TagzonOpennessResolver]::Register($script:OpennessDir)
     [void][System.Reflection.Assembly]::LoadFrom($Openness.Dll)
     Write-Log "Loaded TIA Portal Openness $($Openness.Version) ($($Openness.ApiVersion)) from $($Openness.Dll)"
 }
@@ -621,14 +621,14 @@ function Get-HmiDeviceInfo {
     return $info
 }
 
-<# "<HMI>/device.xml": what Openness knows about the device outside the screen exports (Technician's own format). #>
+<# "<HMI>/device.xml": what Openness knows about the device outside the screen exports (Tagzon's own format). #>
 function Write-HmiDeviceFile {
     param([string]$Path, [hashtable]$Info)
-    $lines = @('<?xml version="1.0" encoding="utf-8"?>', '<!-- Written by the Technician export helper (not by TIA Portal). -->', '<TechnicianHmiDevice>')
+    $lines = @('<?xml version="1.0" encoding="utf-8"?>', '<!-- Written by the Tagzon export helper (not by TIA Portal). -->', '<TagzonHmiDevice>')
     foreach ($k in 'Name', 'TypeName', 'OrderNumber', 'Firmware') {
         if ($Info[$k]) { $lines += ('  <{0}>{1}</{0}>' -f $k, [System.Security.SecurityElement]::Escape([string]$Info[$k])) }
     }
-    $lines += '</TechnicianHmiDevice>'
+    $lines += '</TagzonHmiDevice>'
     [System.IO.File]::WriteAllText($Path, (($lines -join "`n") + "`n"), $script:Utf8NoBom)
 }
 
@@ -744,7 +744,7 @@ function Export-HmiGraphics {
     $index = New-Object System.Collections.ArrayList
     $count = 0
     foreach ($name in $names) {
-        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('technician-gfx-' + [guid]::NewGuid().ToString('N'))
+        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('tagzon-gfx-' + [guid]::NewGuid().ToString('N'))
         try {
             $g = Find-TiaGraphic -Composition $composition -Name $name -Folders $folders
             if (-not $g) { throw 'not found in the project graphics' }
@@ -927,7 +927,7 @@ function New-Manifest {
     param([string]$TiaVersionName, [string]$Project, $Plcs, [bool]$Hardware, $Skipped, $Hmis = @())
     # "hmis" (v0.7) is an extra field next to the ExportManifest contract; the API stores the manifest as is.
     $m = [ordered]@{
-        tool        = 'technician-tia-export'
+        tool        = 'tagzon-tia-export'
         toolVersion = $script:ToolVersion
         tiaVersion  = $TiaVersionName
         project     = $Project
@@ -948,7 +948,7 @@ function Get-FolderManifest {
     if (Test-Path -LiteralPath $existing) {
         try {
             $m = [System.IO.File]::ReadAllText($existing, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-            if ($m.tool -eq 'technician-tia-export') {
+            if ($m.tool -eq 'tagzon-tia-export') {
                 Write-Log 'Using manifest.json from the export folder'
                 if ($NoHmi -and $m.PSObject.Properties['hmis']) { $m.hmis = [object[]]@() }
                 return $m
@@ -1091,7 +1091,7 @@ function Send-ExportZip {
                 if ($mv.Success) { $existing = $mv.Groups[1].Value.TrimEnd('.') }
             }
             if (-not $existing) { $existing = '(unknown)' }
-            Write-Log "No change since version ${existing}: this export is already stored in Technician."
+            Write-Log "No change since version ${existing}: this export is already stored in Tagzon."
             return 0
         }
         if ($status -eq 401 -or $status -eq 403) {
@@ -1111,6 +1111,8 @@ function Send-ExportZip {
 
 function Get-UploadToken {
     if ($Token) { return $Token }
+    if ($env:TAGZON_UPLOAD_TOKEN) { return $env:TAGZON_UPLOAD_TOKEN }
+    # set on engineering PCs before the rename to Tagzon (v0.21)
     return $env:TECHNICIAN_UPLOAD_TOKEN
 }
 
@@ -1278,10 +1280,10 @@ function Invoke-SelfTest {
     if ($ApiUrl) {
         try {
             $h = Invoke-RestMethod -Uri ($ApiUrl.TrimEnd('/') + '/api/health') -TimeoutSec 15
-            & $report ([bool]$h.ok) "Technician answers at $ApiUrl"
-        } catch { & $report $false "Technician not reachable at $ApiUrl ($($_.Exception.Message))"; $ok = $false }
+            & $report ([bool]$h.ok) "Tagzon answers at $ApiUrl"
+        } catch { & $report $false "Tagzon not reachable at $ApiUrl ($($_.Exception.Message))"; $ok = $false }
     }
-    if (-not (Get-UploadToken)) { Write-Log '[INFO] No upload token given (-Token or TECHNICIAN_UPLOAD_TOKEN); needed for uploads.' }
+    if (-not (Get-UploadToken)) { Write-Log '[INFO] No upload token given (-Token or TAGZON_UPLOAD_TOKEN); needed for uploads.' }
 
     if ($openness -and ($ProjectPath -or $Attach) -and [Environment]::Is64BitProcess) {
         $ctx = $null
@@ -1333,7 +1335,7 @@ function Invoke-Main {
     $sources = @(@($ProjectPath, $FromFolder, $WatchFolder) | Where-Object { $_ }).Count
     if ($Attach -and -not $ProjectPath) { $sources++ }
     if (-not $SelfTest -and $sources -ne 1) {
-        Write-Log 'Give exactly one source: -ProjectPath, -Attach, -FromFolder or -WatchFolder (see Get-Help .\Export-ToTechnician.ps1).' 'ERROR'
+        Write-Log 'Give exactly one source: -ProjectPath, -Attach, -FromFolder or -WatchFolder (see Get-Help .\Export-ToTagzon.ps1).' 'ERROR'
         return 1
     }
     if ($SelfTest) { return Invoke-SelfTest }
@@ -1342,7 +1344,7 @@ function Invoke-Main {
         $missing = @()
         if (-not $ApiUrl) { $missing += '-ApiUrl' }
         if (-not $MachineId) { $missing += '-MachineId' }
-        if (-not (Get-UploadToken)) { $missing += '-Token (or TECHNICIAN_UPLOAD_TOKEN)' }
+        if (-not (Get-UploadToken)) { $missing += '-Token (or TAGZON_UPLOAD_TOKEN)' }
         if ($missing) { Write-Log ('Missing for upload: ' + ($missing -join ', ') + '. Use -NoUpload to only export.') 'ERROR'; return 1 }
     }
 
@@ -1353,8 +1355,8 @@ function Invoke-Main {
         elseif ($Force) { $confirm = $true }
         else {
             Write-Host ''
-            Write-Host '-ConfirmOnline tells Technician: "I compared the project and the CPU in TIA Portal (online/offline'
-            Write-Host 'compare) and they are equal." Technician then takes the CPU checksum it reads as belonging to this'
+            Write-Host '-ConfirmOnline tells Tagzon: "I compared the project and the CPU in TIA Portal (online/offline'
+            Write-Host 'compare) and they are equal." Tagzon then takes the CPU checksum it reads as belonging to this'
             Write-Host 'version. Only answer yes if you did that comparison just now.'
             $answer = Read-Host 'Project and CPU compared equal? (yes/no)'
             $confirm = $answer -match '^(y|yes|j|ja)$'
@@ -1365,7 +1367,7 @@ function Invoke-Main {
     if ($WatchFolder) {
         $statePath = $StateFile
         if (-not $statePath) {
-            $statePath = Join-Path (Join-Path $env:LOCALAPPDATA 'Technician\tia-export') ('watch-' + (Get-ShortHash ((Resolve-Path -LiteralPath $WatchFolder).ProviderPath.ToLowerInvariant())) + '.json')
+            $statePath = Join-Path (Join-Path $env:LOCALAPPDATA 'Tagzon\tia-export') ('watch-' + (Get-ShortHash ((Resolve-Path -LiteralPath $WatchFolder).ProviderPath.ToLowerInvariant())) + '.json')
         }
         return Start-WatchLoop -Folder $WatchFolder -OutRoot $script:Out -StatePath $statePath -Once $WatchOnce.IsPresent
     }
@@ -1383,7 +1385,7 @@ function Invoke-Main {
 $exitCode = 1
 try {
     $script:Out = Initialize-OutDir $OutDir
-    Write-Log "Technician TIA export helper $($script:ToolVersion), log: $($script:LogPath)"
+    Write-Log "Tagzon TIA export helper $($script:ToolVersion), log: $($script:LogPath)"
     $exitCode = Invoke-Main
 } catch {
     Write-Log "Unexpected error: $($_.Exception.Message)" 'ERROR'

@@ -1,8 +1,8 @@
 /**
- * XrefKey of an operand on the client (same rules as @technician/xref keyFor) and the keys a block
+ * XrefKey of an operand on the client (same rules as @tagzon/xref keyFor) and the keys a block
  * shows, so that online mode subscribes only to what is visible in the open block. Pure.
  */
-import type { Block, BlockSummary, InterfaceSection, Member, Operand, TagList } from '@technician/api-contract';
+import type { Block, BlockSummary, InterfaceSection, Member, Operand, TagList } from '@tagzon/api-contract';
 
 export interface KeyLookup {
   tagsByName: Map<string, string>;

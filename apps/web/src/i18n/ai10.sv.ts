@@ -70,7 +70,7 @@ export const ai10Sv = {
   'aiadm.auto.runs': 'Körningar',
   'aiadm.auto.noRuns': 'Inga körningar ännu.',
   'aiadm.auto.report': 'Rapport',
-  'aiadm.auto.token': 'Webhook-nyckel (visas bara nu): skicka den i rubriken x-technician-hook-token till POST {url}',
+  'aiadm.auto.token': 'Webhook-nyckel (visas bara nu): skicka den i rubriken x-tagzon-hook-token till POST {url}',
   'aiadm.auto.rotate': 'Ny nyckel',
   'aiadm.auto.empty': 'Inga automatiseringar.',
   'aiadm.auto.owner': 'Körs som {name}',

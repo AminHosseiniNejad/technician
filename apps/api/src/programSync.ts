@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DriftStatus, EntryLink, GatewayStatus, LiveSample, NodeMapping, ProgramStatus } from '@technician/api-contract';
+import type { DriftStatus, EntryLink, GatewayStatus, LiveSample, NodeMapping, ProgramStatus } from '@tagzon/api-contract';
 import { audit, type AuditActor } from './audit.js';
 import type { Db } from './db.js';
 import { badRequest, HttpError } from './errors.js';
@@ -10,8 +10,8 @@ import type { VersionCache } from './versionCache.js';
 import { getConfigRow, mappingFor, statusOf, type ConfigRow } from './online/service.js';
 
 /**
- * Drift check (sync contract, part 3). A PLC block (tools/plc/Technician_Checksum.scl) writes the CPU's program
- * checksums (GetChecksum Scope 1 = standard, 2 = safety; ARRAY[0..7] OF BYTE) to "Technician_Checksum"; the R3
+ * Drift check (sync contract, part 3). A PLC block (tools/plc/Tagzon_Checksum.scl) writes the CPU's program
+ * checksums (GetChecksum Scope 1 = standard, 2 = safety; ARRAY[0..7] OF BYTE) to "Tagzon_Checksum"; the R3
  * gateway reads them like any other value. The API compares them with the values an admin confirmed for a version.
  *
  * Readings: OPC UA subscriptions report changes only, so besides each delivered sample, every gateway sync in which
@@ -20,9 +20,13 @@ import { getConfigRow, mappingFor, statusOf, type ConfigRow } from './online/ser
  * for 2 consecutive readings opens a drift episode: one logbook entry + one audit event. When every checksum is
  * back at its baseline the episode ends (the entry stays). Nothing here can write to a PLC.
  */
-export const CHECKSUM_DB = 'Technician_Checksum';
-export const CHECKSUM_KEYS = { standard: `db:${CHECKSUM_DB}.Standard`, safety: `db:${CHECKSUM_DB}.Safety` } as const;
-export const DRIFT_ACTOR = 'Technician (kontrollsumma)';
+export const CHECKSUM_DB = 'Tagzon_Checksum';
+/** v0.21: PLCs set up before the rename to Tagzon carry the block as "Technician_Checksum"; it is read the same way. */
+export const LEGACY_CHECKSUM_DB = 'Technician_Checksum';
+const keysOf = (db: string) => ({ standard: `db:${db}.Standard`, safety: `db:${db}.Safety` }) as const;
+export const CHECKSUM_KEYS = keysOf(CHECKSUM_DB);
+const LEGACY_CHECKSUM_KEYS = keysOf(LEGACY_CHECKSUM_DB);
+export const DRIFT_ACTOR = 'Tagzon (kontrollsumma)';
 export const DRIFT_TITLE = 'Programmet i CPU:n har ändrats';
 const DRIFT_READINGS = 2;
 const ZERO = '0'.repeat(16);
@@ -64,18 +68,29 @@ export function checksumHex(v: unknown): string | undefined {
   return (bytes as number[]).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** The checksum DB a program uses: "Tagzon_Checksum" when it has it, else the older "Technician_Checksum". */
+export function checksumDbIn(map: Map<string, NodeMapping>): string {
+  if (KINDS.some((k) => map.has(CHECKSUM_KEYS[k]))) return CHECKSUM_DB;
+  return KINDS.some((k) => map.has(LEGACY_CHECKSUM_KEYS[k])) ? LEGACY_CHECKSUM_DB : CHECKSUM_DB;
+}
+const keysIn = (map: Map<string, NodeMapping>) => (checksumDbIn(map) === CHECKSUM_DB ? CHECKSUM_KEYS : LEGACY_CHECKSUM_KEYS);
+
 /** The checksum nodes of a program model's node map (only when the program contains the DB). */
 export function checksumNodes(map: Map<string, NodeMapping>): Partial<Record<Kind, NodeMapping>> {
   const out: Partial<Record<Kind, NodeMapping>> = {};
+  const keys = keysIn(map);
   for (const k of KINDS) {
-    const m = map.get(CHECKSUM_KEYS[k]);
+    const m = map.get(keys[k]);
     if (m) out[k] = m;
   }
   return out;
 }
 
 /** Keys the gateway must always monitor (top priority) when the connection is enabled. */
-export const checksumKeysIn = (map: Map<string, NodeMapping>) => KINDS.map((k) => CHECKSUM_KEYS[k]).filter((k) => map.has(k));
+export const checksumKeysIn = (map: Map<string, NodeMapping>) => {
+  const keys = keysIn(map);
+  return KINDS.map((k) => keys[k]).filter((k) => map.has(k));
+};
 
 // ---------------------------------------------------------------- state rows
 
@@ -188,7 +203,7 @@ export async function trackChecksums(deps: TrackDeps, row: ConfigRow, samples: L
       if (!driftSince && drifting) {
         driftSince = firstDiff ?? now;
         driftSafety = cur.safety_diffs >= DRIFT_READINGS;
-        entryId = await writeDriftEntry(tx, row.machine_id, base!, cur, driftSince, driftSafety, ctx.version?.model.blocks.find((b) => b.name === CHECKSUM_DB)?.id);
+        entryId = await writeDriftEntry(tx, row.machine_id, base!, cur, driftSince, driftSafety, ctx.version?.model.blocks.find((b) => b.name === CHECKSUM_DB || b.name === LEGACY_CHECKSUM_DB)?.id);
       } else if (driftSince && cur.standard_diffs === 0 && cur.safety_diffs === 0) {
         await audit(tx, actor, 'program.drift-end', 'machine', row.machine_id, `The CPU's program checksum is back at the value confirmed for the baseline version (drift since ${driftSince})`, {
           versionId: base?.version_id,

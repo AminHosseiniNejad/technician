@@ -21,7 +21,7 @@ describe('web app hosting', () => {
     fs.writeFileSync(path.join(dist, 'assets', 'index-old.js'), 'console.log("old")');
     const config: Config = { ...loadConfig({}), dataDir, webDist: dist };
     db = await openDb({ dataDir, inMemory: true });
-    app = await buildApp(config, db, { logger: false });
+    app = await buildApp(config, db, { logger: false, licensing: 'unlimited' });
   });
   afterAll(async () => {
     await app.close();

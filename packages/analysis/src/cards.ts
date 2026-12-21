@@ -1,5 +1,5 @@
-import type { AlarmCard, Assignment, TagCard } from '@technician/api-contract';
-import { formatAddress, parseAddress, type ProgramModel } from '@technician/program-model';
+import type { AlarmCard, Assignment, TagCard } from '@tagzon/api-contract';
+import { formatAddress, parseAddress, type ProgramModel } from '@tagzon/program-model';
 import { analysisFor, type Analysis } from './analysis.js';
 import { classify, labelForKey } from './operands.js';
 

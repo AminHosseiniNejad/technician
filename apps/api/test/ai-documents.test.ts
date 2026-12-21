@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AiDocumentDraft, AiDocumentDraftSummary, MachineDocument, PublicMachine } from '@technician/api-contract';
+import type { AiDocumentDraft, AiDocumentDraftSummary, MachineDocument, PublicMachine } from '@tagzon/api-contract';
 import type { AssistantProvider, Block, ProviderRequest, ProviderResponse } from '../src/assistant/provider.js';
 import { aiDocumentHtml, markdownToHtml } from '../src/documents/aiDocument.js';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';

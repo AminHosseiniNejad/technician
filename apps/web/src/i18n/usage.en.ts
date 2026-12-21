@@ -42,7 +42,7 @@ export const usageEn: Record<keyof typeof usageSv, string> = {
 
   'usage.credit.title': 'Credit left',
   'usage.credit.none':
-    "Anthropic has no API for the credit balance. Enter the balance shown on the Console's Billing page (platform.claude.com → Billing) and Technician subtracts what is used from then on.",
+    "Anthropic has no API for the credit balance. Enter the balance shown on the Console's Billing page (platform.claude.com → Billing) and Tagzon subtracts what is used from then on.",
   'usage.credit.left': '{usd} left',
   'usage.credit.detail': 'Balance {balance} on {date}, used since {spent}.',
   'usage.credit.basisConsole': "Used since: the Console's figures up to {until}, then this server's calls.",
@@ -60,9 +60,9 @@ export const usageEn: Record<keyof typeof usageSv, string> = {
 
   'usage.console.title': 'Compared with the Console',
   'usage.console.off':
-    "To compare with platform.claude.com: put an Admin API key in the server's .env, TECHNICIAN_ANTHROPIC_ADMIN_KEY=sk-ant-admin… (and preferably TECHNICIAN_ANTHROPIC_API_KEY_ID=apikey_… for Technician's key only), then restart. An Admin API key can also manage your organization's members and keys: keep it in the server's .env only, give it an expiry date and rotate it.",
+    "To compare with platform.claude.com: put an Admin API key in the server's .env, TAGZON_ANTHROPIC_ADMIN_KEY=sk-ant-admin… (and preferably TAGZON_ANTHROPIC_API_KEY_ID=apikey_… for Tagzon's key only), then restart. An Admin API key can also manage your organization's members and keys: keep it in the server's .env only, give it an expiry date and rotate it.",
   'usage.console.scope.organization': 'Whole organization',
-  'usage.console.scope.api-key': "Technician's API key only",
+  'usage.console.scope.api-key': "Tagzon's API key only",
   'usage.console.until': "The Console's data is complete up to {date} (it arrives 4–24 hours late).",
   'usage.console.noData': 'The Console has no data for this period yet.',
   'usage.console.colConsole': 'Console',

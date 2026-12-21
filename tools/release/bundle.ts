@@ -2,7 +2,7 @@
  * S-Harden: signed offline update bundles for the on-prem stack (air-gapped sites included).
  *
  * A bundle is a folder:
- *   manifest.json   { format: "technician-update/1", version, createdAt, files: [{ path, sha256, bytes }], notes? }
+ *   manifest.json   { format: "tagzon-update/1", version, createdAt, files: [{ path, sha256, bytes }], notes? }
  *   manifest.sig    base64 Ed25519 signature over the exact bytes of manifest.json
  *   images/*.tar    `docker save` output of the app image (and anything else listed in files)
  *
@@ -20,10 +20,12 @@ import { createReadStream, existsSync, readdirSync, readFileSync, statSync, writ
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const FORMAT = 'technician-update/1';
+export const FORMAT = 'tagzon-update/1';
+/** v0.21: bundles made before the rename to Tagzon; still verified and installed. */
+export const LEGACY_FORMAT = 'technician-update/1';
 
 export interface Manifest {
-  format: typeof FORMAT;
+  format: typeof FORMAT | typeof LEGACY_FORMAT;
   version: string;
   createdAt: string;
   files: { path: string; sha256: string; bytes: number }[];
@@ -85,7 +87,7 @@ export async function verifyBundle(dir: string, keysB64: string[]): Promise<Mani
   if (!keysB64.length) throw new Error('No update keys configured');
   if (!keysB64.some((k) => verify(null, bytes, publicKeyFromB64(k), sig))) throw new Error('Signature does not match any configured update key');
   const m = JSON.parse(bytes.toString('utf8')) as Manifest;
-  if (m.format !== FORMAT) throw new Error(`Unknown bundle format ${m.format}`);
+  if (m.format !== FORMAT && m.format !== LEGACY_FORMAT) throw new Error(`Unknown bundle format ${m.format}`);
   const listed = new Set(m.files.map((f) => f.path));
   for (const f of m.files) {
     if (f.path.includes('..') || path.isAbsolute(f.path)) throw new Error(`Bad path ${f.path}`);

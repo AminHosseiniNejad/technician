@@ -4,8 +4,8 @@
  * { model, hash, stats } or { error }.
  */
 import { parentPort, workerData } from 'node:worker_threads';
-import { exportHash, parseExport, type InputFile } from '@technician/parser';
-import { versionStats } from '@technician/xref';
+import { exportHash, parseExport, type InputFile } from '@tagzon/parser';
+import { versionStats } from '@tagzon/xref';
 
 const input = (workerData as { input: InputFile[] }).input;
 try {

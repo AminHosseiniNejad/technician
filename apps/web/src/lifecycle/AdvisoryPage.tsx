@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { AdvisoryReview, InstalledItem, AdvisoryHit } from '@technician/api-contract';
+import type { AdvisoryReview, InstalledItem, AdvisoryHit } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useLifecycle } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';

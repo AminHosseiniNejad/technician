@@ -41,7 +41,7 @@ export const usageSv = {
 
   'usage.credit.title': 'Kvar av krediten',
   'usage.credit.none':
-    'Anthropic har inget API för kreditsaldot. Skriv in saldot som visas på Consoles faktureringssida (platform.claude.com → Billing), så drar Technician av det som används från och med då.',
+    'Anthropic har inget API för kreditsaldot. Skriv in saldot som visas på Consoles faktureringssida (platform.claude.com → Billing), så drar Tagzon av det som används från och med då.',
   'usage.credit.left': '{usd} kvar',
   'usage.credit.detail': 'Saldo {balance} den {date}, använt sedan dess {spent}.',
   'usage.credit.basisConsole': 'Använt sedan dess: Consoles siffror fram till {until}, därefter den här serverns anrop.',
@@ -59,9 +59,9 @@ export const usageSv = {
 
   'usage.console.title': 'Jämfört med Console',
   'usage.console.off':
-    'För att jämföra med platform.claude.com: lägg en Admin API-nyckel i serverns .env, TECHNICIAN_ANTHROPIC_ADMIN_KEY=sk-ant-admin… (och gärna TECHNICIAN_ANTHROPIC_API_KEY_ID=apikey_… för bara Technicians nyckel), och starta om. En Admin API-nyckel kan också hantera organisationens medlemmar och nycklar: ha den bara i serverns .env, ge den ett slutdatum och byt den regelbundet.',
+    'För att jämföra med platform.claude.com: lägg en Admin API-nyckel i serverns .env, TAGZON_ANTHROPIC_ADMIN_KEY=sk-ant-admin… (och gärna TAGZON_ANTHROPIC_API_KEY_ID=apikey_… för bara Tagzons nyckel), och starta om. En Admin API-nyckel kan också hantera organisationens medlemmar och nycklar: ha den bara i serverns .env, ge den ett slutdatum och byt den regelbundet.',
   'usage.console.scope.organization': 'Hela organisationen',
-  'usage.console.scope.api-key': 'Bara Technicians API-nyckel',
+  'usage.console.scope.api-key': 'Bara Tagzons API-nyckel',
   'usage.console.until': 'Consoles data är komplett fram till {date} (den kommer 4–24 timmar sent).',
   'usage.console.noData': 'Console har inga data för perioden än.',
   'usage.console.colConsole': 'Console',

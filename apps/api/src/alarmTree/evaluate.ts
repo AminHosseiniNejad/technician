@@ -1,4 +1,4 @@
-import type { AlarmCondition, AlarmPointState, AlarmSeverity, AlarmState } from '@technician/api-contract';
+import type { AlarmCondition, AlarmPointState, AlarmSeverity, AlarmState } from '@tagzon/api-contract';
 
 /**
  * v0.16 alarm logic, pure (no database, no clock): the severity of a value, and how an alarm point's latched state

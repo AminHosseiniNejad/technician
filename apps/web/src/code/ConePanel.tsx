@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { ConeNode, EntryLink } from '@technician/api-contract';
+import type { ConeNode, EntryLink } from '@tagzon/api-contract';
 import { useBlocks, useCone } from '../api/hooks';
 import { useT, type MessageKey } from '../i18n';
 import { useOpenEntryForm } from '../logbook/EntryForm';

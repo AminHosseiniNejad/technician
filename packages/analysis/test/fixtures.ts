@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseExport } from '@technician/parser';
-import type { ProgramModel } from '@technician/program-model';
+import { parseExport } from '@tagzon/parser';
+import type { ProgramModel } from '@tagzon/program-model';
 
 const ROOT = fileURLToPath(new URL('../../../fixtures/', import.meta.url));
 

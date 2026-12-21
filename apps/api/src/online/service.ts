@@ -11,8 +11,8 @@ import type {
   OnlineConfigInput,
   OnlineProtocol,
   PlcEvent,
-} from '@technician/api-contract';
-import { alarmCards, cone } from '@technician/analysis';
+} from '@tagzon/api-contract';
+import { alarmCards, cone } from '@tagzon/analysis';
 import type { Db } from '../db.js';
 import { badRequest } from '../errors.js';
 import type { VersionCache, LoadedVersion } from '../versionCache.js';

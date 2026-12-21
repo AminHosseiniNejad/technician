@@ -6,6 +6,8 @@
 import type {
   AlarmCondition,
   AlarmLogEntry,
+  AlarmNotification,
+  AlarmRecipient,
   AlarmPointConfig,
   AlarmPointState,
   AlarmSeverity,
@@ -16,7 +18,7 @@ import type {
   ArchivePv,
   NodeMapping,
   User,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { ApiRequestError, type Api } from '../client';
 import { simSample } from './plcSim';
 
@@ -39,6 +41,11 @@ type AlarmArchiveApi = Pick<
   | 'deleteArchivePv'
   | 'archiveData'
   | 'archiveCsvUrl'
+  | 'alarmNotify'
+  | 'addAlarmRecipient'
+  | 'updateAlarmRecipient'
+  | 'removeAlarmRecipient'
+  | 'testAlarmRecipient'
 >;
 
 export interface AlarmArchiveDeps {
@@ -85,6 +92,9 @@ export function createAlarmArchive(d: AlarmArchiveDeps): { api: AlarmArchiveApi 
   const nodes: MockNode[] = [];
   const log: AlarmLogEntry[] = [];
   const pvs: Omit<ArchivePv, 'status'>[] = [];
+  // v0.17 demo: recipients are kept, but nothing is sent (no mail server or SMS provider in the demo)
+  const recipients: AlarmRecipient[] = [];
+  const sentLog: (AlarmNotification & { machineId: string })[] = [];
   let logId = 1;
   let seeded = false;
 
@@ -417,6 +427,65 @@ export function createAlarmArchive(d: AlarmArchiveDeps): { api: AlarmArchiveApi 
       archiveCsvUrl(mid, q) {
         const rows = ['time,key,label,value,min,max'];
         return URL.createObjectURL(new Blob([[...rows, `# demo: ${q.keys.join(' ')} on ${mid}`].join('\r\n')], { type: 'text/csv' }));
+      },
+      async alarmNotify(mid) {
+        await d.delay();
+        d.needUser();
+        return {
+          channels: { email: false, sms: false },
+          recipients: recipients.filter((r) => r.machineId === mid),
+          log: sentLog.filter((n) => n.machineId === mid).map(({ machineId: _m, ...n }) => n),
+        };
+      },
+      async addAlarmRecipient(mid, input) {
+        await d.delay();
+        const u = d.needAdmin();
+        const address = input.channel === 'sms' ? input.address.replace(/[\s\-().]/g, '') : input.address.trim();
+        if (!input.name?.trim()) throw new ApiRequestError(400, 'bad-request', 'Give a name');
+        if (input.channel === 'sms' ? !/^\+[1-9]\d{6,14}$/.test(address) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))
+          throw new ApiRequestError(400, 'bad-request', input.channel === 'sms' ? 'Give the phone number in international form, e.g. +46701234567' : 'Not an email address');
+        if (recipients.some((r) => r.machineId === mid && r.channel === input.channel && r.address === address)) throw new ApiRequestError(409, 'conflict', 'That address is already a recipient for this machine');
+        const r: AlarmRecipient = { id: `rc${recipients.length + 1}`, machineId: mid, name: input.name.trim(), channel: input.channel, address, enabled: input.enabled !== false, createdAt: new Date().toISOString(), createdByName: u.displayName };
+        recipients.push(r);
+        return r;
+      },
+      async updateAlarmRecipient(id, patch) {
+        await d.delay();
+        d.needAdmin();
+        const r = recipients.find((x) => x.id === id);
+        if (!r) throw d.notFound('Recipient');
+        if (patch.name !== undefined) r.name = patch.name.trim();
+        if (patch.address !== undefined) r.address = patch.address.trim();
+        if (patch.enabled !== undefined) r.enabled = patch.enabled;
+        return { ...r };
+      },
+      async removeAlarmRecipient(id) {
+        await d.delay();
+        d.needAdmin();
+        const i = recipients.findIndex((x) => x.id === id);
+        if (i < 0) throw d.notFound('Recipient');
+        recipients.splice(i, 1);
+      },
+      async testAlarmRecipient(id) {
+        await d.delay();
+        d.needAdmin();
+        const r = recipients.find((x) => x.id === id);
+        if (!r) throw d.notFound('Recipient');
+        const n: AlarmNotification = {
+          id: `n${sentLog.length + 1}`,
+          recipientId: r.id,
+          recipientName: r.name,
+          channel: r.channel,
+          address: r.address,
+          at: new Date().toISOString(),
+          status: 'failed',
+          alarms: 0,
+          text: 'Tagzon test',
+          error: r.channel === 'email' ? 'Email is not set up in the demo' : 'SMS is not set up in the demo',
+          test: true,
+        };
+        sentLog.unshift({ ...n, machineId: r.machineId });
+        return n;
       },
     },
   };

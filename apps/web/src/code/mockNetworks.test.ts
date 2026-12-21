@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GraphBody } from '@technician/api-contract';
+import type { GraphBody } from '@tagzon/api-contract';
 import { buildProgram } from '../api/mock/program';
 import * as an from '../api/mock/analysis';
 import { layoutFbd, layoutLad } from './ladLayout';

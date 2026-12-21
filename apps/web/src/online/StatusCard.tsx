@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { ConnectionState, OnlineConfig } from '@technician/api-contract';
+import type { ConnectionState, OnlineConfig } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { qk, useNodeMappings } from '../api/hooks';
 import { useIsAdmin } from '../auth/AuthContext';

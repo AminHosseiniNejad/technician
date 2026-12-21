@@ -1,5 +1,5 @@
-import type { BlockKind, ProgramModel } from '@technician/program-model';
-import type { VersionStats } from '@technician/api-contract';
+import type { BlockKind, ProgramModel } from '@tagzon/program-model';
+import type { VersionStats } from '@tagzon/api-contract';
 
 export function versionStats(model: ProgramModel): VersionStats {
   const blocksByKind: Partial<Record<BlockKind, number>> = {};

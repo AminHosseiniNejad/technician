@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DecodedFile, InputFile, ParseContext } from '../../src/types.js';
 import { decodeText } from '../../src/decode.js';
-import { emptyModel } from '@technician/program-model';
+import { emptyModel } from '@tagzon/program-model';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const FIXTURE = path.resolve(here, '../../../../fixtures/classic/conveyor-demo');

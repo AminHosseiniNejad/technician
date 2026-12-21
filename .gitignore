@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# pinned third-party downloads of tools/gateway-installer (WinSW)
+tools/gateway-installer/.cache/
 .data/
 *.log
 .env

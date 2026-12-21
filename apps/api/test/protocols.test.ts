@@ -7,7 +7,7 @@ import { READ_METHODS } from '../../gateway/src/webapi/webApiReadOnly.js';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { GatewayInstructions, GatewayStatus, OnlineConfig } from '@technician/api-contract';
+import type { GatewayInstructions, GatewayStatus, OnlineConfig } from '@tagzon/api-contract';
 import { buildNodeMap, standardLayout } from '../src/online/nodeMap.js';
 import { loadFixtureModel } from '../../plcsim/src/model.js';
 import { startPlcSim, type PlcSim } from '../../plcsim/src/server.js';
@@ -15,7 +15,7 @@ import { Gateway } from '../../gateway/src/gateway.js';
 import { S7_WARNING } from '../../gateway/src/pollLink.js';
 import { FIXTURES, freePort, openStream, setup, teardown, waitFor, type Ctx } from './onlineHelpers.js';
 
-const PKI = path.join(os.tmpdir(), 'technician-test-pki-proto');
+const PKI = path.join(os.tmpdir(), 'tagzon-test-pki-proto');
 
 describe('node maps per protocol', () => {
   const tia = loadFixtureModel(path.join(FIXTURES, 'tia/conveyor-pump-line'));
@@ -31,7 +31,7 @@ describe('node maps per protocol', () => {
     const m = buildNodeMap(tia, 'webapi');
     expect(m.get('tag:Motor_Run')?.nodeId).toBe('"Motor_Run"');
     expect(m.get('db:Plant_Data.Conveyor.Running')?.nodeId).toBe('"Plant_Data".Conveyor.Running');
-    expect(m.get('db:Technician_Checksum.Standard')?.nodeId).toBe('"Technician_Checksum".Standard[0..7]');
+    expect(m.get('db:Tagzon_Checksum.Standard')?.nodeId).toBe('"Tagzon_Checksum".Standard[0..7]');
   });
 
   it('s7: I/Q/M tags; optimized TIA DBs are not mapped', () => {
@@ -83,7 +83,7 @@ describe('connection settings per protocol', () => {
   let c: Ctx;
   const put = (payload: object) => c.app.inject({ method: 'PUT', url: `/api/machines/${c.machineId}/online`, headers: { cookie: c.admin }, payload });
   beforeAll(async () => {
-    c = await setup('technician-proto-cfg-');
+    c = await setup('tagzon-proto-cfg-');
   });
   afterAll(async () => teardown(c));
 
@@ -121,7 +121,7 @@ describe.each([
   let sim: PlcSim | undefined;
   let gw: Gateway | undefined;
   beforeAll(async () => {
-    c = await setup(`technician-proto-${protocol}-`);
+    c = await setup(`tagzon-proto-${protocol}-`);
     sim = await startPlcSim({ port: await freePort(), pkiDir: path.join(PKI, 'server'), password: 'pw-test', tickMs: 20, webApiPort: 0, s7Port: 0 });
   });
   afterAll(async () => {
@@ -137,11 +137,11 @@ describe.each([
       method: 'PUT',
       url: onlineUrl,
       headers: { cookie: ctx.admin },
-      payload: { enabled: true, protocol, endpointUrl: endpoint(sim!), username: 'technician-ro', samplingMs: 100, acknowledgeUnencrypted: protocol === 's7' },
+      payload: { enabled: true, protocol, endpointUrl: endpoint(sim!), username: 'tagzon-ro', samplingMs: 100, acknowledgeUnencrypted: protocol === 's7' },
     });
     expect(put.statusCode, put.body).toBe(200);
     const cfg = put.json() as OnlineConfig;
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `technician-proto-gw-${protocol}-`));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `tagzon-proto-gw-${protocol}-`));
     gw = new Gateway(
       {
         apiUrl: ctx.base,

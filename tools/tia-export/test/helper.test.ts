@@ -1,7 +1,7 @@
 /**
- * Tests for tools/tia-export/Export-ToTechnician.ps1 without TIA Portal: script syntax under Windows PowerShell 5.1,
+ * Tests for tools/tia-export/Export-ToTagzon.ps1 without TIA Portal: script syntax under Windows PowerShell 5.1,
  * the read-only guarantee (no save/compile/online/download/delete calls), -FromFolder packaging, upload against
- * a fake Technician server and the watch loop. The Openness part needs TIA Portal and is tested with -SelfTest
+ * a fake Tagzon server and the watch loop. The Openness part needs TIA Portal and is tested with -SelfTest
  * on the engineering PC.
  */
 import { spawn } from 'node:child_process';
@@ -13,10 +13,10 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ExportManifest } from '@technician/api-contract';
-import { parseExport, type InputFile } from '@technician/parser';
+import type { ExportManifest } from '@tagzon/api-contract';
+import { parseExport, type InputFile } from '@tagzon/parser';
 
-const SCRIPT = fileURLToPath(new URL('../Export-ToTechnician.ps1', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../Export-ToTagzon.ps1', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/tia/conveyor-pump-line/', import.meta.url));
 const isWindows = process.platform === 'win32';
 
@@ -30,7 +30,7 @@ interface RunResult {
 function runScript(args: string[], env: Record<string, string> = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, ...args], {
-      env: { ...process.env, TECHNICIAN_UPLOAD_TOKEN: '', ...env },
+      env: { ...process.env, TAGZON_UPLOAD_TOKEN: '', ...env },
       windowsHide: true,
     });
     let stdout = '';
@@ -71,7 +71,7 @@ function zipIn(dir: string): string {
 }
 
 // each test starts Windows PowerShell 5.1, which takes well over 30 s while the full suite runs in parallel
-describe.skipIf(!isWindows)('TIA export helper (Export-ToTechnician.ps1)', { timeout: 120_000 }, () => {
+describe.skipIf(!isWindows)('TIA export helper (Export-ToTagzon.ps1)', { timeout: 120_000 }, () => {
   let work: string;
   let fixtureCopy: string;
 
@@ -221,7 +221,7 @@ namespace Fakes {
     expect(names).toContain('Hardware/conveyor-pump-line.aml');
 
     const manifest = JSON.parse(new TextDecoder().decode(entries['manifest.json'])) as ExportManifest;
-    expect(manifest.tool).toBe('technician-tia-export');
+    expect(manifest.tool).toBe('tagzon-tia-export');
     expect(manifest.toolVersion).toMatch(/^\d+\.\d+\.\d+$/);
     expect(manifest.tiaVersion).toBe('V18');
     expect(manifest.project).toBe('Line 1 export');
@@ -325,7 +325,7 @@ namespace Fakes {
       const out = join(work, 'out-201');
       const r = await runScript(
         ['-FromFolder', fixtureCopy, '-OutDir', out, '-ApiUrl', base + '/', '-MachineId', 'm 1', '-Label', 'Linje 1 – ändring', '-ConfirmOnline', '-Force'],
-        { TECHNICIAN_UPLOAD_TOKEN: TOKEN },
+        { TAGZON_UPLOAD_TOKEN: TOKEN },
       );
       expect(r.code, r.stdout + r.stderr).toBe(0);
       expect(received.url).toBe('/api/machines/m%201/versions');
@@ -334,7 +334,7 @@ namespace Fakes {
       expect(received.fields.source).toBe('tia-export-helper');
       expect(received.fields.confirmOnline).toBe('1');
       const manifest = JSON.parse(received.fields.manifest!) as ExportManifest;
-      expect(manifest.tool).toBe('technician-tia-export');
+      expect(manifest.tool).toBe('tagzon-tia-export');
       expect(received.file?.name).toBe('file');
       expect(received.file?.entries).toContain('PLC_1/Program blocks/Main.xml');
       expect(received.file?.entries).toContain('manifest.json');

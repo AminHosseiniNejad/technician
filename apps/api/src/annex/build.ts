@@ -5,7 +5,7 @@
  * Never AI-written: intended use, reasonably foreseeable misuse, residual risks, PPE. The builder stays responsible
  * for the content; the AI text is a draft that four reviewers sign.
  */
-import type { AnnexParagraph, AnnexSection, IoPoint, AlarmCard, Cone } from '@technician/api-contract';
+import type { AnnexParagraph, AnnexSection, IoPoint, AlarmCard, Cone } from '@tagzon/api-contract';
 import type { AssistantProvider } from '../assistant/provider.js';
 import { fit, type Source } from '../assistant/tools.js';
 import { unknownIdentifiers } from '../assistant/validate.js';

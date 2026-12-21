@@ -1,4 +1,4 @@
-import type { Assignment, NetworkText } from '@technician/api-contract';
+import type { Assignment, NetworkText } from '@tagzon/api-contract';
 import { useT } from '../i18n';
 import { Icon } from '../util/Status';
 import { useCode } from './CodeContext';

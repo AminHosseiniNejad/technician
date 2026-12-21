@@ -1,4 +1,4 @@
-import { parseBlockRef, type Access, type AccessKind, type Operand } from '@technician/program-model';
+import { parseBlockRef, type Access, type AccessKind, type Operand } from '@tagzon/program-model';
 import { classifyOperand, unquotePath } from '../operand.js';
 import { directionToKind, resolveParamDirection, type CallAnalyzeOptions } from './stl.js';
 

@@ -1,4 +1,4 @@
-import type { AdvisoryHit, AdvisoryMatch } from '@technician/api-contract';
+import type { AdvisoryHit, AdvisoryMatch } from '@tagzon/api-contract';
 import { orderNumberMatches } from './catalogue.js';
 
 /**

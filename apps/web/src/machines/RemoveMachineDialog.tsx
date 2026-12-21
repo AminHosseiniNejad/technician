@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Machine, MachineRemoval } from '@technician/api-contract';
+import type { Machine, MachineRemoval } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useI18n, type MessageKey } from '../i18n';
 import { formatBytes, formatDate } from '../util/format';

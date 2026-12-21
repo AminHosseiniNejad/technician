@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import type { Role, User } from '@technician/api-contract';
+import type { Role, User } from '@tagzon/api-contract';
 import type { Db } from './db.js';
 import { HttpError } from './errors.js';
 

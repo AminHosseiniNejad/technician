@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { LoopCheck, LoopCheckInput, LoopPointInput, LoopPointResult } from '@technician/api-contract';
+import type { LoopCheck, LoopCheckInput, LoopPointInput, LoopPointResult } from '@tagzon/api-contract';
 import { requireUser } from '../auth.js';
 import { notFound } from '../errors.js';
 import { XLSX_TYPE, xlsxSheet } from '../xlsx.js';

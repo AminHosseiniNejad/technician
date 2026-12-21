@@ -16,8 +16,8 @@ import type {
   SampleSeries,
   TrendDef,
   WatchTable,
-} from '@technician/api-contract';
-import { cone } from '@technician/analysis';
+} from '@tagzon/api-contract';
+import { cone } from '@tagzon/analysis';
 import { requireAdmin, requireUser, SESSION_COOKIE } from '../auth.js';
 import { audit } from '../audit.js';
 import { badRequest, HttpError, notFound } from '../errors.js';
@@ -46,6 +46,7 @@ import {
 import { formatOf, keyForEntry, parseWatchTableXml } from '../online/watchImport.js';
 import { buildCapture, eventBySeq } from '../online/capture.js';
 import { MTLS_HEADER, mtlsSecret } from '../gatewayMtls.js';
+import { licenceError } from '../licence/licensing.js';
 
 type M = { Params: { machineId: string } };
 type Format = NonNullable<WatchTable['keys'][number]['format']>;
@@ -71,7 +72,7 @@ function parseTime(v: string | undefined, name: string, def: number): number {
  * PLC value. The gateway is the only party talking OPC UA; it pushes to POST /api/gateway/sync.
  */
 export const onlineRoutes =
-  ({ db, versions, hub, alarmResults, config, alarmServer, archiver }: AppDeps): FastifyPluginAsync =>
+  ({ db, versions, hub, alarmResults, config, alarmServer, archiver, licensing }: AppDeps): FastifyPluginAsync =>
   async (app) => {
     const deps: SyncDeps = { db, versions, hub, alarmResults, alarmServer, archiver };
     /** Open SSE streams, ended before the server closes (they would keep close() waiting). */
@@ -231,6 +232,8 @@ export const onlineRoutes =
       const presented = gatewayTokenHash(m?.[1] ?? '');
       const ok = sameHash(presented, row?.token_hash ?? '0'.repeat(64)) && !!row;
       if (!ok || !row) throw new HttpError(401, 'unauthorized', 'Gateway token rejected');
+      // v0.18 the machine must be covered by the licence (the route guard checks the Live add-on itself)
+      if (!(await licensing.isCovered(row.machine_id))) throw licenceError('This machine is not covered by the licence: the Live add-on is off for it');
       return handleSync(deps, row, req.body);
     });
 

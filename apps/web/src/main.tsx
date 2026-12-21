@@ -1,3 +1,4 @@
+import './legacyStorage'; // first: settings saved as technician.* move to tagzon.*
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { installApi, isMock } from './api/client';

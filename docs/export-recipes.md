@@ -1,7 +1,7 @@
 # Export recipes (B7, first draft)
 
-What the customer exports from its own licensed engineering tool, and what Technician reads.
-Upload the files as a folder or one `.zip`. Technician never reads programs from a PLC.
+What the customer exports from its own licensed engineering tool, and what Tagzon reads.
+Upload the files as a folder or one `.zip`. Tagzon never reads programs from a PLC.
 
 Steps marked *verify* must be checked against each tool version and get a parser fixture
 before the recipe is given to a customer.

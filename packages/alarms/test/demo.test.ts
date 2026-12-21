@@ -2,10 +2,10 @@
  * End-to-end on the synthetic demo dataset (fixtures/alarms/demo, made by generate.ts).
  * Cones are stubs built from the fixture's own trigger map (trigger-map.json): each alarm's trigger
  * tag expanded through the program logic listed there (see helpers.coneFromLogic). The real cones
- * come from @technician/analysis; this keeps the test independent of it.
+ * come from @tagzon/analysis; this keeps the test independent of it.
  */
 import { describe, expect, it } from 'vitest';
-import { NOMINAL } from '@technician/api-contract';
+import { NOMINAL } from '@tagzon/api-contract';
 import { analyse, backtest, importFile } from '../src/index.js';
 import { demoTriggerMap, readDemo } from './helpers.js';
 

@@ -1,3 +1,4 @@
+import './legacyEnv.js'; // first: TECHNICIAN_* settings still work as TAGZON_*
 import { loadConfig } from './config.js';
 import { openDb } from './db.js';
 import { buildApp } from './app.js';

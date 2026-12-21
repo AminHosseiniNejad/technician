@@ -5,11 +5,12 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { GatewayStatus, GatewaySync, OnlineConfig } from '@technician/api-contract';
+import type { GatewayStatus, GatewaySync, OnlineConfig } from '@tagzon/api-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { startGatewayMtls } from '../src/gatewayMtls.js';
 import { makeUplink } from '../../gateway/src/uplink.js';
+import { startTestProxy } from '../../gateway/test/proxyServer.js';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/mtls');
@@ -45,6 +46,20 @@ describe('gateway mTLS uplink', () => {
     expect(await r.json()).toMatchObject({ enabled: false });
   });
 
+  it('v0.22: syncs through an HTTP proxy: the client certificate goes end to end through the CONNECT tunnel', async () => {
+    const proxy = await startTestProxy();
+    try {
+      const up = makeUplink({ tlsCert: f('gw-test.pem'), tlsKey: f('gw-test.key'), tlsCa: f('ca.pem'), proxy: { url: new URL(proxy.url) } });
+      const r = await up(url(), body(), auth(), 5000);
+      expect(r.status).toBe(200);
+      expect(proxy.seen).toEqual([`CONNECT localhost:${mtls.port}`]);
+      const other = makeUplink({ tlsCert: f('gw-other.pem'), tlsKey: f('gw-other.key'), tlsCa: f('ca.pem'), proxy: { url: new URL(proxy.url) } });
+      expect((await other(url(), body(), auth(), 5000)).status).toBe(403);
+    } finally {
+      await proxy.close();
+    }
+  });
+
   it("refuses another gateway's certificate, a certificate from another CA, and no certificate", async () => {
     const other = makeUplink({ tlsCert: f('gw-other.pem'), tlsKey: f('gw-other.key'), tlsCa: f('ca.pem') });
     expect((await other(url(), body(), auth(), 5000)).status).toBe(403);
@@ -57,7 +72,7 @@ describe('gateway mTLS uplink', () => {
     const before = ctx.app.inject({ method: 'POST', url: '/api/gateway/sync', headers: auth(), payload: body() });
     expect((await before).statusCode).toBe(200);
     // flip the switch on the running app's config object
-    const config = (ctx.app as unknown as { technicianConfig?: { gatewayMtls?: { required: boolean } } }).technicianConfig;
+    const config = (ctx.app as unknown as { tagzonConfig?: { gatewayMtls?: { required: boolean } } }).tagzonConfig;
     expect(config, 'buildApp exposes its config for this test').toBeTruthy();
     config!.gatewayMtls = { required: true } as never;
     try {

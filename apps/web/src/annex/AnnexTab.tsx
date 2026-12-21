@@ -5,7 +5,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AnnexRole, AnnexSection, MaintenanceAnnex } from '@technician/api-contract';
+import type { AnnexRole, AnnexSection, MaintenanceAnnex } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useUser } from '../auth/AuthContext';
 import { useI18n, type MessageKey } from '../i18n';

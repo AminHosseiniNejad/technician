@@ -27,7 +27,7 @@ export function freePort(): Promise<number> {
   });
 }
 
-const PKI = join(tmpdir(), 'technician-test-pki');
+const PKI = join(tmpdir(), 'tagzon-test-pki');
 
 async function client(sim: PlcSim, mode: MessageSecurityMode, policy: SecurityPolicy) {
   const cm = new OPCUACertificateManager({ rootFolder: join(PKI, 'client'), automaticallyAcceptUnknownCertificate: true });
@@ -78,7 +78,7 @@ describe('plcsim', () => {
     const { c, cm } = await client(sim, MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256);
     let session: ClientSession | undefined;
     try {
-      session = await c.createSession({ type: UserTokenType.UserName, userName: 'technician-ro', password: 'pw-test' });
+      session = await c.createSession({ type: UserTokenType.UserName, userName: 'tagzon-ro', password: 'pw-test' });
       const nsArray = (await session.read({ nodeId: 'i=2255', attributeId: AttributeIds.Value })).value.value as string[];
       expect(nsArray[3]).toBe('http://www.siemens.com/simatic-s7-opcua');
 
@@ -111,15 +111,15 @@ describe('plcsim', () => {
     }
   });
 
-  it('serves the "Technician_Checksum" DB as 8-byte arrays and changes it on setChecksum (simulated download)', async () => {
+  it('serves the "Tagzon_Checksum" DB as 8-byte arrays and changes it on setChecksum (simulated download)', async () => {
     const vars = buildVariables(loadFixtureModel());
-    expect(vars.find((v) => v.key === 'db:Technician_Checksum.Standard')).toMatchObject({ type: 'ByteArray', length: 8 });
-    expect(vars.find((v) => v.key === 'db:Technician_Checksum.StatusSafety')?.type).toBe('Word');
+    expect(vars.find((v) => v.key === 'db:Tagzon_Checksum.Standard')).toMatchObject({ type: 'ByteArray', length: 8 });
+    expect(vars.find((v) => v.key === 'db:Tagzon_Checksum.StatusSafety')?.type).toBe('Word');
     const { c, cm } = await client(sim, MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256);
     const hex = (v: unknown) => Buffer.from(v as Uint8Array).toString('hex');
     try {
-      const session = await c.createSession({ type: UserTokenType.UserName, userName: 'technician-ro', password: 'pw-test' });
-      const read = async (m: string) => (await session.read({ nodeId: `ns=3;s="Technician_Checksum"."${m}"`, attributeId: AttributeIds.Value })).value;
+      const session = await c.createSession({ type: UserTokenType.UserName, userName: 'tagzon-ro', password: 'pw-test' });
+      const read = async (m: string) => (await session.read({ nodeId: `ns=3;s="Tagzon_Checksum"."${m}"`, attributeId: AttributeIds.Value })).value;
       const std = await read('Standard');
       expect(std.dataType).toBe(DataType.Byte);
       expect((std.value as Uint8Array).length).toBe(8);
@@ -141,7 +141,7 @@ describe('plcsim', () => {
   it('accepts Aes128_Sha256_RsaOaep as well', async () => {
     const { c, cm } = await client(sim, MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Aes128_Sha256_RsaOaep);
     try {
-      const s = await c.createSession({ type: UserTokenType.UserName, userName: 'technician-ro', password: 'pw-test' });
+      const s = await c.createSession({ type: UserTokenType.UserName, userName: 'tagzon-ro', password: 'pw-test' });
       await s.close();
     } finally {
       await c.disconnect();
@@ -153,7 +153,7 @@ describe('plcsim', () => {
     const { c, cm } = await client(sim, MessageSecurityMode.SignAndEncrypt, SecurityPolicy.Basic256Sha256);
     try {
       await expect(c.createSession()).rejects.toThrow();
-      await expect(c.createSession({ type: UserTokenType.UserName, userName: 'technician-ro', password: 'wrong' })).rejects.toThrow();
+      await expect(c.createSession({ type: UserTokenType.UserName, userName: 'tagzon-ro', password: 'wrong' })).rejects.toThrow();
     } finally {
       await c.disconnect();
       await cm.dispose();
@@ -165,7 +165,7 @@ describe('plcsim', () => {
     try {
       const { c, cm } = await client(sim, MessageSecurityMode.None, SecurityPolicy.None);
       try {
-        const s = await c.createSession({ type: UserTokenType.UserName, userName: 'technician-ro', password: 'pw-test' });
+        const s = await c.createSession({ type: UserTokenType.UserName, userName: 'tagzon-ro', password: 'pw-test' });
         ok = true;
         await s.close();
       } catch {

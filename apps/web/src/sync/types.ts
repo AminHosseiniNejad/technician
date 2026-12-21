@@ -4,7 +4,7 @@
  * not say where a version's source, token name and manifest are read. All optional, so an older API that
  * leaves them out still type-checks and the UI simply hides the parts.
  */
-import type { EntryInput, ExportManifest, LogbookEntry, Machine, ProgramStatusState, VersionSummary } from '@technician/api-contract';
+import type { EntryInput, ExportManifest, LogbookEntry, Machine, ProgramStatusState, VersionSummary } from '@tagzon/api-contract';
 
 export type MachineSync = Machine & { programStatus?: ProgramStatusState };
 

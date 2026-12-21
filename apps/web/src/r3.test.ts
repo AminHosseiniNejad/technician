@@ -2,10 +2,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { Block, ConeNode, LiveValue } from '@technician/api-contract';
+import type { Block, ConeNode, LiveValue } from '@tagzon/api-contract';
 import { coneSatisfaction, formatLive, isStale, keepKeys, mergeValues, STREAM_SILENCE_MS, type LiveCell } from './online/liveValues';
 import { blockLiveKeys, buildKeyLookup, instanceKey, instancesOf, isLiveKey, leafPaths, MAX_DB_LIVE, operandKey, visibleKeys } from './code/onlineKeys';
-import { boolLane, downsample, isBoolSeries, seriesPaths, toPoints, valueExtent, type Frame, type Pt } from './online/trendChart';
+import { appendLive, boolLane, downsample, isBoolSeries, seriesPaths, toPoints, valueExtent, withLiveTail, type Frame, type Pt } from './online/trendChart';
 import { mapDisplayFormat, operandToKey, parseWatchTableXml, previewKeys } from './online/watchXml';
 import { flattenCone } from './code/coneUtil';
 import { sampleQueryString } from './api/client';
@@ -199,7 +199,7 @@ describe('trend downsampling and SVG paths', () => {
     expect(merged).toEqual([{ t: 2, v: 5, min: -1, max: 6 }]);
   });
 
-  it('builds a line with gaps at nulls and a band only where min/max differ', () => {
+  it('builds a step line (values hold until the next sample) with gaps at nulls and a band only where min/max differ', () => {
     const { line, band } = seriesPaths(
       [
         { t: 0, v: 0 },
@@ -209,9 +209,28 @@ describe('trend downsampling and SVG paths', () => {
       ],
       frame,
     );
-    expect(line).toBe('M 0 100 L 50 50 M 100 0');
+    // 0 holds until t=500, steps to 5, 5 holds until the null at t=600, then 10 starts a new run
+    expect(line).toBe('M 0 100 L 50 100 L 50 50 L 60 50 M 100 0');
     expect(band).toBe('M 0 100 L 50 20 L 50 80 L 0 100 Z');
     expect(seriesPaths([{ t: 0, v: 1 }, { t: 1000, v: 2 }], frame).band).toBe('');
+  });
+
+  it('runs the last value on to now, never past the window', () => {
+    expect(seriesPaths([{ t: 0, v: 0 }, { t: 200, v: 10 }], frame, 700).line).toBe('M 0 100 L 20 100 L 20 0 L 70 0');
+    expect(seriesPaths([{ t: 0, v: 0 }], frame, 5000).line).toBe('M 0 100 L 100 100');
+    // a value that went bad is not continued
+    expect(seriesPaths([{ t: 0, v: 0 }, { t: 300, v: null }], frame, 900).line).toBe('M 0 100 L 30 100');
+  });
+
+  it('adds live values after the recorded samples', () => {
+    const rec: Pt[] = [{ t: 100, v: 1 }, { t: 200, v: 2 }];
+    expect(withLiveTail(rec, [{ t: 150, v: 9 }, { t: 250, v: 3 }, { t: 300, v: null }], 0)).toEqual([...rec, { t: 250, v: 3 }, { t: 300, v: null }]);
+    expect(withLiveTail([], [{ t: 50, v: 1 }, { t: 150, v: 2 }], 100)).toEqual([{ t: 150, v: 2 }]);
+    let tail: Pt[] = [];
+    tail = appendLive(tail, { t: 1000, v: 1 }, 1000, 500);
+    tail = appendLive(tail, { t: 1000, v: 1 }, 1100, 500); // same value event again: not added twice
+    tail = appendLive(tail, { t: 1600, v: 2 }, 1600, 500); // the first point is now older than 500 ms
+    expect(tail).toEqual([{ t: 1600, v: 2 }]);
   });
 
   it('draws booleans as step lanes with pulse ticks and TRUE fills', () => {

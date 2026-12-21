@@ -1,6 +1,6 @@
-import type { Expr } from '@technician/api-contract';
-import { normalizeAddress, parseBlockRef, type Access, type Block, type Operand } from '@technician/program-model';
-import type { XrefIndex } from '@technician/xref';
+import type { Expr } from '@tagzon/api-contract';
+import { normalizeAddress, parseBlockRef, type Access, type Block, type Operand } from '@tagzon/program-model';
+import type { XrefIndex } from '@tagzon/xref';
 import { opaque } from './expr.js';
 
 /** Per-block context for turning operands into refs with cross-reference keys. */

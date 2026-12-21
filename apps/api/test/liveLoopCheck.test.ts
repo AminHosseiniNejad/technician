@@ -2,7 +2,7 @@
  * F9 live input check: the evidence on a loop-check point comes from the gateway's stored samples (not from the
  * tablet), shows in the protocol, and is refused for outputs and stale watch times.
  */
-import type { IoPoint, LoopCheck } from '@technician/api-contract';
+import type { IoPoint, LoopCheck } from '@tagzon/api-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setup, teardown, type Ctx } from './onlineHelpers.js';
 

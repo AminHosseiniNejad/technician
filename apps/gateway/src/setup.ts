@@ -1,8 +1,8 @@
 /**
- * v0.13 first-run setup from the browser. An admin creates a pairing code in Technician (Online → Settings → Pair
+ * v0.13 first-run setup from the browser. An admin creates a pairing code in Tagzon (Online → Settings → Pair
  * a gateway); on the gateway PC, the local page http://127.0.0.1:8088/ takes the pairing text, redeems it for a
  * fresh gateway token and then asks for the PLC passwords (and, only if wanted, the write user). Everything is kept
- * in <dataDir>/gateway.json on this PC: the PLC passwords never pass through the browser's server or Technician.
+ * in <dataDir>/gateway.json on this PC: the PLC passwords never pass through the browser's server or Tagzon.
  *
  * GATEWAY_ID / GATEWAY_TOKEN (env or GATEWAY_CONFIG) still work and win: then the page shows the gateway as
  * "configured by settings" and offers no setup.
@@ -10,8 +10,9 @@
 import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import type { GatewayPairResult, OnlineProtocol } from '@technician/api-contract';
+import type { GatewayPairResult, OnlineProtocol } from '@tagzon/api-contract';
 import type { WriterConfig } from './opcua/writer.js';
+import { makeUplink, type Uplink, type UplinkResponse } from './uplink.js';
 
 export const SETUP_FILE = 'gateway.json';
 
@@ -56,7 +57,7 @@ export function saveSetup(dataDir: string, s: SavedSetup): void {
 
 const PAIR_TEXT = /^tpair1\.([A-Za-z0-9_-]+)\.(tpc_[A-Za-z0-9_-]{27})$/;
 
-/** The web app's pairing text: tpair1.<base64url of the Technician address>.<code>. */
+/** The web app's pairing text: tpair1.<base64url of the Tagzon address>.<code>. */
 export function encodePairing(apiUrl: string, code: string): string {
   return `tpair1.${Buffer.from(apiUrl, 'utf8').toString('base64url')}.${code}`;
 }
@@ -71,33 +72,28 @@ export function parsePairing(text: string, apiUrl?: string): { apiUrl: string; c
     url = Buffer.from(m[1]!, 'base64url').toString('utf8');
     code = m[2]!;
   }
-  if (!/^tpc_[A-Za-z0-9_-]{27}$/.test(code)) throw new Error('This is not a pairing code: copy it again from Technician (Online → Settings → Pair a gateway)');
+  if (!/^tpc_[A-Za-z0-9_-]{27}$/.test(code)) throw new Error('This is not a pairing code: copy it again from LogiPulse (Online → Settings → Pair a gateway)');
   let u: URL;
   try {
     u = new URL(url);
   } catch {
-    throw new Error('The Technician address is missing or not a web address');
+    throw new Error('The LogiPulse address is missing or not a web address');
   }
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('The Technician address must start with https://');
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('The LogiPulse address must start with https://');
   return { apiUrl: u.origin + u.pathname.replace(/\/+$/, ''), code };
 }
 
-/** Redeem the code at Technician. Returns the new token and what the PLC connection is. */
-export async function redeemPairing(apiUrl: string, code: string, gatewayVersion: string, fetchImpl: typeof fetch = fetch): Promise<GatewayPairResult> {
-  let res: Response;
+/** Redeem the code at Tagzon. Returns the new token and what the PLC connection is. */
+export async function redeemPairing(apiUrl: string, code: string, gatewayVersion: string, post: Uplink = makeUplink({}), unreachableHint = ''): Promise<GatewayPairResult> {
+  let res: UplinkResponse;
   try {
-    res = await fetchImpl(`${apiUrl}/api/gateway/pair`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ code, host: hostname(), gatewayVersion }),
-      signal: AbortSignal.timeout(15_000),
-    });
+    res = await post(`${apiUrl}/api/gateway/pair`, JSON.stringify({ code, host: hostname(), gatewayVersion }), { 'content-type': 'application/json' }, 15_000);
   } catch (e) {
-    throw new Error(`Technician cannot be reached at ${apiUrl} (${(e as Error).message})`);
+    throw new Error(`LogiPulse cannot be reached at ${apiUrl} (${(e as Error).message})${unreachableHint}`);
   }
   const body = (await res.json().catch(() => ({}))) as Partial<GatewayPairResult> & { message?: string };
-  if (!res.ok) throw new Error(body.message ?? `Technician refused the pairing (HTTP ${res.status})`);
-  if (!body.gatewayId || !body.gatewayToken || !body.protocol) throw new Error('Unexpected answer from Technician');
+  if (!res.ok) throw new Error(body.message ?? `LogiPulse refused the pairing (HTTP ${res.status})`);
+  if (!body.gatewayId || !body.gatewayToken || !body.protocol) throw new Error('Unexpected answer from LogiPulse');
   return body as GatewayPairResult;
 }
 
@@ -137,7 +133,9 @@ export class SetupController {
     /** Called when a complete setup is saved: (re)start the gateway with it. */
     private readonly onReady: (s: SavedSetup) => Promise<void>,
     private readonly isStoppedLocally: () => boolean = () => false,
-    private readonly fetchImpl: typeof fetch = fetch,
+    /** v0.22: the same connection as the sync (proxy, CA), and a hint when Tagzon cannot be reached. */
+    private readonly post: Uplink = makeUplink({}),
+    private readonly unreachableHint = '',
   ) {
     this.saved = readSetup(dataDir);
   }
@@ -170,14 +168,14 @@ export class SetupController {
 
   /**
    * `fromLauncher` (v0.14): the code came from GATEWAY_PAIRING, i.e. someone at this PC started the gateway with a
-   * start file from Technician. That is a local, deliberate act, so it may replace a running pairing (e.g. after the
+   * start file from Tagzon. That is a local, deliberate act, so it may replace a running pairing (e.g. after the
    * machine was removed and added again); the local page still needs "Stop sending" first.
    */
   async pair(text: string, apiUrl?: string, opts: { fromLauncher?: boolean } = {}): Promise<SetupState> {
     if (this.managed) throw new Error('This gateway is configured by its settings (GATEWAY_ID / GATEWAY_TOKEN); remove them to pair here');
     if (this.saved?.configured && !this.isStoppedLocally() && !opts.fromLauncher) throw new Error('Press "Stop sending" first: pairing again replaces the running connection');
     const p = parsePairing(text, apiUrl);
-    const r = await redeemPairing(p.apiUrl, p.code, this.gatewayVersion, this.fetchImpl);
+    const r = await redeemPairing(p.apiUrl, p.code, this.gatewayVersion, this.post, this.unreachableHint);
     // same connection paired again: keep the passwords typed before; another machine starts clean
     const keep = this.saved && this.saved.gatewayId === r.gatewayId && this.saved.protocol === r.protocol ? this.saved : undefined;
     this.saved = {

@@ -1,4 +1,4 @@
-import { normalizeOrderNumber, type ProgramModel } from '@technician/program-model';
+import { normalizeOrderNumber, type ProgramModel } from '@tagzon/program-model';
 
 /** Post-processing shared by Classic and TIA: sort, dedupe, fill PLC info from hardware. */
 export function finalizeModel(model: ProgramModel): void {

@@ -1,4 +1,4 @@
-/* Technician: tablet-first, calm, high contrast. Plain CSS with custom properties. */
+/* Tagzon: tablet-first, calm, high contrast. Plain CSS with custom properties. */
 
 :root {
   --bg: #f4f5f7;
@@ -4659,3 +4659,103 @@ tr.is-stale td {
 .ai-draft-body { width: 100%; min-height: 18rem; font-size: 0.88rem; line-height: 1.45; }
 .ai-draft-sources { margin: 0.5rem 0; }
 .ai-publish { margin-top: 0.8rem; border-top: 1px solid var(--border); padding-top: 0.6rem; }
+
+/* v0.17 chart tools */
+.trend-plot:focus-visible {
+  outline: 2px solid var(--accent, #1d5fa8);
+  outline-offset: 2px;
+}
+.plot-tools {
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+}
+.trend-chart-wrap.plot-mode-pointer .trend-chart {
+  cursor: crosshair;
+}
+.trend-chart-wrap.plot-mode-zoom .trend-chart {
+  cursor: zoom-in;
+}
+.trend-chart-wrap.plot-mode-pan .trend-chart {
+  cursor: grab;
+  touch-action: none;
+}
+.trend-chart-wrap.plot-mode-zoom .trend-chart {
+  touch-action: none;
+}
+.plot-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+  min-height: 1.5rem;
+  padding: 0.3rem 0.6rem 0;
+}
+.plot-swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  vertical-align: middle;
+}
+
+/* v0.18 licence */
+.licence-banner {
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  text-align: center;
+  border-bottom: 2px solid var(--write-line);
+  background: var(--warn-bg);
+}
+.licence-banner-error {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+.licence-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+  margin: 0;
+}
+.licence-facts dt {
+  font-weight: 600;
+}
+.licence-facts dd {
+  margin: 0;
+}
+.licence-features {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.licence-features li::before {
+  display: inline-block;
+  width: 1.2rem;
+}
+.licence-features li.on::before {
+  content: '✓';
+  color: var(--ok);
+}
+.licence-features li.off {
+  color: var(--muted);
+}
+.licence-features li.off::before {
+  content: '–';
+}
+.licence-state-active {
+  border-color: var(--ok);
+}
+.licence-state-grace,
+.licence-state-pending {
+  border-color: var(--write-line);
+}
+.licence-state-expired {
+  border-color: var(--danger);
+}
+.licence-seats {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.75rem;
+  columns: 2 16rem;
+}
+.licence-page .panel + .panel {
+  margin-top: 1rem;
+}

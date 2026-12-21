@@ -5,7 +5,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AssistantAutomation, AutomationInput, AutomationTrigger, WatchdogRule } from '@technician/api-contract';
+import type { AssistantAutomation, AutomationInput, AutomationTrigger, WatchdogRule } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useT } from '../i18n';
 import { ErrorBox, Icon, Loading } from '../util/Status';

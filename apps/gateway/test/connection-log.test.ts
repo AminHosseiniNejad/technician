@@ -4,7 +4,7 @@
  */
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { GatewayInstructions } from '@technician/api-contract';
+import type { GatewayInstructions } from '@tagzon/api-contract';
 import { startPlcSim } from '../../plcsim/src/server.js';
 import { PlcLink } from '../src/plc.js';
 import { TEST_PKI, freePort } from './helpers.js';
@@ -17,7 +17,7 @@ describe('PLC connection log', () => {
     const d: GatewayInstructions = {
       ackSeq: 0,
       endpointUrl: sim.endpointUrl,
-      username: 'technician-ro',
+      username: 'tagzon-ro',
       samplingMs: 200,
       nodes: [{ nodeId: 'ns=3;s="Motor_Run"', key: 'tag:Motor_Run' }],
       enabled: true,

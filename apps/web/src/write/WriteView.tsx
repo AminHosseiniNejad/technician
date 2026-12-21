@@ -7,7 +7,7 @@
  */
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { WriteAllowEntry, WriteOverview, WriteRequest, WriteStatus, WriteValue } from '@technician/api-contract';
+import type { WriteAllowEntry, WriteOverview, WriteRequest, WriteStatus, WriteValue } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useIsAdmin, useUser } from '../auth/AuthContext';
 import { useI18n, type MessageKey } from '../i18n';
@@ -454,7 +454,7 @@ function AdminWriteSetup({
       <div className="form narrow-form">
         <label className="field">
           <span>{t('write.admin.enableKey')}</span>
-          <input className="mono" value={enableKey} onChange={(e) => setEnableKey(e.target.value)} placeholder='db:Technician_Write.Enable' />
+          <input className="mono" value={enableKey} onChange={(e) => setEnableKey(e.target.value)} placeholder='db:Tagzon_Write.Enable' />
           <span className="muted small">{t('write.admin.enableKeyHint')}</span>
         </label>
         <div className="row-actions">

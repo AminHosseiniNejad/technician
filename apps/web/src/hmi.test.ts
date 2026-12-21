@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HmiItem, HmiScreenView } from '@technician/api-contract';
+import type { HmiItem, HmiScreenView } from '@tagzon/api-contract';
 import {
   applyHmiFormat,
   barFill,

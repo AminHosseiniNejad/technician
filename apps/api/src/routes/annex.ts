@@ -1,7 +1,7 @@
 /** R4 F6 maintenance annex routes (contract: packages/api-contract/src/r4.ts). */
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import type { AnnexParagraph, AnnexRole, AnnexSection, AnnexSignInput, AnnexSignature, AnnexSummary, MaintenanceAnnex } from '@technician/api-contract';
+import type { AnnexParagraph, AnnexRole, AnnexSection, AnnexSignInput, AnnexSignature, AnnexSummary, MaintenanceAnnex } from '@tagzon/api-contract';
 import type { AppDeps } from '../app.js';
 import { audit, canonicalJson } from '../audit.js';
 import { requireUser, verifyPassword } from '../auth.js';

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ProgramStatus } from '@technician/api-contract';
+import type { ProgramStatus } from '@tagzon/api-contract';
 import { buildHelperCommand, changesAfterUpload, isZeroHex, programBanner, psArg, shortHex, skipReasonKey, statusBadgeKey } from './sync/programSync';
 
 const versions = [
@@ -77,7 +77,7 @@ describe('export helper command line', () => {
 
   it('quotes the project path (spaces) and formats the arguments', () => {
     const cmd = buildHelperCommand({ projectPath: 'C:\\Projekt\\Linje 2\\TB01.ap20', apiUrl: 'https://tech.example.com/', machineId: 'm1', token: 'tut_abc123' });
-    expect(cmd).toBe('.\\Export-ToTechnician.ps1 -ProjectPath "C:\\Projekt\\Linje 2\\TB01.ap20" -ApiUrl https://tech.example.com -MachineId m1 -Token tut_abc123');
+    expect(cmd).toBe('.\\Export-ToTagzon.ps1 -ProjectPath "C:\\Projekt\\Linje 2\\TB01.ap20" -ApiUrl https://tech.example.com -MachineId m1 -Token tut_abc123');
   });
 
   it('escapes PowerShell specials and quotes unsafe values', () => {

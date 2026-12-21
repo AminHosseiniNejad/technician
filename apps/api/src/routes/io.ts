@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import type { IoPoint } from '@technician/api-contract';
+import type { IoPoint } from '@tagzon/api-contract';
 import { IO_CSV_HEADER, ioCsv, ioListFor, ioRows } from '../io.js';
 import { XLSX_TYPE, xlsxSheet } from '../xlsx.js';
 import { getVersionSummary } from '../repo.js';

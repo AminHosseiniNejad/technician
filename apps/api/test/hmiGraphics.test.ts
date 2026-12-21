@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
-import type { HmiScreenView } from '@technician/api-contract';
+import type { HmiScreenView } from '@tagzon/api-contract';
 import { FIXTURES, multipart, setup, teardown, type Ctx } from './onlineHelpers.js';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -64,7 +64,7 @@ describe('HMI pictures through the API', () => {
   const screenUrl = (v: string) => `/api/versions/${v}/hmi/HMI_1/screens/Pictures`;
 
   beforeAll(async () => {
-    c = await setup('technician-hmi-gfx-');
+    c = await setup('tagzon-hmi-gfx-');
     first = (await c.app.inject({ method: 'GET', url: `/api/machines/${c.machineId}/versions`, headers: { cookie: c.tech } })).json()[0].id;
     const form = multipart([{ name: 'files', filename: 'export.zip', data: zipWithPictures(), type: 'application/zip' }]);
     const r = await c.app.inject({ method: 'POST', url: `/api/machines/${c.machineId}/versions`, headers: { cookie: c.admin, ...form.headers }, payload: form.payload });

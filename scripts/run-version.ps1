@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-  Run one tagged version of Technician (API + built web app on one port).
+  Run one tagged version of Tagzon (API + built web app on one port).
 
 .DESCRIPTION
   Each version gets its own folder (a git worktree next to this repo, in
-  ..\technician-versions\<tag>) and its own database (<folder>\.data), because
+  ..\tagzon-versions\<tag>) and its own database (<folder>\.data), because
   later versions change the database schema. Versions never share data.
 
 .EXAMPLE
@@ -29,7 +29,7 @@ if ($List -or -not $Tag) {
   if (-not $Tag) { return }
 }
 
-$root = Join-Path (Split-Path $repo -Parent) 'technician-versions'
+$root = Join-Path (Split-Path $repo -Parent) 'tagzon-versions'
 $dir = Join-Path $root $Tag
 if (-not (Test-Path $dir)) {
   New-Item -ItemType Directory -Force $root | Out-Null
@@ -40,18 +40,18 @@ if (-not (Test-Path $dir)) {
 Push-Location $dir
 try {
   if (-not (Test-Path 'node_modules')) { npm install --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { throw 'npm install failed' } }
-  if (-not (Test-Path 'apps\web\dist\index.html')) { npm run build --workspace @technician/web; if ($LASTEXITCODE -ne 0) { throw 'web build failed' } }
+  if (-not (Test-Path 'apps\web\dist\index.html')) { npm run build --workspace @tagzon/web; if ($LASTEXITCODE -ne 0) { throw 'web build failed' } }
 
   $env:PORT = "$Port"
   $env:WEB_DIST = Join-Path $dir 'apps\web\dist'
-  $env:TECHNICIAN_DATA_DIR = Join-Path $dir '.data'
+  $env:TAGZON_DATA_DIR = Join-Path $dir '.data'
   $env:PUBLIC_BASE_URL = "http://localhost:$Port"
 
-  if ($Seed) { npm run seed --workspace @technician/api }
+  if ($Seed) { npm run seed --workspace @tagzon/api }
   Write-Host ""
-  Write-Host "Technician $Tag on http://localhost:$Port  (data: $($env:TECHNICIAN_DATA_DIR))"
+  Write-Host "Tagzon $Tag on http://localhost:$Port  (data: $($env:TAGZON_DATA_DIR))"
   Write-Host "First start prints the admin password. Stop with Ctrl+C."
-  npm run start --workspace @technician/api
+  npm run start --workspace @tagzon/api
 }
 finally {
   Pop-Location

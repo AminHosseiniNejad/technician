@@ -1,7 +1,7 @@
 /**
  * Independent AI judge for the evaluation: grades an answer against the planted ground truth. It complements the
  * deterministic grader (fixed assertions), it does not replace it. Use a different model from the one under test
- * (TECHNICIAN_AI_EVAL_JUDGE_MODEL) so a model does not grade itself.
+ * (TAGZON_AI_EVAL_JUDGE_MODEL) so a model does not grade itself.
  */
 import type { AssistantProvider } from '../../apps/api/src/assistant/provider.js';
 

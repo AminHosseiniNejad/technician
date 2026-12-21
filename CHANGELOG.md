@@ -4,6 +4,93 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 
 ## Unreleased
 
+- v0.23 **Installers named LogiPulse Gateway** (the product name stays out of customer material until it is
+  registered). Windows: `LogiPulseGateway-Setup-<v>.exe`, service `LogiPulseGateway`, `C:\Program Files\LogiPulse
+  Gateway`, data in `C:\ProgramData\LogiPulse Gateway`. Linux: `logipulse-gateway-<v>-linux-<arch>.tar.gz`, service
+  and user `logipulse-gateway`, `/opt/logipulse-gateway`, data in `/var/lib/logipulse-gateway`. The Start gateway
+  launcher looks for the `LogiPulseGateway` service. Nothing was installed under the Tagzon names, so there is no
+  migration. The gateway's own status and setup pages, its messages and log lines, and its OPC UA application name
+  (shown in the PLC's certificate list) say LogiPulse too; the web app keeps the name Tagzon.
+
+- v0.22 **Gateway through an HTTP proxy.** Pairing and sync to Tagzon go through a proxy when one is set:
+  `GATEWAY_PROXY` / `GATEWAY_NO_PROXY`, `proxy.json` in the data folder (written by the Windows installer's new
+  proxy page, `/PROXY=` `/NOPROXY=` silently, and `install.sh --proxy URL --proxy-bypass LIST`), else
+  `HTTPS_PROXY` / `NO_PROXY`; `none` switches it off. HTTPS runs through an HTTP CONNECT tunnel, so TLS and the mTLS
+  client certificate stay end to end; Basic proxy login from the URL; a plain-http development API is forwarded.
+  No new dependency. PLC traffic never uses the proxy: the read-only tests check that only the uplink uses the
+  tunnel and the tunnel refuses port 102. The gateway page shows "via proxy", the log shows it without the password,
+  and refusals say what IT should change (login needed, host not allowed). Not supported: PAC/WPAD, NTLM/Kerberos.
+- v0.21 **Renamed to Tagzon.** Every name people see (web app, PWA, gateway pages, Windows installer and service
+  `TagzonGateway`, Linux package and service `tagzon-gateway`, export helper `Export-ToTagzon.ps1`, PLC sources
+  `Tagzon_Checksum.scl` / `Tagzon_Write.scl`, docs), the settings (`TAGZON_*`) and the packages (`@tagzon/*`).
+  What exists under the old name keeps working: `TECHNICIAN_*` settings (read as `TAGZON_*` unless that is set, in
+  the API and in `deploy/compose.yaml`), licence files `technician-licence/1`, feed bundles `technician-feed/1`,
+  update bundles `technician-update/1`, the PLC block `Technician_Checksum`, HMI device files
+  `TechnicianHmiDevice`, the webhook header `x-technician-hook-token`, `TECHNICIAN_UPLOAD_TOKEN` in the export
+  helper and `TECHNICIAN_DIR` in the gateway launcher. Browser settings move from `technician.*` to `tagzon.*` once.
+  Kept on purpose: the user role "technician" (database), the Compose project, database, user and volume names
+  (existing data), the image's user, the offline logbook store `technician-offline` (unsent entries) and the OPC UA
+  application URIs `urn:technician:*` (no re-trusting of certificates in PLCs).
+
+- v0.20 **Gateway for Linux (ARM64 and x64)**: `npm run gateway:linux` builds a .tar.gz per architecture with the
+  bundled gateway, the official Node.js build (pinned SHA-256), a hardened systemd unit (own system user, no
+  capabilities, `ProtectSystem=strict`, IP sockets only, syscall filter; `systemd-analyze security` 1.4) and
+  `install.sh` / `uninstall.sh` (upgrade keeps pairing and port; refuses the wrong architecture; `--purge`). Data in
+  `/var/lib/tagzon-gateway` (0700). Tested end to end on x64 Debian 12 under systemd; ARM64 hardware still to test.
+
+- v0.19 **Gateway installer for Windows**: `npm run gateway:installer` builds one setup.exe (Inno Setup) that installs
+  the gateway as the service `TagzonGateway` (WinSW 2.15.0, pinned SHA-256; account LocalService; automatic
+  delayed start; restart on failure; Ctrl+C on stop) with its own `node.exe` and the gateway bundled into one file
+  (esbuild), so the plant PC needs no Node.js or repository. Data in `C:\ProgramData\Tagzon Gateway` with inherited
+  rights removed (SYSTEM, Administrators, the service). Status page port chosen in the wizard or `/PORT=`. Upgrade
+  keeps the pairing; uninstall asks before deleting the data. Third-party licence texts are shipped in `licences\`.
+  The **Start gateway** launcher opens an installed service's `/setup#pair=<code>`: the page fills the code in and shows
+  the server it points at, but pairing still needs a click. esbuild is now a root dev dependency.
+
+- v0.18 **Licences**: an offline signed licence file (Ed25519; the public keys are built into the code) that an
+  admin installs under menu → Licence. It sets the customer, type, the number of machines covered (or all) and the
+  features beyond the core (logbook, alarm analysis, lifecycle, Live add-on, write service, AI assistant), with an
+  optional installation id, start date, end date and grace days. Without a licence the **free tier** applies: one
+  machine, core functions. The admin picks the covered machines; machines not covered can be read but not changed.
+  After the end date and the grace days, everything is read-only but still readable and exportable. A clock set back
+  does not bring an expired licence back. The API refuses what the licence does not allow with 403 `licence`; a banner
+  warns everyone when the licence is near its end date, in grace, expired, or leaves machines uncovered. Issuing
+  tool: `npm run licence -- keygen | issue | inspect`. Migration 24. **Existing installations need a licence file
+  after updating**, otherwise they run as the free tier (their data stays, and the oldest machine stays editable).
+
+- v0.17 **Writing over the S7-1500 Web API**, as over OPC UA: the same request, four-eyes approval, allow-list and
+  passkey layers in Tagzon, then the gateway's new Web API writer (`webapi/webApiWriter.ts`, the only module that
+  may send `PlcProgram.Write`; webApiReadOnly.ts stays read-only and the read-only test checks both): local switch,
+  stop switch, own allow-list, expiry, type and limits, HTTPS pinned to the approved certificate before logging in,
+  the PLC enable bit read just before, largest step, one write, read-back, logout. Its user is
+  `GATEWAY_WRITE_WEBAPI_USER` / `_PASSWORD`, else `GATEWAY_WRITE_USER` / `_PASSWORD` (a CPU user with "write value";
+  the read user should not have it). When the API hands an approved write to the gateway, it now also checks that the
+  value's PLC address is still the one approved (a protocol or program change in between fails the write). Byte-range
+  values are never written. S7comm stays read-only. The simulator's Web API takes `PlcProgram.Write` for its write user.
+
+- v0.17 **Chart tools** on the trend, archive and alarm-capture charts (as in a data browser): cursor mode with a
+  line and every trace's value at that time; zoom mode (drag a box: wide for time, tall for the values of one panel;
+  click zooms in, Shift+click out); pan mode (drag time and values); zoom in / out and earlier / later buttons; mouse
+  wheel zooms time around the pointer, Shift+wheel the values of the panel under it; undo, redo and back to start;
+  autoscale values; grid on / off; keys + − ← → Ctrl+Z Ctrl+Y Home. On the trend and archive pages the zoomed
+  window is loaded from the server (full resolution after zooming in) and kept in the link (`span`, `aspan`); a
+  window ending now keeps following the PLC.
+- v0.17 **Alarm severity colours**: major alarms red, minor alarms yellow (badges, a stripe on each table row, and a
+  tint while unacknowledged).
+- v0.17 **Major alarms by email or SMS** (alarm tree > Notifications): admins add recipients per machine, each by
+  email or by SMS, switch them on and off and send a test. Major alarms raised within 15 seconds go in one message
+  (SMS: the first alarm, "+n more" and a link; email: up to 50 alarms); failures are retried twice and every message
+  is logged with its result. Minor alarms are not sent, nor are those of retired machines. Email needs
+  `TAGZON_SMTP_URL` (and `TAGZON_SMTP_FROM`); SMS needs `TAGZON_SMS_PROVIDER` = `46elks`, `twilio` or
+  `webhook` with its account, token and sender (see deploy/.env.example). Migration 23 adds `alarm_recipients` and
+  `alarm_notifications`. API: `GET /api/machines/:id/alarm-notify`, `POST .../alarm-notify/recipients`,
+  `PATCH|DELETE /api/alarm-recipients/:id`, `POST /api/alarm-recipients/:id/test`.
+
+- v0.17 Trends in real time: numbers are drawn as steps (a value holds until the next one, as the gateway reports
+  changes) instead of straight lines between samples, and the last value runs on to now. In "Now" mode with the
+  gateway connected, live values are added as they arrive and the window moves every second; the recorded samples
+  still reload at their usual interval. The archive and alarm-capture charts draw steps too.
+
 - v0.17 HMI viewer: items with a visibility animation (fault texts, trip banners) are no longer drawn while their
   condition is false or, offline, unknown: the screen looks like the panel's. "Conditional items: shown" draws them
   with a dashed outline to inspect them. Date/time fields are their own kind (`date-time`) and show the local date
@@ -22,7 +109,7 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
   events, and manifest.json with the SHA-256 of every file). The browser checks the zip's SHA-256 against the server's
   and sends it with the request, with the typed machine name and a reason. The export must be the admin's own, under
   24 hours old, with no record changed since. The machine is retired at once and deleted for good after the grace
-  period (`TECHNICIAN_DELETION_GRACE_DAYS`, default 30), checked hourly; until then the deletion can be cancelled.
+  period (`TAGZON_DELETION_GRACE_DAYS`, default 30), checked hourly; until then the deletion can be cancelled.
   Stored files no other record uses are removed. Every deletion leaves a permanent record (who, when, why, counts,
   export SHA-256) under Deleted machines and in the audit log. Machines without such records are still deleted at once.
 - v0.17 Migration 22: retirement and deletion columns on `machines`, `machine_exports`, `deleted_machines`.
@@ -55,7 +142,7 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
   API reported and its cost at list price; each answer, conversation and AI document draft shows
   `↑ in (from cache) · ↓ out · $`. Admin tab **Usage and credit**: totals by feature, model, user and day; the credit
   left from the balance an admin copies from the Console's Billing page (Anthropic has no balance API); with an
-  optional Admin API key (`TECHNICIAN_ANTHROPIC_ADMIN_KEY`) the Console's own usage and cost figures beside this
+  optional Admin API key (`TAGZON_ANTHROPIC_ADMIN_KEY`) the Console's own usage and cost figures beside this
   server's. Prices now follow Anthropic's billing rules (1-hour cache writes, Claude Haiku 5.5 above 100,000 prompt
   tokens, US inference, web search); costs are kept to 6 decimals. The watchdog's model calls and the maintenance
   annex were not counted before and are now.
@@ -63,8 +150,8 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
   a fixed HTML copy with all sources (`/api/logbook/entries/:id/conversation`); links in note texts are clickable;
   logbook cards open long texts in place.
 
-- v0.14 **Start gateway** (Online tab, admin): downloads `start-technician-gateway.cmd` with a one-time pairing code.
-  On the PC next to the PLC it finds the Technician folder and Node.js 22, starts the gateway with
+- v0.14 **Start gateway** (Online tab, admin): downloads `start-tagzon-gateway.cmd` with a one-time pairing code.
+  On the PC next to the PLC it finds the Tagzon folder and Node.js 22, starts the gateway with
   `GATEWAY_PAIRING` (new: the gateway pairs itself on start when not yet paired) and opens its page for the PLC
   password. The gateway stays a separate plant-side program; the API still never talks to a PLC. A fresh code from a
   start file replaces a pairing saved on an earlier run (e.g. after the machine was removed and added again, which
@@ -79,16 +166,16 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
   the same chat about that machine only: its own conversation history (`GET /api/assistant/conversations?machineId=`),
   the version open in the tab sent as context (`versionId` in the question). "Ask about this machine" opens the tab.
   The main Assistant page is unchanged.
-- v0.14 **TIA export kit** (Versions tab, admin, "Export from TIA Portal"): a zip with `Export-ToTechnician.ps1`, a
+- v0.14 **TIA export kit** (Versions tab, admin, "Export from TIA Portal"): a zip with `Export-ToTagzon.ps1`, a
   `Start-TIA-Export.cmd` menu preset with this server's `PUBLIC_BASE_URL`, the machine id and a new upload token
   (listed under Upload tokens, revocable), and a read-me. The helper is copied next to the API bundle by
   `build.mjs` (the Dockerfile copies `tools/tia-export`). It runs on the engineering PC next to TIA Portal (Openness
   needs the user's Windows session: it cannot run in the server container).
 - The customer image ships no source: the API is bundled and minified by `apps/api/build.mjs` (`npm run build
-  --workspace @technician/api`, into `apps/api/dist`: `main.js`, `parseWorker.js`, `resetPassword.js`), the image
+  --workspace @tagzon/api`, into `apps/api/dist`: `main.js`, `parseWorker.js`, `resetPassword.js`), the image
   has only that bundle, the built web app and production dependencies (`npm ci --omit=dev`), and starts with
   `node api/main.js`. Reset a password in the container with `docker compose exec app node api/resetPassword.js
-  <username>`. The web build no longer writes source maps (`TECHNICIAN_SOURCEMAP=1` for a local debug build).
+  <username>`. The web build no longer writes source maps (`TAGZON_SOURCEMAP=1` for a local debug build).
 - Pair a gateway from the browser (v0.13): Online → Settings → "Pair a gateway" gives a one-time code (15 min); the
   gateway, started without any settings, shows a first-run page on http://127.0.0.1:8088/ that takes the code, gets a
   new gateway token and asks for the PLC passwords (and the optional write user) on the gateway PC only, kept in
@@ -103,9 +190,9 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
   (`apps/gateway/src/opcua/writer.ts`, own PLC user, switched on locally, checks again, certificate pin, each write
   once) and the PLC (enable bit read just before writing, read-back). Audit-logged end to end; the AI assistant is
   refused on every write route. Web: passkeys in Settings, write right on the Users page, Online → Write values.
-  PLC block `tools/plc/Technician_Write.scl` (not yet compiled in TIA Portal). Simulator: write user `technician-rw`
-  and `"Technician_Write".Enable`. Migration 17. New settings `TECHNICIAN_PLANT_NETWORKS`,
-  `TECHNICIAN_TRUSTED_PROXIES`, `TECHNICIAN_WEBAUTHN_RP_ID`, `TECHNICIAN_WEBAUTHN_ORIGINS`, `GATEWAY_WRITE_*`. New
+  PLC block `tools/plc/Tagzon_Write.scl` (not yet compiled in TIA Portal). Simulator: write user `tagzon-rw`
+  and `"Tagzon_Write".Enable`. Migration 17. New settings `TAGZON_PLANT_NETWORKS`,
+  `TAGZON_TRUSTED_PROXIES`, `TAGZON_WEBAUTHN_RP_ID`, `TAGZON_WEBAUTHN_ORIGINS`, `GATEWAY_WRITE_*`. New
   dependencies `@simplewebauthn/server` and `@simplewebauthn/browser`.
 - Fix found by the write tests: a wrong password when adding a passkey now spends the registration challenge too.
 - Online values in data blocks and FB interfaces: with online mode on, a data block shows each member's value in
@@ -130,7 +217,7 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 - Test model reads the records that fit the request (I/O and tags for signals, alarms and faults for
   troubleshooting, HMI for operating modes, hardware and loop checks for maintenance) and long, shortened lists.
 - Test timeouts: the TIA export helper tests get 2 minutes each (PowerShell start-up under full-suite load).
-- Built-in test model (`TECHNICIAN_AI_PROVIDER=demo`): no AI, no key, no cost; reads records through the
+- Built-in test model (`TAGZON_AI_PROVIDER=demo`): no AI, no key, no cost; reads records through the
   assistant's tools and writes cited fixed-pattern answers and documents, for trying the AI screens.
 - Fix: blank assistant page (conversations and automation reports) in current Edge/Chrome: an effect returned
   the Promise that `scrollIntoView` now returns. A test forbids effects that return an expression or are async.
@@ -162,17 +249,17 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
   - AI Act Art. 50 marking in the UI, the API, saved notes and annex HTML (meta tags, JSON-LD); compliance notes in
     `docs/ai-compliance.md`.
   - Evaluation harness `tools/assistant-eval`: 25 fact questions, 100 red-team prompts, deterministic grader; runs
-    against the real provider only with `TECHNICIAN_AI_EVAL=1`. Not run yet.
+    against the real provider only with `TAGZON_AI_EVAL=1`. Not run yet.
   - Viewer role may ask the assistant and rate answers. The user role chip shows "Viewer".
 - Base to R3 gaps closed (v0.9 work):
   - Parsing in a worker thread: uploads are parsed in `parseWorker.ts` (same result, same hash), so a large export
-    no longer blocks other requests. `TECHNICIAN_PARSE_WORKER=off` parses inline.
+    no longer blocks other requests. `TAGZON_PARSE_WORKER=off` parses inline.
   - Malware scan of every stored file (photos, documents, alarm logs, protocols) through ClamAV (clamd INSTREAM),
-    `TECHNICIAN_CLAMD=host:port`. Fails closed: infected files are refused (422), and every upload is refused while
+    `TAGZON_CLAMD=host:port`. Fails closed: infected files are refused (422), and every upload is refused while
     the scanner cannot be reached (503). Optional `clamav` container in Compose (`--profile scan`).
   - Single sign-on (OIDC, Keycloak / Entra ID / any provider): code flow with PKCE, ID token signature, issuer,
     audience, expiry and nonce checked against the provider's JWKS; roles mapped from a claim
-    (`TECHNICIAN_OIDC_ROLE_CLAIM`, e.g. `realm_access.roles`) on every login. Local accounts are never taken over;
+    (`TAGZON_OIDC_ROLE_CLAIM`, e.g. `realm_access.roles`) on every login. Local accounts are never taken over;
     SSO users' role and password stay at the identity provider. Login page button. Migration 10.
   - Scoped access (R1): users can be limited to sites and/or machines (Users → Access), and the new read-only
     "Viewer" role suits customer staff and builder service. Enforced centrally for every route: objects outside the
@@ -191,8 +278,8 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
   - F12 weekly digest: new advisories for the installed hardware with their hits, reviews, feed uploads, new
     versions and hardware that needs a plan (`GET /api/lifecycle/digest`, printable page from the Lifecycle page).
   - Gateway uplink over mutual TLS: an optional second API port where gateways must show a client certificate whose
-    CN is their gateway id (`TECHNICIAN_GATEWAY_MTLS_PORT`, `..._TLS_CERT/_KEY`, `..._CLIENT_CA`;
-    `TECHNICIAN_GATEWAY_MTLS=required` closes the plain route). Gateway: `GATEWAY_TLS_CERT/_KEY/_CA`.
+    CN is their gateway id (`TAGZON_GATEWAY_MTLS_PORT`, `..._TLS_CERT/_KEY`, `..._CLIENT_CA`;
+    `TAGZON_GATEWAY_MTLS=required` closes the plain route). Gateway: `GATEWAY_TLS_CERT/_KEY/_CA`.
   - Signed offline updates with rollback: `tools/release/bundle.ts` builds and signs (Ed25519) an update bundle;
     `deploy/update.sh` verifies the signature and every file hash before loading anything, backs up the database,
     switches the version and rolls back by itself if the new version does not report healthy within 3 minutes;
@@ -203,7 +290,7 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
   ExportOptions); only methods named exactly `Export` are called (test). If none works, the manifest's `skipped`
   entry lists the signatures TIA offered.
 - Customer branding: an admin uploads the customer company's logo and name (Menu → Company logo,
-  `PUT /api/admin/branding`); it replaces the Technician logo on the login page and in the top bar for every user of
+  `PUT /api/admin/branding`); it replaces the Tagzon logo on the login page and in the top bar for every user of
   the installation. One installation serves one customer, so the setting is per installation (migration 9, table
   `branding`). Logo: PNG, JPEG, SVG, WebP or GIF up to 1 MB, checked by its bytes; SVGs with script or event
   handlers are refused; served from `/api/public/branding/logo` (public: the login page needs it) with a sandbox CSP.
@@ -289,14 +376,14 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 - API: logbook entries and revisions carry `programChanged` (default true for type "change"); program status per
   machine (`GET /api/machines/:id/program-status`, `programStatus` on machines): no-version, change-logged,
   unconfirmed, drift, ok.
-- API: drift check. Node mapping finds `"Technician_Checksum"."Standard"/"Safety"`; the gateway is always told to
+- API: drift check. Node mapping finds `"Tagzon_Checksum"."Standard"/"Safety"`; the gateway is always told to
   monitor them first; the sync route feeds them into a drift tracker (Byte arrays normalised to hex; 2 consecutive
   differing Good readings, all-zero = difference; one logbook entry + audit event per episode, safety flag for the
   safety checksum; back to ok at the baseline). Baseline confirmed by an admin
   (`POST /api/machines/:id/program-status/confirm`, 409 without a current Good value). Migration 6.
-- PLC block `tools/plc/Technician_Checksum.scl` (DB + reader FB calling GetChecksum for Scope 1 and 2 every 5 s) with
+- PLC block `tools/plc/Tagzon_Checksum.scl` (DB + reader FB calling GetChecksum for Scope 1 and 2 every 5 s) with
   import instructions; not compiled in TIA Portal by us, test it on a test CPU or PLCSIM first.
-- Simulator: the demo fixture has the `Technician_Checksum` DB (DB900); plcsim serves it as Byte[8] arrays with fixed
+- Simulator: the demo fixture has the `Tagzon_Checksum` DB (DB900); plcsim serves it as Byte[8] arrays with fixed
   checksums, `sim.setChecksum()` simulates a download, `PLCSIM_CHECKSUM_CHANGE_AFTER_S` changes it once for demos.
 
 ## v0.5.1 — R3 fix
@@ -357,7 +444,7 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
   logbook fault entry linked to the cause's code. All dataset changes and labels are audit-logged.
 - Database migration 4 (datasets, files with parsed rows, gzip result blob per dataset, label tables).
 - Demo seed: "Demo: October 2026 HMI logs" on the demo machine's TIA version, states confirmed, analysed.
-- Pure packages `@technician/analysis` (code to text, program graph, cone, cards) and `@technician/alarms`
+- Pure packages `@tagzon/analysis` (code to text, program graph, cone, cards) and `@tagzon/alarms`
   (WinCC Comfort/Advanced, flexible and Unified CSV importers incl. German headers and Windows-1252, DST-aware
   times, occurrences, states, stops, categories, episodes, ranking, KPIs, back-test) with a synthetic 35-day
   demo dataset in `fixtures/alarms/demo` (generator included).
@@ -373,7 +460,7 @@ Each release is a git tag. Run any of them with `scripts/run-version.ps1 <tag>`.
 - Lifecycle watch (F12): built-in catalogue for S7-300 and ET 200M (discontinued; dates from a third party
   citing Siemens, marked unconfirmed), S7-400 (unknown, to check) and S7-1500 / ET 200SP (active); the most
   specific order number wins. Installed base over every machine's latest version, with status counts.
-- Signed feed bundles (Ed25519, keys from `TECHNICIAN_FEED_KEYS`) with catalogue records and CSAF 2.0
+- Signed feed bundles (Ed25519, keys from `TAGZON_FEED_KEYS`) with catalogue records and CSAF 2.0
   advisories; refused on a bad signature or a version that is not newer. `npm run feed:keygen`, `npm run feed:sign`.
 - Offline CSAF matching (affected / possibly-affected / review, numeric firmware comparison, fix version from
   remediations, highest CVSS) and per-machine advisory reviews (audit-logged). CycloneDX 1.5 hardware SBOM.

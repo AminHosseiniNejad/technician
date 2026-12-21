@@ -9,7 +9,7 @@
  *   PnDeviceName / DeviceName (PROFINET name) on interfaces.
  * We are forgiving: elements we do not understand are walked through, never fatal.
  */
-import { normalizeOrderNumber, type HardwareItem, type HardwareType } from '@technician/program-model';
+import { normalizeOrderNumber, type HardwareItem, type HardwareType } from '@tagzon/program-model';
 import type { DecodedFile, ParseContext } from '../types.js';
 import { kid, kidText, kids, parseXmlDocument, type XNode } from './simaticml.js';
 

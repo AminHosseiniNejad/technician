@@ -4,7 +4,7 @@
  * `online` event, when the page becomes visible and every 30 s while it is visible.
  */
 import { useSyncExternalStore } from 'react';
-import type { EntryInput, SaveEntryResponse, User } from '@technician/api-contract';
+import type { EntryInput, SaveEntryResponse, User } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { createStore } from './idbStore';
 import { discardEntry, enqueueEntry, newId, pendingCount, syncQueue, type QueuedEntry, type QueuedPhoto, type QueueStore } from './offlineQueue';

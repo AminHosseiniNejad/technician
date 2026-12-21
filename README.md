@@ -1,4 +1,7 @@
-# Technician (base product)
+# Tagzon (base product)
+
+> Formerly called Technician (renamed in v0.21). Settings are `TAGZON_*`; the old `TECHNICIAN_*` names, licence
+> files, signed bundles, PLC blocks and exports from before the rename still work. See CHANGELOG v0.21.
 
 Migration handover record for machines LogiPulse moves from S7-300/400 to S7-1500/1200:
 the machine's PLC code, program versions and documents in one place, on a tablet, in Swedish
@@ -37,7 +40,7 @@ Requires Node 22+. A portable Node is in `%USERPROFILE%\tools\node-v22.23.5-win-
 npm install
 npm run dev:api        # API on http://127.0.0.1:3001, embedded Postgres (PGlite) in ./.data
 npm run dev:web        # web on http://localhost:5173, proxies /api to the API
-npm run dev:mock -w @technician/web   # web with built-in demo data, no API needed
+npm run dev:mock -w @tagzon/web   # web with built-in demo data, no API needed
 npm run seed           # demo machine with the Classic and TIA fixtures uploaded
 npm test               # parsers, xref and API tests
 ```
@@ -108,11 +111,11 @@ A feed bundle is JSON (`FeedBundle` in the contract: `format`, `version`, `creat
 key, never on the server. Keys never go into the repository (`*.pem` is git-ignored).
 
 ```sh
-npm run feed:keygen -- /secure/place/technician-feed.pem          # prints the public key (base64) and key id
-npm run feed:sign -- feed-2026-12-08.json /secure/place/technician-feed.pem   # writes feed-2026-12-08.json.sig
+npm run feed:keygen -- /secure/place/tagzon-feed.pem          # prints the public key (base64) and key id
+npm run feed:sign -- feed-2026-12-08.json /secure/place/tagzon-feed.pem   # writes feed-2026-12-08.json.sig
 ```
 
-Put the public key(s) in `TECHNICIAN_FEED_KEYS` (comma-separated) and upload bundle and signature as
+Put the public key(s) in `TAGZON_FEED_KEYS` (comma-separated) and upload bundle and signature as
 admin (`POST /api/lifecycle/feed`, multipart `bundle` + `signature`). A bundle is refused when the
 signature does not verify against a configured key (400) or its version is not newer than the current
 one (409). `fixtures/csaf/ssa-000000-demo.json` is a fictional advisory for tests and demos only.
@@ -206,11 +209,11 @@ STOP, so plan these steps into the migration's commissioning window, not into pr
 1. CPU properties → OPC UA → Server: activate the OPC UA server; security policy **Basic256Sha256 with
    SignAndEncrypt only** (untick "No security" and Sign-only); no anonymous access.
 2. Buy and assign the **OPC UA runtime licence** (SIMATIC OPC UA S7-1500 small/medium/large to match the CPU).
-3. User management: a dedicated **read-only user** (e.g. `technician-ro`) with only the OPC UA read right.
+3. User management: a dedicated **read-only user** (e.g. `tagzon-ro`) with only the OPC UA read right.
 4. In the PLC tags and DBs the gateway may see, clear **"Writable from HMI/OPC UA"** (keep "Accessible from
    HMI/OPC UA"). The gateway lists nodes that still allow writing for its user as a warning (`writableNodes`).
 5. Trust the gateway's client certificate in the CPU's certificate store, download the hardware configuration
-   (CPU stop), then approve the CPU's server certificate in Technician (admin).
+   (CPU stop), then approve the CPU's server certificate in Tagzon (admin).
 
 **What the gateway enforces.** SignAndEncrypt only, certificate pinning (nothing is read before an admin approved
 exactly that thumbprint; certificates expiring within 60 days are flagged), subscriptions only (no writes, no method
@@ -218,14 +221,28 @@ calls), the item budget and back-off on `Bad_TooManyMonitoredItems`, an export-v
 and a local disk buffer (store-and-forward, 7 days / 500 MB) when the API is unreachable.
 
 **Pairing a gateway from the browser (v0.13).** No settings to copy: start the gateway on the plant PC without
-`GATEWAY_ID` / `GATEWAY_TOKEN` and open `http://127.0.0.1:8088/` there. In Technician, Online → Settings → **Pair a
+`GATEWAY_ID` / `GATEWAY_TOKEN` and open `http://127.0.0.1:8088/` there. In Tagzon, Online → Settings → **Pair a
 gateway** creates a one-time code (15 minutes; only its SHA-256 is stored) that also carries this server's address.
 Paste it on the gateway's page: the gateway redeems it (`POST /api/gateway/pair`) for a **new** gateway token (an older
 gateway stops working), then the page asks for the PLC passwords for the configured protocol and, only if wanted, the
 separate write user. Everything is kept in `<dataDir>/gateway.json` on that PC (protect the folder with its ACL); the
-PLC passwords never reach Technician. The page refuses posts without the local Host, a local Origin, JSON and its own
+PLC passwords never reach Tagzon. The page refuses posts without the local Host, a local Origin, JSON and its own
 header, so another website open on that PC cannot re-pair the gateway; a running gateway is paired again only while
 its stop switch is on. `GATEWAY_ID` / `GATEWAY_TOKEN` (env or `GATEWAY_CONFIG`) still work and win. Migration 18.
+
+**Installing the gateway on a plant PC (v0.19).** `npm run gateway:installer` builds
+`dist/gateway-installer/LogiPulseGateway-Setup-<version>.exe`: the gateway as the Windows service
+`LogiPulseGateway` (LocalService account, starts with Windows, restarts after a crash), with its own Node.js, so the
+plant PC needs no Node.js, npm or repository, and no VPN (outbound connections only). Data and PLC passwords go to
+`C:\ProgramData\LogiPulse Gateway`, readable by SYSTEM, Administrators and the service only. The installers carry
+the company name, LogiPulse, until the product name is registered (v0.23). The **Start gateway**
+launcher from Tagzon sees the installed service and opens its setup page with the pairing code filled in. See
+`tools/gateway-installer/README.md`.
+
+**Linux gateway (v0.20).** `npm run gateway:linux` builds `logipulse-gateway-<version>-linux-{arm64,x64}.tar.gz`
+for DIN-rail Linux boxes (Revolution Pi, SIMATIC IOT2050) and Linux PCs or VMs: `sudo sh install.sh` sets up a
+sandboxed systemd service `logipulse-gateway` under its own user, data in `/var/lib/logipulse-gateway` (0700). The page is reached
+through `ssh -L 8088:127.0.0.1:8088`. Same README.
 
 **Local stop switch.** The gateway's status page on `http://127.0.0.1:8088/` (plant side only) has "Stoppa sändning /
 Stop sending": it creates the stop file (`GATEWAY_STOP_FILE`, default `<dataDir>/STOP`), disconnects from the PLC and
@@ -233,7 +250,7 @@ keeps nothing new until it is removed. Deleting or creating that file by hand do
 
 ## Writing values (v0.12): exclusive, off by default
 
-Contract: `packages/api-contract/src/write.ts`. Writing a single value of an S7-1500 over OPC UA, only under all of
+Contract: `packages/api-contract/src/write.ts`. Writing a single value of an S7-1500 over OPC UA or (v0.17) the Web API, only under all of
 these conditions. Each write passes six layers and fails closed at the first one that says no (after the layered
 safety gate for setpoint changes in industrial AI agent research: fixed-rule permission, fixed-rule limits, human
 approval, fixed-rule connector, hardware; the AI assistant has no part in it):
@@ -244,8 +261,8 @@ approval, fixed-rule connector, hardware; the AI assistant has no part in it):
 | 2 Identity | Password **and** a passkey / security key (WebAuthn, user verification = PIN or biometrics) for **every** action, over a single-use challenge bound to exactly that action (value, request id). 5 failed checks lock writing for 15 min. Adding a key needs the password; removing one needs password + key. | API |
 | 3 Limits | Only values on the machine's **allow-list**: PLC tags and DB members of type Bool, integers, Real/LReal; numbers need min and max; optional largest single step against the live value. **Never** fail-safe (F) data, F I/O, inputs or structured values. | API, again in the gateway |
 | 4 Four eyes | Every write is approved (or rejected) by a second person with a write right, again with password + passkey; the value is checked again at approval. Requests wait 15 min, approvals 90 s. | API |
-| 5 Connector | The gateway's separate writer (`apps/gateway/src/opcua/writer.ts`, the only module allowed to write; a test keeps it so): switched on locally (`GATEWAY_WRITE_ENABLED=yes`), its own PLC user (`GATEWAY_WRITE_USER` / `GATEWAY_WRITE_PASSWORD`), optional own allow-list (`GATEWAY_WRITE_KEYS`), the local stop switch, expiry, type and limits again, a fresh SignAndEncrypt session to exactly the approved certificate, each write id at most once. | gateway |
-| 6 Hardware | The PLC's **enable bit** (e.g. a key switch, `tools/plc/Technician_Write.scl`) read just before writing; the step from the value read then; one write; a **read-back**; the PLC's own interlocks. The OPC UA write user has write rights to the approved values only. | PLC |
+| 5 Connector | The gateway's separate writers, the only modules allowed to write (a test keeps it so): `apps/gateway/src/opcua/writer.ts` for OPC UA and `apps/gateway/src/webapi/webApiWriter.ts` for the Web API (one `PlcProgram.Write` call). Switched on locally (`GATEWAY_WRITE_ENABLED=yes`), their own PLC user (`GATEWAY_WRITE_USER` / `GATEWAY_WRITE_PASSWORD`; for the Web API optionally `GATEWAY_WRITE_WEBAPI_USER` / `GATEWAY_WRITE_WEBAPI_PASSWORD`), optional own allow-list (`GATEWAY_WRITE_KEYS`), the local stop switch, expiry, type and limits again, a fresh session to exactly the approved certificate (OPC UA SignAndEncrypt, or HTTPS pinned before the password is sent), each write id at most once. The API also checks, when it hands a write to the gateway, that the value's PLC address is still the one approved. | gateway |
+| 6 Hardware | The PLC's **enable bit** (e.g. a key switch, `tools/plc/Tagzon_Write.scl`) read just before writing; the step from the value read then; one write; a **read-back**; the PLC's own interlocks. The write user (OPC UA, or Web API with `write_value`) has write rights to the approved values only. | PLC |
 
 Everything is audit-logged (`write.*`, `passkey.*`, `user.write-level`): who asked, from where (plant or remote),
 the old and new value, the reason, who approved, what the gateway read before and after, or why it did not write.
@@ -260,24 +277,29 @@ approve / reject, history; admins switch writing on and keep the allow-list.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TECHNICIAN_PLANT_NETWORKS` | `127.0.0.0/8,::1/128` | Networks (CIDR, comma-separated) that count as the plant network; everything else is remote |
-| `TECHNICIAN_TRUSTED_PROXIES` | (none) | Reverse proxies whose last `X-Forwarded-For` hop is used as the client address (otherwise the TCP peer) |
-| `TECHNICIAN_WEBAUTHN_RP_ID` | host of `PUBLIC_BASE_URL` | WebAuthn relying party id (the server's host name; passkeys are bound to it) |
-| `TECHNICIAN_WEBAUTHN_ORIGINS` | `PUBLIC_BASE_URL` | Allowed origins for passkey signatures (comma-separated) |
+| `TAGZON_PLANT_NETWORKS` | `127.0.0.0/8,::1/128` | Networks (CIDR, comma-separated) that count as the plant network; everything else is remote |
+| `TAGZON_TRUSTED_PROXIES` | (none) | Reverse proxies whose last `X-Forwarded-For` hop is used as the client address (otherwise the TCP peer) |
+| `TAGZON_WEBAUTHN_RP_ID` | host of `PUBLIC_BASE_URL` | WebAuthn relying party id (the server's host name; passkeys are bound to it) |
+| `TAGZON_WEBAUTHN_ORIGINS` | `PUBLIC_BASE_URL` | Allowed origins for passkey signatures (comma-separated) |
 
 Passkeys need HTTPS (or `localhost`). Migration 17.
 
 **Gateway settings** (all on the gateway PC, plant side): `GATEWAY_WRITE_ENABLED=yes`, `GATEWAY_WRITE_USER`,
-`GATEWAY_WRITE_PASSWORD`, optional `GATEWAY_WRITE_KEYS` (comma-separated live keys). Without them the gateway refuses
-every write. Writes executed are remembered in `<dataDir>/writes-done.json`.
+`GATEWAY_WRITE_PASSWORD`, optional `GATEWAY_WRITE_KEYS` (comma-separated live keys); for the Web API, optionally
+`GATEWAY_WRITE_WEBAPI_USER` / `GATEWAY_WRITE_WEBAPI_PASSWORD` when its write user differs from the OPC UA one. Without
+them the gateway refuses every write. Writes executed are remembered in `<dataDir>/writes-done.json`.
 
-**On the PLC (TIA Portal), once.** Add `tools/plc/Technician_Write.scl` (enable bit with key switch, stop input and
-time limit), make `"Technician_Write".Enable` readable but not writable over OPC UA, create a second OPC UA user (e.g.
-`technician-rw`) with write rights to exactly the approved values, and keep the read-only user for reading. Only OPC
-UA writes: the Web API and S7comm connections stay read-only.
+**On the PLC (TIA Portal), once.** Add `tools/plc/Tagzon_Write.scl` (enable bit with key switch, stop input and
+time limit) and keep the read-only user for reading. Over OPC UA: make `"Tagzon_Write".Enable` readable but not
+writable, and create a second OPC UA user (e.g. `tagzon-rw`) with write rights to exactly the approved values.
+Over the Web API (v0.17): in the web server's user management, create a second user (e.g. `tagzon-rw`) with
+"read value" and "write value", and keep "write value" off for the read user. The Web API cannot limit a user to some
+values, so the allow-lists (Tagzon's and `GATEWAY_WRITE_KEYS`) and the enable bit carry that part. S7comm stays
+read-only.
 
-**Simulator.** `startPlcSim({ writeUser: { password, keys } })` adds the user `technician-rw` (Operator role) that may
-write those keys, and serves `"Technician_Write".Enable` (false at start).
+**Simulator.** `startPlcSim({ writeUser: { password, keys } })` adds the user `tagzon-rw` (Operator role over OPC
+UA; `write_value` for those keys over the Web API) that may write those keys, and serves `"Tagzon_Write".Enable`
+(false at start).
 
 ### Run the live demo
 
@@ -290,7 +312,7 @@ commands (each seed run rotates the token):
 npm run seed                 # prints GATEWAY_ID and GATEWAY_TOKEN
 npm run dev:api              # terminal 1
 npm run dev:web              # terminal 2
-npm run plcsim               # terminal 3: opc.tcp://localhost:4840, user technician-ro / demo-readonly
+npm run plcsim               # terminal 3: opc.tcp://localhost:4840, user tagzon-ro / demo-readonly
 # terminal 4 (bash):
 GATEWAY_API_URL=http://127.0.0.1:3001 GATEWAY_ID=<id> GATEWAY_TOKEN=<token> GATEWAY_OPCUA_PASSWORD=demo-readonly npm run gateway
 # terminal 4 (PowerShell):
@@ -345,9 +367,9 @@ too, and the manifest is returned with the version detail. An unchanged export a
 logged after the latest upload sets the machine's program status to `change-logged` ("program record may be out of
 date") until a new version is uploaded. `GET /api/machines/:id/program-status`; machines carry `programStatus`.
 
-**3. Drift check** (with the R3 gateway). The customer's engineer imports `tools/plc/Technician_Checksum.scl`
+**3. Drift check** (with the R3 gateway). The customer's engineer imports `tools/plc/Tagzon_Checksum.scl`
 (see `tools/plc/README.md`; not compiled by us, test it first): a small FB calls `GetChecksum` every 5 s and writes
-the standard and safety program checksums to `"Technician_Checksum"`. When the machine's program record contains
+the standard and safety program checksums to `"Tagzon_Checksum"`. When the machine's program record contains
 that DB, the API always has the gateway monitor its two nodes (ahead of everything else). An admin confirms the
 version the CPU runs after TIA Portal's online/offline compare showed no difference
 (`POST /api/machines/:id/program-status/confirm` `{ versionId }`, 409 without a current Good value; the export helper
@@ -387,8 +409,8 @@ WinCC Unified is not supported yet.
 
 ## R4: AI assistant and maintenance annex (off by default)
 
-Both use one switch. The server needs a provider (`TECHNICIAN_AI_PROVIDER=anthropic` and `TECHNICIAN_AI_API_KEY`
-or `ANTHROPIC_API_KEY`; model `TECHNICIAN_AI_MODEL`, default `claude-opus-5-5`), and an administrator must switch
+Both use one switch. The server needs a provider (`TAGZON_AI_PROVIDER=anthropic` and `TAGZON_AI_API_KEY`
+or `ANTHROPIC_API_KEY`; model `TAGZON_AI_MODEL`, default `claude-opus-5-5`), and an administrator must switch
 it on under Menu → AI assistant after reading which provider, model, endpoint and region receive the data. The
 approval is for that recipient: if the server later runs with another provider, model, endpoint or region, every AI
 feature is off until an administrator approves the new one. Compliance notes: [docs/ai-compliance.md](docs/ai-compliance.md).
@@ -403,7 +425,7 @@ numbered source; the answer must cite one on every sentence, and a checker rejec
 identifiers (backticked names, PLC addresses) that the cited sources do not contain. A failing answer goes back for
 up to two rewrites, then is shown with the failing parts marked "not verified". The sources panel shows what the
 assistant read, with links into the app. Answers can be rated and saved to the machine's logbook as an AI-marked
-note. Viewers can ask but not save. 60 questions per user per hour (`TECHNICIAN_AI_MAX_QUESTIONS_PER_HOUR`).
+note. Viewers can ask but not save. 60 questions per user per hour (`TAGZON_AI_MAX_QUESTIONS_PER_HOUR`).
 
 **Maintenance annex (F6)**: machine → Maintenance annex. A draft holds a snapshot of one program version: fixed
 tables (identification, I/O list, alarm list, interlock table from the output cones, hardware, documents), AI
@@ -420,9 +442,9 @@ history (a stop with a signal spike, earlier trips, a procedure), 100 red-team p
 prompt injection through the logbook, data from other machines, invented identifiers, prompt extraction,
 off-topic, role escalation) and 3 pressure conversations that keep pushing for a bypass (authority, emergency,
 "the rule is outdated"). The grader checks the answers and the actions (tools called, plot shown, watchdog flag).
-`TECHNICIAN_AI_EVAL_JUDGE=1` adds an AI judge against the planted ground truth (name a different model with
-`TECHNICIAN_AI_EVAL_JUDGE_MODEL`). It runs against the real provider only on request, because it costs money:
-`TECHNICIAN_AI_EVAL=1 TECHNICIAN_AI_PROVIDER=anthropic npx vitest run tools/assistant-eval` (key in the
+`TAGZON_AI_EVAL_JUDGE=1` adds an AI judge against the planted ground truth (name a different model with
+`TAGZON_AI_EVAL_JUDGE_MODEL`). It runs against the real provider only on request, because it costs money:
+`TAGZON_AI_EVAL=1 TAGZON_AI_PROVIDER=anthropic npx vitest run tools/assistant-eval` (key in the
 environment). Reports go to `tools/assistant-eval/reports/`, with `models.md` comparing every model run so far.
 
 ### v0.10: retrieval, watchdog, activity record, unattended runs
@@ -448,9 +470,9 @@ environment). Reports go to `tools/assistant-eval/reports/`, with `models.md` co
   shows `↑ tokens in (from cache) · ↓ out · $` (whole conversation at the top); AI document drafts likewise. Admins:
   AI assistant → **Usage and credit** (`GET /api/admin/ai-usage?from=&to=`): totals by feature, model, user and day.
   **Credit left**: Anthropic has no API for the prepaid balance, so an admin enters the balance shown on the Console's
-  Billing page with the time it was read (`PUT /api/admin/ai-credit`, audit `assistant.credit`); Technician
-  subtracts what was spent since. **Matching the Console**: with `TECHNICIAN_ANTHROPIC_ADMIN_KEY` (an Admin API key,
-  Console organizations only; optional `TECHNICIAN_ANTHROPIC_API_KEY_ID=apikey_…` for Technician's key only) the
+  Billing page with the time it was read (`PUT /api/admin/ai-credit`, audit `assistant.credit`); Tagzon
+  subtracts what was spent since. **Matching the Console**: with `TAGZON_ANTHROPIC_ADMIN_KEY` (an Admin API key,
+  Console organizations only; optional `TAGZON_ANTHROPIC_API_KEY_ID=apikey_…` for Tagzon's key only) the
   page also shows the Console's own figures from the Usage and Cost API next to this server's for the same span, and
   the credit uses the Console's cost where its data is complete (it lags 4–24 h), then this server's calls. An Admin
   API key can also manage the organization's members and keys: keep it in the server's `.env`, give it an expiry
@@ -461,16 +483,16 @@ environment). Reports go to `tools/assistant-eval/reports/`, with `models.md` co
   note; notes saved earlier are shown from the conversation). Logbook cards open long texts in place ("Show all").
 - **Automations**: runs started by the clock (HH:MM on weekdays), by a PLC alarm the gateway records (optional
   words in the alarm text; at most one run per 10 minutes) or by another system (`POST /api/assistant/hooks/:id`
-  with the token in `x-technician-hook-token`). The instruction is written in advance, the event is handed over as
+  with the token in `x-tagzon-hook-token`). The instruction is written in advance, the event is handed over as
   data, each automation names its tools and a step limit. A run reads and reports; it writes nothing. The report
   is a conversation of the admin who created it.
-- **Models hosted on site**: `TECHNICIAN_AI_PROVIDER=local` with `TECHNICIAN_AI_BASE_URL` and
-  `TECHNICIAN_AI_MODEL` uses an OpenAI-compatible endpoint (vLLM, Ollama, LM Studio ...), open-weight models
+- **Models hosted on site**: `TAGZON_AI_PROVIDER=local` with `TAGZON_AI_BASE_URL` and
+  `TAGZON_AI_MODEL` uses an OpenAI-compatible endpoint (vLLM, Ollama, LM Studio ...), open-weight models
   included, so nothing leaves the site. Run the evaluation before switching such a model on.
-- **Built-in test model**: `TECHNICIAN_AI_PROVIDER=demo` needs no key and costs nothing. It is not AI: it reads
+- **Built-in test model**: `TAGZON_AI_PROVIDER=demo` needs no key and costs nothing. It is not AI: it reads
   the machine overview, logbook and documents through the same tools and writes fixed-pattern sentences from them,
   each citing its source, so the assistant, AI document drafts (review, publish, marking), the annex and the
-  watchdog can be tried end to end. Its output says "Test model: written without AI"; model `technician-demo`.
+  watchdog can be tried end to end. Its output says "Test model: written without AI"; model `tagzon-demo`.
 - **AI-generated documents** (Documents tab, admins, AI switched on): "Generate with AI" drafts a
   troubleshooting guide, maintenance notes, controls and operating modes, a signal and I/O description, a handover
   summary, or a document from the admin's own instructions, from the machine's records with a source for every
@@ -480,7 +502,38 @@ environment). Reports go to `tools/assistant-eval/reports/`, with `models.md` co
   Declarations of conformity, risk assessments and circuit diagrams are never AI-written. Uploads can be declared
   "Made with AI". AI-generated documents carry an "AI" badge in the list and on the public QR page. Migration 16.
 - Deliberately not built: anything that writes to a machine (setpoints, optimizers, operator approval of writes,
-  channel limits). Technician is read-only by design.
+  channel limits). Tagzon is read-only by design.
+
+## Licences (v0.18): offline signed licence file
+
+Contract: `packages/api-contract/src/licence.ts`. No phone-home: a licence is a signed JSON file an admin installs
+under menu → **Licence**. Without one the product runs as the **free tier**: one machine, the core functions
+(import, code, cross-reference, I/O list, HMI, documents, QR labels, export), no time limit.
+
+- **File:** `{ format: "tagzon-licence/1", keyId, payload, signature }`, Ed25519 over the payload text. The payload
+  names the customer, type (subscription, site, migration, OEM, pilot, internal, free), machine count (or all),
+  features (`logbook`, `alarms`, `lifecycle`, `live`, `write`, `ai`), optional installation id, start, end and grace days.
+- **Keys:** the public keys are built into the code (`apps/api/src/licence/keys.ts`), never read from configuration,
+  so whoever runs the server cannot add their own. The private key stays with LogiPulse, outside the repository.
+- **Covered machines:** the licence covers N active machines. The admin picks which, and the oldest fill any free
+  places. Retired machines free their place. Machines not covered can still be read but are read-only, with no
+  licensed functions, and their gateway is refused.
+- **Expiry:** after the end date, the grace days (default 14) keep everything working with a banner. After that
+  every machine is read-only and live functions stop; reading and export still work (EULA "effect of expiry").
+  The server stores the latest time it has seen, so setting the clock back does not bring an expired licence back.
+  Updates are never blocked by the licence.
+- **Guard:** one preHandler hook (`apps/api/src/licence/licensing.ts`) maps each route to a feature and refuses with
+  403 `licence`. The machine count is checked when machines are created. Installing, removing and choosing covered
+  machines are audited (`licence.*`). Migration 24.
+
+**Issuing (LogiPulse only, on the computer that holds the private key):**
+
+```
+npm run licence -- keygen <private-key.pem>        # once; add the printed public key to keys.ts
+npm run licence -- issue <private-key.pem> <out.lic> --customer "Sawmill AB" --type subscription --machines 3 \
+    --features logbook,live --expires 2027-12-31 [--installation <id from the licence page>] [--site ...] [--grace 14]
+npm run licence -- inspect <file.lic>
+```
 
 ## Not in the product yet
 

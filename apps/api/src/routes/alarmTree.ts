@@ -12,7 +12,7 @@ import type {
   AlarmState,
   AlarmTree,
   AlarmTreeNode,
-} from '@technician/api-contract';
+} from '@tagzon/api-contract';
 import { requireAdmin, requireUser } from '../auth.js';
 import { audit } from '../audit.js';
 import { badRequest, HttpError, notFound } from '../errors.js';
@@ -282,7 +282,7 @@ export const alarmTreeRoutes =
       const user = requireUser(req);
       const machine = await getMachine(db, req.params.machineId);
       const n = await alarmServer.acknowledge(machine.id, cleanNodeIds(req.body?.nodeIds), user.displayName, cleanComment(req.body?.comment));
-      if (n) await audit(db, user, 'alarm-tree.ack', 'machine', machine.id, `Acknowledged ${n} alarm(s) of "${machine.name}" in Technician (not in the PLC)`, { nodeIds: req.body.nodeIds, comment: cleanComment(req.body?.comment) });
+      if (n) await audit(db, user, 'alarm-tree.ack', 'machine', machine.id, `Acknowledged ${n} alarm(s) of "${machine.name}" in Tagzon (not in the PLC)`, { nodeIds: req.body.nodeIds, comment: cleanComment(req.body?.comment) });
       return alarmServer.tree(machine.id);
     });
 

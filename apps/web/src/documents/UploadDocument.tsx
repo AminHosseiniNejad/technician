@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { DocumentVisibility } from '@technician/api-contract';
+import type { DocumentVisibility } from '@tagzon/api-contract';
 import { api } from '../api/client';
 import { useT } from '../i18n';
 import { ErrorBox, Icon } from '../util/Status';

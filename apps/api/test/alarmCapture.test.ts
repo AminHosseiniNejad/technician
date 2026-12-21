@@ -4,8 +4,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import type { AlarmCapture, AlarmCard, Expr } from '@technician/api-contract';
-import { evalBool } from '@technician/analysis';
+import type { AlarmCapture, AlarmCard, Expr } from '@tagzon/api-contract';
+import { evalBool } from '@tagzon/analysis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FIXTURES, setup, teardown, type Ctx } from './onlineHelpers.js';
 

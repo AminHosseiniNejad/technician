@@ -3,6 +3,7 @@
  * export (Classic before migration, TIA after) plus a public manual.
  * Usage: npm run seed   (uses the same data dir / DATABASE_URL as the API)
  */
+import './legacyEnv.js'; // first: TECHNICIAN_* settings still work as TAGZON_*
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -12,17 +13,17 @@ import { openDb } from './db.js';
 import { storeVersion } from './storeVersion.js';
 import { saveEntry } from './logbook.js';
 import { ensureFirstAdmin } from './firstAdmin.js';
-import type { InputFile } from '@technician/parser';
-import type { ProgramModel } from '@technician/program-model';
-import type { EntryInput, MachineCompliance } from '@technician/api-contract';
+import type { InputFile } from '@tagzon/parser';
+import type { ProgramModel } from '@tagzon/program-model';
+import type { EntryInput, MachineCompliance } from '@tagzon/api-contract';
 import { VersionCache } from './versionCache.js';
 import { createLoopCheck, recordPoint } from './loopCheck.js';
 import { ioListFor } from './io.js';
 import { audit } from './audit.js';
 import { FileStore } from './fileStore.js';
 import { fromBlob, getDataset, runAnalysis, storeAlarmFile } from './alarmStore.js';
-import { backtest } from '@technician/alarms';
-import type { AlarmFileKind, StateConfig, StopCard } from '@technician/api-contract';
+import { backtest } from '@tagzon/alarms';
+import type { AlarmFileKind, StateConfig, StopCard } from '@tagzon/api-contract';
 import { gatewayTokenHash, newGatewayId, newGatewayToken } from './online/service.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../fixtures');
@@ -204,7 +205,7 @@ async function seedOnline(machineId: string) {
     gatewayId = newGatewayId();
     await db.query(
       `INSERT INTO online_configs (machine_id, enabled, endpoint_url, username, sampling_ms, max_items, retention_days, gateway_id, token_hash)
-       VALUES ($1, false, 'opc.tcp://localhost:4840', 'technician-ro', 1000, 200, 7, $2, $3)`,
+       VALUES ($1, false, 'opc.tcp://localhost:4840', 'tagzon-ro', 1000, 200, 7, $2, $3)`,
       [machineId, gatewayId, gatewayTokenHash(token)],
     );
     await audit(db, { displayName: 'seed' }, 'online.create', 'online-config', machineId, `Created the demo online connection (gateway ${gatewayId}, disabled) (seed)`, { gatewayId });
@@ -214,7 +215,7 @@ async function seedOnline(machineId: string) {
 online demo (R3): connection ${gatewayId} -> opc.tcp://localhost:4840, disabled until an admin enables it
   gateway token (shown once): ${token}
   1) npm run dev:api
-  2) npm run plcsim                       # simulator, user technician-ro / demo-readonly
+  2) npm run plcsim                       # simulator, user tagzon-ro / demo-readonly
   3) bash:       GATEWAY_API_URL=${api} GATEWAY_ID=${gatewayId} GATEWAY_TOKEN=${token} GATEWAY_OPCUA_PASSWORD=demo-readonly npm run gateway
      PowerShell: $env:GATEWAY_API_URL='${api}'; $env:GATEWAY_ID='${gatewayId}'; $env:GATEWAY_TOKEN='${token}'; $env:GATEWAY_OPCUA_PASSWORD='demo-readonly'; npm run gateway
   4) as admin in the web app: Online -> enable the connection, then approve the PLC certificate the gateway reports`);

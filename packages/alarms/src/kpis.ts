@@ -1,5 +1,5 @@
 /** KPIs (ISA-18.2 / EEMUA 191 as reference only) and data quality per file. */
-import type { AlarmCategory, AlarmKpis, AlarmOccurrence, Stop } from '@technician/api-contract';
+import type { AlarmCategory, AlarmKpis, AlarmOccurrence, Stop } from '@tagzon/api-contract';
 import type { PairingStats } from './occurrences.js';
 import type { StateTimeline } from './states.js';
 import type { AlarmRecord, StopListEntry, TagSample, TimeFlag } from './types.js';

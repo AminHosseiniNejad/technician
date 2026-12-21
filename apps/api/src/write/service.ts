@@ -4,7 +4,7 @@
  * Nothing in this module talks to a PLC: approved writes travel to the gateway with its sync instructions.
  */
 import { randomUUID } from 'node:crypto';
-import type { GatewayWrite, User, WriteAllowEntry, WriteLevel, WriteOrigin, WriteRequest, WriteResult, WriteStatus, WriteValue } from '@technician/api-contract';
+import type { GatewayWrite, User, WriteAllowEntry, WriteLevel, WriteOrigin, WriteRequest, WriteResult, WriteStatus, WriteValue } from '@tagzon/api-contract';
 import type { Db } from '../db.js';
 import type { VersionCache, LoadedVersion } from '../versionCache.js';
 import type { OnlineHub } from '../online/hub.js';
@@ -19,6 +19,8 @@ export const PENDING_TTL_MS = 15 * 60_000;
 export const APPROVED_TTL_MS = 90_000;
 /** The gateway's last sync must be this recent for the machine to count as reachable. */
 const GATEWAY_FRESH_MS = 30_000;
+/** Protocols the gateway can write over (v0.17: the Web API too; S7comm stays read-only). */
+const WRITE_PROTOCOLS = new Set(['opcua', 'webapi']);
 
 export interface WriteDeps {
   db: Db;
@@ -210,8 +212,8 @@ export async function machineState(deps: WriteDeps, machineId: string): Promise<
     enabled: !!settings?.enabled,
     enableKey,
     enableValue: enableCell && enableCell.quality.startsWith('Good') && typeof enableCell.value === 'boolean' ? enableCell.value : undefined,
-    // writing is built for OPC UA only (the Web API and S7comm paths stay read-only)
-    gatewayReady: !!row?.enabled && protocolOf(row) === 'opcua' && !!sync?.connected && Date.now() - sync.lastSyncAt < GATEWAY_FRESH_MS,
+    // writing is built for OPC UA and (v0.17) the Web API; S7comm stays read-only
+    gatewayReady: !!row?.enabled && WRITE_PROTOCOLS.has(protocolOf(row)) && !!sync?.connected && Date.now() - sync.lastSyncAt < GATEWAY_FRESH_MS,
     allow,
     nodeOf: (key) => {
       const m = ctx?.map.get(key);
@@ -229,7 +231,7 @@ export function userBlockers(level: WriteLevel, origin: WriteOrigin, passkeys: n
   if (!st.enabled) out.push('Writing is switched off for this machine');
   if (!st.enableKey) out.push('No PLC enable bit is set up');
   else if (st.enableValue !== true) out.push('The PLC enable bit is not on (the PLC does not allow writes now)');
-  if (!st.gatewayReady) out.push('The gateway is not connected over OPC UA');
+  if (!st.gatewayReady) out.push('The gateway is not connected over OPC UA or the Web API');
   return out;
 }
 
@@ -354,8 +356,14 @@ export async function gatewayWrites(deps: WriteDeps, row: ConfigRow): Promise<Ga
   const out: GatewayWrite[] = [];
   for (const r of rows) {
     const a = st.allow.find((x) => x.key === r.key);
-    if (!st.enabled || !a || !enable || protocolOf(row) !== 'opcua') {
+    if (!st.enabled || !a || !enable || !WRITE_PROTOCOLS.has(protocolOf(row))) {
       await finish(deps.db, r.machine_id, { id: r.id, ok: false, error: 'Writing was switched off or the value left the allow-list before it was sent', at: new Date().toISOString() });
+      continue;
+    }
+    // v0.17 the address approved must still be the value's address now (a protocol or program change in between
+    // would otherwise send a stale address, e.g. an OPC UA node id to the Web API writer)
+    if (st.nodeOf(r.key)?.nodeId !== r.node_id) {
+      await finish(deps.db, r.machine_id, { id: r.id, ok: false, error: 'The PLC address of the value changed after approval (protocol or program changed); ask again', at: new Date().toISOString() });
       continue;
     }
     const e = toAllow(a);

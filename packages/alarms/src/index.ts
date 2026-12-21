@@ -1,5 +1,5 @@
 /**
- * @technician/alarms — offline "Why did it stop?" analysis from existing HMI logs.
+ * @tagzon/alarms — offline "Why did it stop?" analysis from existing HMI logs.
  * Pure: parses the bytes/strings it is given; no I/O, no clocks, deterministic output.
  */
 export { importFile, isOverflowText, stateToEvent, parsePlanned } from './importers.js';

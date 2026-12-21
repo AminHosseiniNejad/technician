@@ -5,7 +5,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import type { AiDocumentDraft, AiDocumentDraftInput, AiDocumentDraftSummary, AiDocumentKind, AiDocumentProblem, AiDocumentPublishInput } from '@technician/api-contract';
+import type { AiDocumentDraft, AiDocumentDraftInput, AiDocumentDraftSummary, AiDocumentKind, AiDocumentProblem, AiDocumentPublishInput } from '@tagzon/api-contract';
 import type { AppDeps } from '../app.js';
 import { audit } from '../audit.js';
 import { requireAdmin } from '../auth.js';

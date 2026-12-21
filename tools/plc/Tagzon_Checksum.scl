@@ -1,16 +1,16 @@
-// Technician drift check: program checksums for the read-only OPC UA gateway.
+// Tagzon drift check: program checksums for the read-only OPC UA gateway.
 //
 // NOT COMPILED IN TIA PORTAL YET. Import as an external source, generate the blocks, compile and test on a test
 // CPU or in PLCSIM before using it on a production CPU. See tools/plc/README.md.
 //
 // What it does: every IntervalTime (default 5 s) it reads the CPU's program checksums with GetChecksum,
 // first Scope 1 (standard blocks), then Scope 2 (safety blocks), one job at a time, and copies each finished
-// (Done) result into "Technician_Checksum". GetChecksum's STATUS is only valid in the cycle it is output, so it
+// (Done) result into "Tagzon_Checksum". GetChecksum's STATUS is only valid in the cycle it is output, so it
 // is copied to the DB as well. 16#7001 / 16#7002 = job in progress (keep calling). 16#8091 on Scope 2 = not
 // supported / no safety program: Safety stays 16#00 and the status is recorded.
 // Nothing in this source writes anything but its own two DBs. The drift check never writes to the PLC.
 
-DATA_BLOCK "Technician_Checksum"
+DATA_BLOCK "Tagzon_Checksum"
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
 NON_RETAIN
@@ -25,7 +25,7 @@ BEGIN
 
 END_DATA_BLOCK
 
-FUNCTION_BLOCK "Technician_ChecksumReader"
+FUNCTION_BLOCK "Tagzon_ChecksumReader"
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
    VAR_INPUT
@@ -34,7 +34,7 @@ VERSION : 0.1
 
    VAR_OUTPUT
       Reading : Bool;   // A GetChecksum job is in progress
-      LastError : Bool;   // The last job ended with Error (see the Status words in "Technician_Checksum")
+      LastError : Bool;   // The last job ended with Error (see the Status words in "Tagzon_Checksum")
    END_VAR
 
    VAR
@@ -74,13 +74,13 @@ BEGIN
 	                 Status => #Status,
 	                 Checksum := #Buffer);
 	    IF #Done THEN
-	        "Technician_Checksum".Standard := #Buffer;
-	        "Technician_Checksum".StatusStandard := #Status;
+	        "Tagzon_Checksum".Standard := #Buffer;
+	        "Tagzon_Checksum".StatusStandard := #Status;
 	        #LastError := FALSE;
 	        #Step := 2;
 	    ELSIF #Error THEN
 	        // Keep the last good value; the status tells why (STATUS is valid in this cycle only).
-	        "Technician_Checksum".StatusStandard := #Status;
+	        "Tagzon_Checksum".StatusStandard := #Status;
 	        #LastError := TRUE;
 	        #Step := 2;
 	    END_IF;
@@ -96,15 +96,15 @@ BEGIN
 	                  Status => #Status,
 	                  Checksum := #Buffer);
 	    IF #Done THEN
-	        "Technician_Checksum".Safety := #Buffer;
-	        "Technician_Checksum".StatusSafety := #Status;
+	        "Tagzon_Checksum".Safety := #Buffer;
+	        "Tagzon_Checksum".StatusSafety := #Status;
 	        #Step := 0;
 	    ELSIF #Error THEN
-	        "Technician_Checksum".StatusSafety := #Status;
+	        "Tagzon_Checksum".StatusSafety := #Status;
 	        IF #Status = #STATUS_NO_SAFETY THEN
 	            // Not supported / no safety program: Safety stays 16#00 (not an error for the drift check).
 	            FOR #i := 0 TO 7 DO
-	                "Technician_Checksum".Safety[#i] := 16#00;
+	                "Tagzon_Checksum".Safety[#i] := 16#00;
 	            END_FOR;
 	        ELSE
 	            #LastError := TRUE;
@@ -117,11 +117,11 @@ BEGIN
 
 END_FUNCTION_BLOCK
 
-DATA_BLOCK "Technician_ChecksumReader_DB"
+DATA_BLOCK "Tagzon_ChecksumReader_DB"
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
 NON_RETAIN
-"Technician_ChecksumReader"
+"Tagzon_ChecksumReader"
 
 BEGIN
 

@@ -3,6 +3,7 @@
  * 1. Source scan of every .ts file in apps/gateway/src.
  * 2. The runtime wrapper objects expose no write / call / method / history functions.
  * 3. v0.12: approved writes go through opcua/writer.ts only: one write line, imported only by gateway.ts.
+ * 4. v0.17: over the Web API, through webapi/webApiWriter.ts only: one PlcProgram.Write line, imported only by gateway.ts.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -29,11 +30,15 @@ const FORBIDDEN_CALLS = [/\.write\s*\(/, /writeSingleNode/, /\.call\s*\(/, /call
  */
 const S7_MODULE = join('s7', 's7ReadOnly.ts');
 const WRITER = join('opcua', 'writer.ts');
+/** v0.22: the HTTP proxy tunnel to Tagzon opens a TCP socket to the proxy and writes one CONNECT request on it. */
+const PROXY_MODULE = 'proxy.ts';
 const ALLOWED_LINES = new Map([
+  [PROXY_MODULE, /^s\.write\(`CONNECT \$\{target\} HTTP\/1\.1\\r\\nHost: \$\{target\}/],
   [S7_MODULE, /^sock\.write\(frame\); \/\/ only frames built above/],
   [WRITER, /^const status = await session\.write\(\{ nodeId: w\.nodeId, attributeId: AttributeIds\.Value, value: \{ value: new Variant\(/],
 ]);
 const WEBAPI_MODULE = join('webapi', 'webApiReadOnly.ts');
+const WEBAPI_WRITER = join('webapi', 'webApiWriter.ts');
 const FORBIDDEN_KEY = /write|call|method|history/i;
 
 describe('gateway read-only enforcement', () => {
@@ -67,8 +72,22 @@ describe('gateway read-only enforcement', () => {
     expect(text).not.toMatch(/0x05\s*[,;]\s*\/\/\s*write|write ?var\s*\(|0x1[ad]\b|0x28\b|0x29\b/i); // no write var, up/download, PLC control/stop
     // only the S7 module opens TCP sockets
     for (const f of files) {
-      if (relative(SRC, f) === S7_MODULE) continue;
+      if (relative(SRC, f) === S7_MODULE || relative(SRC, f) === PROXY_MODULE) continue;
       expect(readFileSync(f, 'utf8'), relative(SRC, f)).not.toMatch(/import\s*\{[^}]*\bconnect\b[^}]*\}\s*from\s*['"]node:net['"]|createConnection\(\{ *port: *102/);
+    }
+  });
+
+  it('v0.22: the proxy tunnel serves the uplink to Tagzon only, never a PLC link', () => {
+    const proxy = readFileSync(join(SRC, PROXY_MODULE), 'utf8');
+    expect(proxy.split('\n').filter((l) => /\.write\s*\(/.test(l))).toHaveLength(1);
+    expect(proxy).toMatch(/if \(port === 102\) throw/);
+    for (const f of files) {
+      const rel = relative(SRC, f);
+      const text = readFileSync(f, 'utf8');
+      // the socket-opening parts are used by the uplink only
+      if (rel !== PROXY_MODULE && rel !== 'uplink.ts') expect(text, rel).not.toMatch(/\b(openTunnel|ProxyTunnelAgent)\b/);
+      // and no PLC link (OPC UA, Web API, S7comm, the link wrappers) reaches the uplink or the proxy
+      if (/^(opcua|webapi|s7)[\\/]|^(plc|link|pollLink)\.ts$/.test(rel)) expect(text, rel).not.toMatch(/from ['"][./]*(uplink|proxy)\.js['"]/);
     }
   });
 
@@ -90,7 +109,7 @@ describe('gateway read-only enforcement', () => {
     const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     expect(code).not.toMatch(/Write|Acknowledge|RequestChange|Files\.|Tickets\.|Backup|Restore/);
     for (const f of files) {
-      if (relative(SRC, f) === WEBAPI_MODULE) continue;
+      if (relative(SRC, f) === WEBAPI_MODULE || relative(SRC, f) === WEBAPI_WRITER) continue;
       expect(readFileSync(f, 'utf8'), relative(SRC, f)).not.toMatch(/\/api\/jsonrpc|PlcProgram\./);
     }
   });
@@ -102,6 +121,23 @@ describe('gateway read-only enforcement', () => {
     expect([...text.matchAll(/^export (?:async )?function (\w+)/gm)].map((m) => m[1]).sort()).toEqual(['executeWrite', 'localRefusal']);
     // runtime imports only (config.ts may import the WriterConfig type)
     const runtimeImport = /^import\s+(?!type\b)[^;]*?from\s+['"]\.{1,2}\/(?:opcua\/)?writer\.js['"]/m;
+    const importers = files.filter((f) => runtimeImport.test(readFileSync(f, 'utf8'))).map((f) => relative(SRC, f).split(sep).join('/'));
+    // the Web API writer reuses its plant-side checks (localRefusal)
+    expect(importers).toEqual(['gateway.ts', 'webapi/webApiWriter.ts']);
+    const webWriter = readFileSync(join(SRC, WEBAPI_WRITER), 'utf8');
+    expect(webWriter).toMatch(/^import \{ localRefusal, type WriterConfig \} from '\.\.\/opcua\/writer\.js';$/m);
+  });
+
+  it('webApiWriter.ts is the only Web API writer: four methods, one PlcProgram.Write line, only gateway.ts imports it', () => {
+    const text = readFileSync(join(SRC, WEBAPI_WRITER), 'utf8');
+    const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const methods = new Set([...code.matchAll(/'((?:Api|PlcProgram|Plc|Files|WebApp|Alarms|DiagnosticBuffer|Project|Syslog|Modules|Redundancy|Tickets)\.\w+)'/g)].map((m) => m[1]));
+    expect([...methods].sort()).toEqual(['Api.Login', 'Api.Logout', 'PlcProgram.Read', 'PlcProgram.Write']);
+    // the method list itself, plus exactly one call
+    expect(code.split('\n').filter((l) => /method: 'PlcProgram\.Write'/.test(l))).toHaveLength(1);
+    expect(code).not.toMatch(/Acknowledge|RequestChange|Files\.|Tickets\.|Backup|Restore|\.write\s*\(/);
+    expect([...text.matchAll(/^export (?:async )?function (\w+)/gm)].map((m) => m[1]).sort()).toEqual(['executeWebApiWrite', 'webApiWriterConfig']);
+    const runtimeImport = /^import\s+(?!type\b)[^;]*?from\s+['"]\.{1,2}\/(?:webapi\/)?webApiWriter\.js['"]/m;
     const importers = files.filter((f) => runtimeImport.test(readFileSync(f, 'utf8'))).map((f) => relative(SRC, f).split(sep).join('/'));
     expect(importers).toEqual(['gateway.ts']);
   });
@@ -133,7 +169,7 @@ describe('gateway read-only enforcement', () => {
     };
     const conn = await connectReadOnly({ endpointUrl: sim.endpointUrl, pkiDir: join(TEST_PKI, 'gateway') });
     try {
-      const session = await conn.openSession('technician-ro', 'pw-test');
+      const session = await conn.openSession('tagzon-ro', 'pw-test');
       const sub = await session.createSubscription(200);
       for (const o of [conn, session, sub]) {
         expect(Object.isFrozen(o)).toBe(true);

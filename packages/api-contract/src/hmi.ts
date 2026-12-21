@@ -8,7 +8,7 @@
  * Read-only guarantee: no route accepts an HMI action; the web app draws buttons and input fields as inert shapes;
  * live values use the existing R3 stream (GET /api/machines/:machineId/live?keys=...) with each item's plcKey.
  */
-import type { HmiDevice, HmiGraphicList, HmiItemKind, HmiScreen, HmiTag, HmiTagRole } from '@technician/program-model';
+import type { HmiDevice, HmiGraphicList, HmiItemKind, HmiScreen, HmiTag, HmiTagRole } from '@tagzon/program-model';
 
 /**
  * GET /api/versions/:versionId/hmi -> HmiDeviceSummary[]   (empty array when the version has no HMI)

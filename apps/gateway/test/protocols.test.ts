@@ -96,17 +96,17 @@ describe('against the simulator', () => {
     const der = await probeCertificate(sim.webApi!.url);
     expect(certInfo(der).thumbprint).toBe(sim.thumbprint);
     const before = sim.webApi!.calls.length;
-    await expect(openWebApiSession({ url: sim.webApi!.url, thumbprint: '0'.repeat(40), username: 'technician-ro', password: 'pw-test' })).rejects.toThrow(/thumbprint/);
+    await expect(openWebApiSession({ url: sim.webApi!.url, thumbprint: '0'.repeat(40), username: 'tagzon-ro', password: 'pw-test' })).rejects.toThrow(/thumbprint/);
     expect(sim.webApi!.calls.length).toBe(before); // no HTTP request reached the CPU
   });
 
   it('Web API: logs in with the approved pin, reads tags, DB members and the checksum, only calls read methods', async () => {
-    const s = await openWebApiSession({ url: sim.webApi!.url, thumbprint: sim.thumbprint, username: 'technician-ro', password: 'pw-test' });
+    const s = await openWebApiSession({ url: sim.webApi!.url, thumbprint: sim.thumbprint, username: 'tagzon-ro', password: 'pw-test' });
     try {
       expect(Object.isFrozen(s)).toBe(true);
       expect(Object.keys(s).sort()).toEqual(['alarms', 'close', 'diagnosticBuffer', 'methods', 'operatingMode', 'permissions', 'read']);
       expect(await s.permissions()).toEqual(['read_value']);
-      const [run, level, sum, nope] = await s.read(['"Motor_Run"', '"Plant_Data".Level', '"Technician_Checksum".Standard[0..7]', '"Nope"']);
+      const [run, level, sum, nope] = await s.read(['"Motor_Run"', '"Plant_Data".Level', '"Tagzon_Checksum".Standard[0..7]', '"Nope"']);
       expect(run).toMatchObject({ quality: 'Good' });
       expect(typeof run!.value).toBe('boolean');
       expect(level!.quality).toBe('Good');
@@ -120,7 +120,7 @@ describe('against the simulator', () => {
   });
 
   it('Web API: reads the operating mode, diagnostic buffer and alarm list (v0.9), never acknowledges', async () => {
-    const s = await openWebApiSession({ url: sim.webApi!.url, thumbprint: sim.thumbprint, username: 'technician-ro', password: 'pw-test' });
+    const s = await openWebApiSession({ url: sim.webApi!.url, thumbprint: sim.thumbprint, username: 'tagzon-ro', password: 'pw-test' });
     try {
       expect(await s.methods()).toEqual(expect.arrayContaining(['DiagnosticBuffer.Browse', 'Alarms.Browse']));
       expect(await s.operatingMode()).toBe('run');
@@ -144,7 +144,7 @@ describe('against the simulator', () => {
     const link = new PollLink({ protocol: 'webapi', password: 'pw-test', onSample: () => undefined, onEvent: (e) => events.push(e), eventPollMs: 50 });
     try {
       sim.webApi!.pushEvent({ kind: 'diagnostic', id: 'old', text: 'Before connect', severity: 100, active: true, source: 'CPU' });
-      await link.reconcile({ enabled: true, protocol: 'webapi', endpointUrl: sim.webApi!.url, username: 'technician-ro', approvedThumbprint: sim.thumbprint, samplingMs: 1000, nodes: [] } as never);
+      await link.reconcile({ enabled: true, protocol: 'webapi', endpointUrl: sim.webApi!.url, username: 'tagzon-ro', approvedThumbprint: sim.thumbprint, samplingMs: 1000, nodes: [] } as never);
       expect(link.state).toBe('connected');
       await new Promise((r) => setTimeout(r, 200));
       expect(events).toEqual([]);
@@ -165,7 +165,7 @@ describe('against the simulator', () => {
   });
 
   it('Web API: wrong password fails the login', async () => {
-    await expect(openWebApiSession({ url: sim.webApi!.url, thumbprint: sim.thumbprint, username: 'technician-ro', password: 'nope' })).rejects.toThrow(/login failed/i);
+    await expect(openWebApiSession({ url: sim.webApi!.url, thumbprint: sim.thumbprint, username: 'tagzon-ro', password: 'nope' })).rejects.toThrow(/login failed/i);
   });
 });
 

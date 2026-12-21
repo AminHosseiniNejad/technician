@@ -3,7 +3,7 @@
  * Every item is a plain button that opens its details: nothing here can operate the panel or write to the PLC.
  */
 import { useEffect, useState, type CSSProperties } from 'react';
-import type { HmiItem, HmiScreenView } from '@technician/api-contract';
+import type { HmiItem, HmiScreenView } from '@tagzon/api-contract';
 import { useI18n, useT, type MessageKey, type TFunction } from '../i18n';
 import { useLive } from '../online/LiveContext';
 import type { LiveCell } from '../online/liveValues';
